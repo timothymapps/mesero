@@ -29,6 +29,10 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T103 | done | merged 40c50ae | OPUS | @mesero/service-auth, jose 6.2.19; ES256 + typ service+jwt, ttl<=120s; 24 tests (alg none, HS256 confusion, prototype issuers, ttl) |
 | T106 | done | merged 9f68a72 | HAIKU | .github/workflows/ci.yml (web lint excluded until T290/T902), .gitattributes eol=lf (no renormalize yet) |
 | T109 | done | merged 8550607 | HAIKU | @mesero/observability, pino 10.4.0, redaction 4 levels |
+| T200 | done | merged | OPUS | Next 16.5 + React 19 (Turbopack); App Router skeleton (es-PR layout, error/not-found), lib/session (React cache), proxy.ts (optimistic cookie redirect only). Removed next-pwa + Workbox files and publicRuntimeConfig. CI: `next build` (no --no-lint in 16) |
+| T201 | done | merged e0417c6 | HAIKU + OPUS review | (public) group: home + about, Header/Footer for App Router, @mesero/ui es-PR dictionary, chat removed. Opus: Tailwind content now scans src/app. Nav links /gigs, /terminos, /privacidad 404 until M5/T212 |
+| T202 | done | merged with T204 | OPUS | Better Auth 1.7.29: Google + phone-first sign-up (signUpOnVerification, `.invalid` temp email), PR/US +1 only, SmsSender (Console/TwilioVerify REST), otp_send per-number/IP limits + daily alarm, DB rate limits, BotID on send-otp, no implicit linking, cookie cache 5 min. Manual sign-up verified locally with console sender |
+| T204 | done | merged with T202 | OPUS | Prisma 7.10 (prisma.config.ts, adapter-pg schema core). §1 models + outbox + otp_send + Better Auth tables (CLI `auth@1.7.29`; `@better-auth/cli` is deprecated). core_baseline migration; dry-run on Neon dev PG18 as svc_core OK and rolled back (not yet applied to dev). Idempotent seed |
 | T105 | done | merged | OPUS | @mesero/events: outbox (seq-ordered, advisory-locked drain), QStash + in-memory bus, consumeOnce (dup + stale), drain/ingest routes; 21 tests incl. real-Postgres concurrency. DB tests: EVENTS_TEST_DATABASE_URL (turbo env + CI); local runs use a throwaway PG16 cluster (`initdb` in the scratchpad, port 54329, trust auth) |
 | T102 | done | merged | OPUS | @mesero/contracts: 22 enums (parity-tested vs schemas.md), DTOs per service, 29 events, 78 municipios (code e.g. SAN_JUAN), parseOut; privacy test allows boolean phoneVerified |
 | T108 | done | merged a111792 | HAIKU* + OPUS review | @mesero/pricing, BigInt half-up, no deps; 21 tests |
@@ -53,3 +57,10 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
+
+## Decisions 2026-12-03 (M2)
+- **Next.js 16 / React 19** for apps/web (T200); all new service apps start on 16.
+- **Prisma 7.10** (stable; npm `latest` tag points at 8.0 RC). URLs in prisma.config.ts; runtime via @prisma/adapter-pg. `migrate dev` no longer runs generate/seed in 7 — run `prisma generate` explicitly.
+- **T202 before T204 merged as one branch**: the seed needs Better Auth's `user` table.
+- **Legacy removal pulled forward from T290**: the new Core schema breaks every legacy tRPC/NextAuth file, so they were deleted in T202/T204 (no production data). T290 is reduced to a final sweep. apps/web now strict TS + shared ESLint; CI lints and tests it.
+- **Local dev DB**: PG16 cluster bootstrapped with infra/sql (see infra/README.md). The core baseline is NOT yet applied to Neon dev (needs svc_core login credentials on dev; do with G1/G3 at the end or when a deployed preview needs it).
