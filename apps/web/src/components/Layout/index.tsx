@@ -1,45 +1,22 @@
+import type { ReactNode } from 'react';
+import { esPR } from '@mesero/ui/i18n';
 import Header from '../Header';
 import Footer from '../Footer';
 
-export default function Layout({ children }) {
+export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2"
+      >
+        {esPR.common.skipToContent}
+      </a>
       <Header />
-      <div className="bg-white">
-        <div className="relative isolate pt-4">
-          <svg
-            className="absolute inset-0 -z-10 h-full w-full stroke-gray-200 [mask-image:radial-gradient(100%_100%_at_top_right,white,transparent)]"
-            aria-hidden="true"
-          >
-            <defs>
-              <pattern
-                id="83fd4e5a-9d52-42fc-97b6-718e5d7ee527"
-                width={200}
-                height={200}
-                x="50%"
-                y={-1}
-                patternUnits="userSpaceOnUse"
-              >
-                <path d="M100 200V.5M.5 .5H200" fill="none" />
-              </pattern>
-            </defs>
-            <svg x="50%" y={-1} className="overflow-visible fill-gray-50">
-              <path
-                d="M-100.5 0h201v201h-201Z M699.5 0h201v201h-201Z M499.5 400h201v201h-201Z M-300.5 600h201v201h-201Z"
-                strokeWidth={0}
-              />
-            </svg>
-            <rect
-              width="100%"
-              height="100%"
-              strokeWidth={0}
-              fill="url(#83fd4e5a-9d52-42fc-97b6-718e5d7ee527)"
-            />
-          </svg>
-          {children}
-        </div>
-      </div>
+      <main id="contenido" className="flex-1">
+        {children}
+      </main>
       <Footer />
-    </>
+    </div>
   );
 }

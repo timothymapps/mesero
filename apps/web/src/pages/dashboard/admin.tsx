@@ -6,7 +6,6 @@ import DashboardBanner from '../../components/Dashboard/Banner';
 import { getServerSession, Session } from 'next-auth';
 import { nextAuthOptions } from '../api/auth/[...nextauth]';
 import { useMemo } from 'react';
-import { ChatRoom } from '../../components/Chat/Room';
 import { trpc } from '../../utils/trpc';
 import { Restaurant } from '../../models/main';
 
@@ -44,7 +43,6 @@ const Admin: NextPage<{ session: string }> = (props) => {
               restaurants={data ? (data as Restaurant[]) : []}
             />
           }
-          ChatRoom={<ChatRoom />}
           // MainComponent={
           //   <div className={'flex w-full h-full'}>
           //     Here goes the Calendar if I had one!
