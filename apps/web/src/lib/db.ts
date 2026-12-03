@@ -6,7 +6,16 @@ export const CORE_SCHEMA = 'core';
 
 /** `schema` is overridable only so tests can use an isolated throwaway schema. */
 export function createPrisma(connectionString: string, schema: string = CORE_SCHEMA): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  schemas.set(client, schema);
+  return client;
+}
+
+const schemas = new WeakMap<object, string>();
+
+/** The Postgres schema a client created by createPrisma targets (raw SQL must use it too). */
+export function schemaOf(client: object): string {
+  return schemas.get(client) ?? CORE_SCHEMA;
 }
 
 const globalForPrisma = globalThis as unknown as { __corePrisma?: PrismaClient };
