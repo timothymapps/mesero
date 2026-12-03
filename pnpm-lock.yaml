@@ -45,11 +45,11 @@ importers:
         specifier: 11.0.0-next-beta.242
         version: 11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242)
       '@trpc/next':
-        specifier: npm:@trpc/next@next
-        version: 11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/react-query@11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react@18.3.1)(typescript@5.6.3))(@trpc/server@11.0.0-next-beta.242)(next@14.1.0(@babel/core@7.24.0)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(react-dom@18.2.0(react@18.3.1))(react@18.3.1)(typescript@5.6.3)
+        specifier: 11.0.0-next-beta.242
+        version: 11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/react-query@11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(@trpc/server@11.0.0-next-beta.242)(next@14.1.0(@babel/core@7.24.0)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(react-dom@18.2.0(react@18.3.1))(react@18.3.1)
       '@trpc/react-query':
-        specifier: npm:@trpc/react-query@next
-        version: 11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react@18.3.1)(typescript@5.6.3)
+        specifier: 11.0.0-next-beta.242
+        version: 11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react-dom@18.2.0(react@18.3.1))(react@18.3.1)
       '@trpc/server':
         specifier: 11.0.0-next-beta.242
         version: 11.0.0-next-beta.242
@@ -1327,31 +1327,30 @@ packages:
     peerDependencies:
       '@trpc/server': 11.0.0-next-beta.242+4377b3cf6
 
-  '@trpc/next@11.13.0':
-    resolution: {integrity: sha512-zdWYst8A70bRT7IvRJ6golP9cWyEhUnWzJDgsbkBNArxbUumaxSN18xRvEbciLy2wzRk8hsy8zkWtr4BvqDszQ==}
+  '@trpc/next@11.0.0-next-beta.242':
+    resolution: {integrity: sha512-sRU1RUxDzve3mP8mmceYX5oZlfIIM15crsbhO5XmfIJXHnKkun5jiMQn+glvoVoOaJq4KfjZ+hxZ3QjYEJZmHA==}
     peerDependencies:
-      '@tanstack/react-query': ^5.59.15
-      '@trpc/client': 11.13.0
-      '@trpc/react-query': 11.13.0
-      '@trpc/server': 11.13.0
+      '@tanstack/react-query': ^5.0.0
+      '@trpc/client': 11.0.0-next-beta.242+4377b3cf6
+      '@trpc/react-query': 11.0.0-next-beta.242+4377b3cf6
+      '@trpc/server': 11.0.0-next-beta.242+4377b3cf6
       next: '*'
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
-      typescript: '>=5.7.2'
     peerDependenciesMeta:
       '@tanstack/react-query':
         optional: true
       '@trpc/react-query':
         optional: true
 
-  '@trpc/react-query@11.13.0':
-    resolution: {integrity: sha512-yF3MAWcfbCgDHXS3FO5tDrvZPK+WbafhPYccty8Bv1kHkjrYzfHAZjIWQATi8egxm6dQnZuyW24mTst5W/9N/A==}
+  '@trpc/react-query@11.0.0-next-beta.242':
+    resolution: {integrity: sha512-X5Kd1WJOXwfnAATAvfioBNhuS6S6ZgS1pC2OcgeAaVgaNX+efU9nXqGwoQtshL8E4gZslGNoSMompGpUf6CxFA==}
     peerDependencies:
-      '@tanstack/react-query': ^5.80.3
-      '@trpc/client': 11.13.0
-      '@trpc/server': 11.13.0
+      '@tanstack/react-query': ^5.0.0
+      '@trpc/client': 11.0.0-next-beta.242+4377b3cf6
+      '@trpc/server': 11.0.0-next-beta.242+4377b3cf6
       react: '>=18.2.0'
-      typescript: '>=5.7.2'
+      react-dom: '>=18.2.0'
 
   '@trpc/server@11.0.0-next-beta.242':
     resolution: {integrity: sha512-Aj49nseCZwCev3HYrdSgtetHZ4qqr2HvQhLGvzipHF9KkFy2bacKMPzxXpGJQqON9QC0Lgmdv7S0S/UqWm5otg==}
@@ -5445,25 +5444,24 @@ snapshots:
     dependencies:
       '@trpc/server': 11.0.0-next-beta.242
 
-  '@trpc/next@11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/react-query@11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react@18.3.1)(typescript@5.6.3))(@trpc/server@11.0.0-next-beta.242)(next@14.1.0(@babel/core@7.24.0)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(react-dom@18.2.0(react@18.3.1))(react@18.3.1)(typescript@5.6.3)':
+  '@trpc/next@11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/react-query@11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(@trpc/server@11.0.0-next-beta.242)(next@14.1.0(@babel/core@7.24.0)(react-dom@18.2.0(react@18.3.1))(react@18.3.1))(react-dom@18.2.0(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@trpc/client': 11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242)
       '@trpc/server': 11.0.0-next-beta.242
       next: 14.1.0(@babel/core@7.24.0)(react-dom@18.2.0(react@18.3.1))(react@18.3.1)
       react: 18.3.1
       react-dom: 18.2.0(react@18.3.1)
-      typescript: 5.6.3
     optionalDependencies:
       '@tanstack/react-query': 5.17.19(react@18.3.1)
-      '@trpc/react-query': 11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react@18.3.1)(typescript@5.6.3)
+      '@trpc/react-query': 11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react-dom@18.2.0(react@18.3.1))(react@18.3.1)
 
-  '@trpc/react-query@11.13.0(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react@18.3.1)(typescript@5.6.3)':
+  '@trpc/react-query@11.0.0-next-beta.242(@tanstack/react-query@5.17.19(react@18.3.1))(@trpc/client@11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242))(@trpc/server@11.0.0-next-beta.242)(react-dom@18.2.0(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@tanstack/react-query': 5.17.19(react@18.3.1)
       '@trpc/client': 11.0.0-next-beta.242(@trpc/server@11.0.0-next-beta.242)
       '@trpc/server': 11.0.0-next-beta.242
       react: 18.3.1
-      typescript: 5.6.3
+      react-dom: 18.2.0(react@18.3.1)
 
   '@trpc/server@11.0.0-next-beta.242': {}
 
