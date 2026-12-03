@@ -22,7 +22,7 @@ export const getServerSideProps: GetServerSideProps = requireAuth(
   },
 );
 
-const Employee: NextPage = (props: { session: string }, context) => {
+const Employee: NextPage<{ session: string }> = (props) => {
   const { data } = useSession();
   const session: Session = useMemo(
     () => JSON.parse(props.session),

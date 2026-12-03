@@ -1,25 +1,10 @@
-/**
- * @link https://nextjs.org/docs/api-reference/next.config.js/introduction
- */
-
-/** @type {import("next").NextConfig} */
+/** @type {import('next').NextConfig} */
 const config = {
-  serverRuntimeConfig: {
-    // Will only be available on the server side
+  // Legacy tRPC client (removed in T290) still reads these. Inlined at build time.
+  env: {
+    APP_URL: process.env.APP_URL ?? '',
+    WS_URL: process.env.WS_URL ?? '',
   },
-  publicRuntimeConfig: {
-    // Will be available on both server and client
-    APP_URL: process.env.APP_URL,
-    WS_URL: process.env.WS_URL,
-  },
-  /** We run eslint as a separate task in CI */
-  eslint: { ignoreDuringBuilds: !!process.env.CI },
 };
 
-const withPWA = require('next-pwa')({
-  dest: 'public',
-  register: true,
-  skipWaiting: true,
-})
-
-module.exports = withPWA(config);
+module.exports = config;

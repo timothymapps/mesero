@@ -75,4 +75,4 @@ jobs:
         run: pnpm turbo run typecheck
 
       - name: Build web app
-        run: pnpm --filter @mesero/web exec next build --no-lint
+        run: pnpm --filter @mesero/web exec next build
