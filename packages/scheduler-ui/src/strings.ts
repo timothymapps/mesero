@@ -11,6 +11,24 @@ export const ES_PR = {
   newShift: 'Nuevo turno',
   continuesBefore: 'continúa del día anterior',
   continuesAfter: 'continúa al día siguiente',
+  // Keyboard (T524). Help text is read through aria-describedby on the grid.
+  keysHelp:
+    'Teclas con un turno enfocado: flechas izquierda y derecha mueven el turno un intervalo; flechas arriba y abajo lo pasan a la fila anterior o siguiente (Turnos abiertos primero). ' +
+    'Mayús más flecha izquierda o derecha ajusta el final; Alt más Mayús más flecha izquierda o derecha ajusta el inicio. ' +
+    'Intro abre el turno. Suprimir o Retroceso lo elimina. Inicio y Fin van al primer y último turno de la fila.',
+  // Live region announcements (T524). No raw error text is ever shown.
+  liveMoved: (when: string, who: string) => `Turno movido a ${when}, ${who}`,
+  liveResized: (range: string) => `Turno ajustado a ${range}`,
+  liveCreated: (when: string) => `Turno creado, ${when}`,
+  liveDeleted: 'Turno eliminado',
+  liveFailed: 'No se pudo guardar el cambio',
+  liveNoChange: 'No se puede mover más en esa dirección',
+  // Pointer drag announcements for dnd-kit's own live region (its defaults are English).
+  dragInstructions: 'Mantén pulsado y arrastra el turno para moverlo, ajustarlo o crear uno en una fila vacía.',
+  dragStart: 'Turno recogido',
+  dragOver: 'Turno sobre una nueva posición',
+  dragEnd: 'Turno soltado',
+  dragCancel: 'Movimiento cancelado',
   tones: {
     default: '',
     gig: 'gig',

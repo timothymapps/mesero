@@ -3,6 +3,8 @@
 // for moves (id = resource id, or OPEN_ROW); an empty track has a create layer under its shifts.
 import { useDroppable } from '@dnd-kit/core';
 import { memo, useMemo } from 'react';
+import type { KeyboardEvent } from 'react';
+import { OPEN_ROW, pieceKey } from './a11y/order';
 import { CreateLayer } from './interactions/CreateLayer';
 import type { Placement } from './interactions/useOptimistic';
 import { ShiftBlock } from './ShiftBlock';
@@ -10,7 +12,7 @@ import { ES_PR } from './strings';
 import { assignLanes, segmentsOf, type ViewDay } from './time';
 import type { SchedulerProps, SchedulerShift } from './types';
 
-export const OPEN_ROW = '__open__';
+export { OPEN_ROW };
 
 /** The resource id a row stands for (null for the open-shift row). */
 export function resourceOfRow(rowId: string): string | null {
@@ -31,6 +33,11 @@ export interface RowProps {
   draft?: Placement | null;
   onSelect(id: string): void;
   renderShift?: SchedulerProps['renderShift'];
+  /** Roving tab stop: the piece key (order.ts pieceKey) that is tabbable, or null when it is not in this row. */
+  tabStopKey?: string | null;
+  /** Keyboard handlers (T524). Must be stable so memoised rows do not re-render on every change. */
+  onShiftKey?(event: KeyboardEvent<HTMLButtonElement>, id: string): void;
+  onShiftFocus?(key: string): void;
 }
 
 export const Row = memo(function Row({
@@ -45,6 +52,9 @@ export const Row = memo(function Row({
   draft,
   onSelect,
   renderShift,
+  tabStopKey = null,
+  onShiftKey,
+  onShiftFocus,
 }: RowProps) {
   const { setNodeRef } = useDroppable({ id: rowId });
   const layout = useMemo(() => {
@@ -86,7 +96,7 @@ export const Row = memo(function Row({
         ))}
         {layout.pieces.map(({ s, segment, lane }) => (
           <ShiftBlock
-            key={`${s.id}:${segment.dayIndex}`}
+            key={pieceKey(s.id, segment.dayIndex)}
             shift={s}
             segment={segment}
             day={days[segment.dayIndex]!}
@@ -98,6 +108,9 @@ export const Row = memo(function Row({
             pending={pending.has(s.id)}
             onSelect={onSelect}
             renderShift={renderShift}
+            tabStop={tabStopKey === pieceKey(s.id, segment.dayIndex)}
+            onKey={onShiftKey}
+            onFocusPiece={onShiftFocus}
           />
         ))}
       </div>
