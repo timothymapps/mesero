@@ -46,3 +46,7 @@ yarn-error.log*
 **/public/sw.js.map
 **/public/workbox-.js.map
 **/public/worker-.js.map
+
+# local debug/session dumps (never commit)
+session.json
+sessionYahdiel.json

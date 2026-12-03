@@ -40,16 +40,6 @@ const Employee: NextPage = (props: { session: string }, context) => {
               Has logrado accesar esta pagina por que te registrastes. De lo
               contrario, serias dirigido hacia la pagina inicial.
             </p>
-            <div className="my-4 bg-gray-700 rounded-lg p-4">
-              <pre>
-                <code>{JSON.stringify(data, null, 2)}</code>
-              </pre>
-            </div>
-            <div className="my-4 bg-gray-700 rounded-lg p-4">
-              <pre>
-                <code>{JSON.stringify(session, null, 2)}</code>
-              </pre>
-            </div>
             <div className="text-center">
               <button
                 className="btn btn-secondary"

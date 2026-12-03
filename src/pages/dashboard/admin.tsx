@@ -9,7 +9,6 @@ import { useMemo } from 'react';
 import { ChatRoom } from '../../components/Chat/Room';
 import { trpc } from '../../utils/trpc';
 import { Restaurant } from '../../models/main';
-import ShiftScheduler from '../../components/Mobiscroll/ShiftScheduler';
 
 export const getServerSideProps: GetServerSideProps = requireAuth(
   async (ctx: GetServerSidePropsContext) => {
@@ -51,7 +50,7 @@ const Admin: NextPage = (props: { session: string }, context) => {
           //     Here goes the Calendar if I had one!
           //   </div>
           // }
-          MainComponent={<ShiftScheduler />}
+          MainComponent={<p className="p-4">Horario próximamente</p>}
         />
       </Layout>
     </>

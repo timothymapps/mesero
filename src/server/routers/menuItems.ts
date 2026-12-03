@@ -1,6 +1,6 @@
 import { MenuItemsReadOnly, RestaurantMenuItemsFormType } from '../../types';
 import { EventEmitter } from 'events';
-import { publicProcedure, router } from '../trpc';
+import { authedProcedure, publicProcedure, router } from '../trpc';
 import { z } from 'zod';
 import { prisma } from '../prisma';
 import { observable } from '@trpc/server/observable';
@@ -36,8 +36,8 @@ class MyMenuItemsEventEmitter extends EventEmitter {}
 const ee = new MyMenuItemsEventEmitter();
 
 export const menuItemsRouter = router({
-  // TODO: consider changing to authedProcedure
-  addMenuItem: publicProcedure
+  // TODO(M2): add an ownership check (menu must belong to a restaurant owned by ctx.user)
+  addMenuItem: authedProcedure
     .input(
       z.object({
         title: z.string(),

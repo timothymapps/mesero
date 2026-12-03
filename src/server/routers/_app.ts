@@ -7,12 +7,10 @@ import { observable } from '@trpc/server/observable';
 import { clearInterval } from 'timers';
 import { restaurantRouter } from './restaurant';
 import { menuItemsRouter } from './menuItems';
-import { signInRouter } from './user/signIn';
 import { stripeRouter } from './stripe';
 
 export const appRouter = router({
   healthcheck: publicProcedure.query(() => 'yay!'),
-  signIn: signInRouter,
   // post: postRouter,
   restaurant: restaurantRouter,
   menuItems: menuItemsRouter,

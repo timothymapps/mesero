@@ -7,7 +7,8 @@
 
 import { EventEmitter } from 'events';
 import { z } from 'zod';
-import { authedProcedure, publicProcedure, router } from '../trpc';
+import { TRPCError } from '@trpc/server';
+import { authedProcedure, router } from '../trpc';
 import { RestaurantFormType } from '../../types';
 import { employeeInviteSchema, restaurantCreationSchema } from '../../common/restaurant/schema';
 import { prisma } from '../prisma';
@@ -84,12 +85,8 @@ export const restaurantRouter = router({
    * Emits the `addRestaurant` event once the restaurant has been added successfully.
    */
   addRestaurant: authedProcedure
-    .input(
-      restaurantCreationSchema.extend({
-        userId: z.string().uuid('User Id must be a UUID'),
-      }),
-    )
-    .mutation(async ({ input }) => {
+    .input(restaurantCreationSchema)
+    .mutation(async ({ input, ctx }) => {
       const restaurant = await prisma.restaurant.create({
         data: {
           name: input.name,
@@ -105,7 +102,7 @@ export const restaurantRouter = router({
           },
           User: {
             connect: {
-              id: input.userId,
+              id: ctx.user.id,
             },
           },
         },
@@ -119,14 +116,21 @@ export const restaurantRouter = router({
    * Add image to a restaurant.
    * Note: the hosting provider for the image is yet to be chosen.
    */
-  addRestaurantImage: publicProcedure
+  addRestaurantImage: authedProcedure
     .input(
       z.object({
         image: z.string(),
         id: z.string().uuid(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const owned = await prisma.restaurant.findFirst({
+        where: { id: input.id, userId: ctx.user.id },
+        select: { id: true },
+      });
+      if (!owned) {
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      }
       return prisma.restaurant.update({
         where: {
           id: input.id,
