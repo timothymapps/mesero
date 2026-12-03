@@ -37,6 +37,7 @@ jobs:
       EVENTS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       CORE_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       WORKFORCE_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
+      CALENDAR_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       NEXT_TELEMETRY_DISABLED: 1
       TURBO_TELEMETRY_DISABLED: 1
 
@@ -69,6 +70,7 @@ jobs:
         run: |
           pnpm --filter @mesero/web exec prisma generate
           pnpm --filter @mesero/workforce exec prisma generate
+          pnpm --filter @mesero/calendar exec prisma generate
 
       - name: Lint and test
         run: pnpm turbo run lint test
@@ -80,3 +82,4 @@ jobs:
         run: |
           pnpm --filter @mesero/web exec next build
           pnpm --filter @mesero/workforce exec next build
+          pnpm --filter @mesero/calendar exec next build
