@@ -15,7 +15,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
@@ -44,6 +45,7 @@
     "@mesero/eslint-config": "workspace:*",
     "@mesero/tsconfig": "workspace:*",
     "@mesero/vitest-config": "workspace:*",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/forms": "^0.5.7",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
