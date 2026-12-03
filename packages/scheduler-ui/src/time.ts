@@ -113,3 +113,52 @@ export function assignLanes(items: readonly { id: string; start: number; end: nu
   }
   return { lanes, count: Math.max(1, laneEnds.length) };
 }
+
+/** UTC ms span from the start of the first day window to the end of the last one. */
+export function viewRange(
+  view: 'day' | 'week',
+  date: string,
+  tz: string,
+  dayStartHour = 6,
+  dayEndHour = 26,
+): { start: number; end: number } {
+  const days = viewDays(view, date, tz, dayStartHour, dayEndHour);
+  return { start: days[0]!.start, end: days[days.length - 1]!.end };
+}
+
+/**
+ * Locates an instant inside the day windows: minutes from the start of the window containing it.
+ * A window's end is inclusive so that a shift ending exactly at the window edge (02:00) still lands in its day.
+ * Windows are checked in order, so the first match wins. Returns null when outside every window.
+ */
+export function locate(iso: string, days: readonly ViewDay[]): { dayIndex: number; minutes: number } | null {
+  const t = Date.parse(iso);
+  for (let dayIndex = 0; dayIndex < days.length; dayIndex++) {
+    const day = days[dayIndex]!;
+    if (t >= day.start && t <= day.end) return { dayIndex, minutes: (t - day.start) / MINUTE_MS };
+  }
+  return null;
+}
+
+/** Inverse of `locate`: ISO UTC instant for `minutes` after the start of window `dayIndex`. */
+export function instantAt(days: readonly ViewDay[], dayIndex: number, minutes: number): string {
+  const day = days[dayIndex];
+  if (!day) throw new RangeError(`no day window at index ${dayIndex}`);
+  return new Date(day.start + minutes * MINUTE_MS).toISOString();
+}
+
+/**
+ * Snaps an instant to the nearest `snap`-minute mark, measured from its day window start.
+ * Outside every window it snaps on the UTC epoch minute grid instead.
+ */
+export function snapIso(iso: string, days: readonly ViewDay[], snap: 15 | 30): string {
+  const located = locate(iso, days);
+  if (located) return instantAt(days, located.dayIndex, snapMinutes(located.minutes, snap));
+  const step = snap * MINUTE_MS;
+  return new Date(Math.round(Date.parse(iso) / step) * step).toISOString();
+}
+
+/** Length of [startIso, endIso) in minutes (may be fractional for sub-minute input). */
+export function durationMinutes(startIso: string, endIso: string): number {
+  return (Date.parse(endIso) - Date.parse(startIso)) / MINUTE_MS;
+}

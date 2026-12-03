@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, assignLanes, formatClock, localInstant, mondayOf, segmentsOf, snapMinutes, viewDays } from './time';
+import {
+  addDays,
+  assignLanes,
+  durationMinutes,
+  formatClock,
+  instantAt,
+  locate,
+  localInstant,
+  mondayOf,
+  segmentsOf,
+  snapIso,
+  snapMinutes,
+  viewDays,
+  viewRange,
+} from './time';
 
 const PR = 'America/Puerto_Rico';
 
@@ -55,5 +69,55 @@ describe('time (restaurant zone, never the browser zone)', () => {
     ]);
     expect(count).toBe(2);
     expect([lanes.get('a'), lanes.get('b'), lanes.get('c')]).toEqual([0, 1, 0]);
+  });
+});
+
+describe('locate / instantAt / snapIso / viewRange / durationMinutes (T521)', () => {
+  const week = viewDays('week', '2027-03-04', PR);
+
+  it('round trip: locate then instantAt returns the same instant', () => {
+    const iso = '2027-03-05T14:37:00.000Z'; // Fri 10:37 local
+    const loc = locate(iso, week);
+    expect(loc).not.toBeNull();
+    expect(instantAt(week, loc!.dayIndex, loc!.minutes)).toBe(iso);
+  });
+
+  it('an 18:00–02:00 shift locates start at minute 720 and end at 1200 of the same day window', () => {
+    const start = locate('2027-03-05T22:00:00Z', week); // Fri 18:00 local
+    const end = locate('2027-03-06T06:00:00Z', week); // Sat 02:00 local
+    expect(start).toEqual({ dayIndex: 4, minutes: 720 });
+    expect(end).toEqual({ dayIndex: 4, minutes: 1200 });
+    expect(instantAt(week, 4, 1200)).toBe('2027-03-06T06:00:00.000Z');
+  });
+
+  it('week boundary: Sunday 23:00 is day 6 of the week; Monday 05:00 is outside every window', () => {
+    expect(locate('2027-03-08T03:00:00Z', week)).toEqual({ dayIndex: 6, minutes: 1020 }); // Sun 23:00 local = 17 h after 06:00
+    expect(locate('2027-03-08T09:00:00Z', week)).toBeNull(); // Mon 05:00 local
+  });
+
+  it('snapIso to 15 minutes, relative to the day window', () => {
+    expect(snapIso('2027-03-05T14:07:00Z', week, 15)).toBe('2027-03-05T14:00:00.000Z'); // 10:07 -> 10:00
+    expect(snapIso('2027-03-05T14:08:00Z', week, 15)).toBe('2027-03-05T14:15:00.000Z'); // 10:08 -> 10:15
+  });
+
+  it('snapIso to 30 minutes, relative to the day window', () => {
+    expect(snapIso('2027-03-05T14:14:00Z', week, 30)).toBe('2027-03-05T14:00:00.000Z'); // 10:14 -> 10:00
+    expect(snapIso('2027-03-05T14:16:00Z', week, 30)).toBe('2027-03-05T14:30:00.000Z'); // 10:16 -> 10:30
+  });
+
+  it('snapIso outside every window falls back to the UTC epoch minute grid', () => {
+    expect(snapIso('2027-03-08T09:07:00Z', week, 15)).toBe('2027-03-08T09:00:00.000Z');
+    expect(snapIso('2027-03-08T09:08:00Z', week, 15)).toBe('2027-03-08T09:15:00.000Z');
+  });
+
+  it('viewRange for a week spans from Monday 06:00 to the end of Sunday\'s window (7 windows)', () => {
+    const range = viewRange('week', '2027-03-04', PR);
+    expect(range.start).toBe(week[0]!.start);
+    expect(range.end).toBe(week[6]!.end);
+    expect(range.end - range.start).toBe(164 * 3_600_000); // 7 * 24h minus the 4h gap from 02:00 to 06:00
+  });
+
+  it('durationMinutes: 18:00–02:00 is 480 minutes', () => {
+    expect(durationMinutes('2027-03-05T22:00:00Z', '2027-03-06T06:00:00Z')).toBe(480);
   });
 });
