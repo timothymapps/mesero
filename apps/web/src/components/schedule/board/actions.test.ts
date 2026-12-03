@@ -362,7 +362,7 @@ describe('schedule server actions', () => {
 
 describe('copyKey (T501 review)', () => {
   it('is a stable UUID per restaurant, source, week and mode', async () => {
-    const { copyKey } = await import('./actions');
+    const { copyKey } = await import('./copy-key');
     const { IdempotencyKey } = await import('@mesero/contracts');
     const a = copyKey('r1', 's1', '2027-03-01', 'staffed');
     expect(copyKey('r1', 's1', '2027-03-01', 'staffed')).toBe(a);

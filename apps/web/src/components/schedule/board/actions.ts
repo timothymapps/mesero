@@ -20,7 +20,7 @@ import { requireUser } from '../../../lib/session';
 import { AuthzError, requireMembership } from '../../../server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from '../../../server/clients';
 import type { CallContext } from '../../../server/clients/http';
-import { createHash } from 'node:crypto';
+import { copyKey } from './copy-key';
 import { failure, type ActionCode, type ActionFailure, type ActionResult } from './result';
 
 export type { ActionCode, ActionFailure, ActionResult } from './result';
@@ -267,16 +267,6 @@ async function loadCopySources(scope: Scope, from: string, to: string): Promise<
     cursor = page.nextCursor;
   }
   return { sources: items.slice(0, COPY_CAP), truncated: items.length > COPY_CAP || more };
-}
-
-/**
- * Deterministic idempotency key (UUID-shaped) for one copy: same restaurant, source shift, target week and mode →
- * same key, so a double click or a retried "Copiar semana anterior" replays instead of creating duplicates.
- */
-export function copyKey(restaurantId: string, sourceShiftId: string, weekStart: string, mode: 'staffed' | 'open'): string {
-  const h = createHash('sha256').update(`copy-week:${restaurantId}:${sourceShiftId}:${weekStart}:${mode}`).digest('hex');
-  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 type CopyOutcome = { kind: 'created' | 'opened' | 'failed'; shift?: ShiftDto };
