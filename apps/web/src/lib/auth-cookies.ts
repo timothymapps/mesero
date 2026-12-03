@@ -13,6 +13,7 @@ export const PROTECTED_PREFIXES = [
   '/fill-gaps',
   '/offers',
   '/payments',
+  '/join',
 ] as const;
 
 export function isProtectedPath(pathname: string): boolean {
