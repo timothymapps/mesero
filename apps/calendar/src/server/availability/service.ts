@@ -6,6 +6,7 @@ import { enqueue, prismaTx } from '@mesero/events';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { CalendarError } from '../errors';
 import { calendarTx, type CalendarTx } from '../../lib/tx';
+import { lockPerson } from '../occupancy/service';
 import { DEFAULT_TIME_ZONE, MS_PER_DAY, isValidTimeZone } from '../hours/zone';
 import type { AvailabilityDeps } from './deps';
 import { expandRules, toTimeRange, subtractIntervals, type Interval, type Rule } from './expand';
@@ -125,6 +126,7 @@ export async function replaceMyRules(
 ): Promise<MyAvailabilityDto> {
   validateRuleZones(input.rules);
   return calendarTx(deps.prisma, async (tx) => {
+    await lockPerson(tx, userId); // serialises this person's writes (first-time upserts cannot race)
     await tx.availabilityRule.deleteMany({ where: { userId } });
     await tx.availabilityRule.createMany({
       data: input.rules.map((r) =>
@@ -148,6 +150,7 @@ export async function replaceMyRules(
 /** PUT /availability/shares/{restaurantId}. Idempotent. */
 export async function shareAvailability(deps: AvailabilityDeps, userId: string, restaurantId: string): Promise<void> {
   await calendarTx(deps.prisma, async (tx) => {
+    await lockPerson(tx, userId);
     await tx.availabilityShare.upsert({
       where: { userId_restaurantId: { userId, restaurantId } },
       create: { userId, restaurantId },
@@ -160,6 +163,7 @@ export async function shareAvailability(deps: AvailabilityDeps, userId: string, 
 /** DELETE /availability/shares/{restaurantId}. Idempotent. */
 export async function unshareAvailability(deps: AvailabilityDeps, userId: string, restaurantId: string): Promise<void> {
   await calendarTx(deps.prisma, async (tx) => {
+    await lockPerson(tx, userId);
     await tx.availabilityShare.deleteMany({ where: { userId, restaurantId } });
     await publishAvailability(tx, userId, deps.now());
   });

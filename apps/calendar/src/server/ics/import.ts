@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import type { ImportResultDto } from '@mesero/contracts';
 import { calendarTx } from '../../lib/tx';
+import { lockPerson } from '../occupancy/service';
 import type { ImportDeps } from './deps';
 import { parseBusy } from './parse';
 
@@ -27,7 +28,7 @@ export async function importIcs(deps: ImportDeps, userId: string, bytes: Uint8Ar
   const rangeEnd = first ? busy.reduce((m, b) => (b.end > m ? b.end : m), first.end) : windowEnd;
 
   await calendarTx(deps.prisma, async (tx) => {
-    await lockUser(tx, userId);
+    await lockPerson(tx, userId);
     await tx.occupancyBlock.deleteMany({ where: { userId, kind: 'IMPORTED_BUSY' } });
     const imported = await tx.importedCalendar.upsert({
       where: { userId },
@@ -58,13 +59,9 @@ export async function importIcs(deps: ImportDeps, userId: string, bytes: Uint8Ar
 /** Removes the user's imported busy times and import record. Idempotent. */
 export async function deleteImport(deps: ImportDeps, userId: string): Promise<void> {
   await calendarTx(deps.prisma, async (tx) => {
-    await lockUser(tx, userId);
+    await lockPerson(tx, userId);
     await tx.occupancyBlock.deleteMany({ where: { userId, kind: 'IMPORTED_BUSY' } });
     await tx.importedCalendar.deleteMany({ where: { userId } });
   });
 }
 
-/** Same per-user advisory lock as reservations (`calendar.user:<userId>`). */
-async function lockUser(tx: Parameters<Parameters<typeof calendarTx>[1]>[0], userId: string): Promise<void> {
-  await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('calendar.user:' || $1))`, userId);
-}
