@@ -1,0 +1,77 @@
+# CI for the Mesero monorepo.
+# apps/web lint is excluded until the legacy app is retired (T290/T902).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mesero_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Dummy values only. CI does not use repository secrets.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
+      NEXTAUTH_SECRET: ci-dummy-secret
+      NEXT_TELEMETRY_DISABLED: 1
+      TURBO_TELEMETRY_DISABLED: 1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Version is read from the root package.json "packageManager" field.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create Postgres extensions
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for ext in btree_gist pg_trgm pgcrypto; do
+            psql -h localhost -p 5432 -U postgres -d mesero_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS ${ext};"
+          done
+
+      - name: Generate Prisma client
+        run: pnpm --filter @mesero/web exec prisma generate
+
+      - name: Lint and test packages
+        run: pnpm turbo run lint test --filter=!@mesero/web
+
+      - name: Typecheck
+        run: pnpm turbo run typecheck
+
+      - name: Build web app
+        run: pnpm --filter @mesero/web exec next build --no-lint
