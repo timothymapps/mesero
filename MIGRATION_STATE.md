@@ -15,6 +15,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | Neon `dev` | `br-steep-frost-be950c7j` (created 2026-12-03 from production) |
 | Extensions on `dev` | btree_gist 1.8, pg_trgm 1.6, pgcrypto 1.4 |
 | Git | integration branch `migration/main` (local only, not pushed) |
+| Turborepo | 2.11.13 |
 
 ## Tasks
 | id | status | branch | executor | notes |
@@ -24,7 +25,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T002 | done | migration/main | OPUS (did it directly) | tsc OK, `next build --no-lint` OK; lint has legacy CRLF/prettier errors |
 | T003 | done | dev | OPUS | dev branch + extensions + overlap smoke test PASSED; roles/schemas applied via T104 |
 | T104 | done | migration/main | OPUS | infra/sql applied to `dev`: 6 schemas owned by svc_* roles (NOLOGIN until 02_role_passwords.sql); verified cross-schema read denied + public create blocked. Roles created in SQL, not Neon API (API roles join neon_superuser) |
-| T100 | doing | plan/T100 | HAIKU | 1st attempt discarded: Agent `isolation: worktree` branched from `main`, not `migration/main`. Orchestrator now creates worktrees itself |
+| T100 | done | merged bfd323f | HAIKU + OPUS fix | 1st attempt discarded (Agent `isolation: worktree` branches from `main`; orchestrator now creates worktrees itself). Opus pinned @trpc/next + @trpc/react-query to 11.0.0-next-beta.242 (floating `@next` tag broke types). turbo 2.11.13. Legacy `.github/workflows/main.yml` is now broken until T106 |
 | T004 | done | - | OPUS | 82 draft items in the GitHub Project |
 
 ## Decisions log
@@ -37,3 +38,4 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 
 ## Orchestrator
 - From 2026-12-03 the orchestrator runs on Opus 5.5 (before that, M0 work was done on Sonnet 5.5).
+- Worktree recipe: `git worktree add ../wt-<id> -b plan/<id> migration/main`; subagent runs with no isolation and `cd`s into it. On Windows, `git worktree remove` can fail on locked node_modules: `rm -rf ../wt-<id>` then `git worktree prune`.
