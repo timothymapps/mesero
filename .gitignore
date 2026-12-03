@@ -50,3 +50,10 @@ yarn-error.log*
 # local debug/session dumps (never commit)
 session.json
 sessionYahdiel.json
+.eslintcache
+
+# workspace packages (nested build/install output)
+node_modules/
+.next/
+.turbo/
+*.tsbuildinfo
