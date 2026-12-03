@@ -14,6 +14,8 @@ import {
   updateRestaurantInputSchema,
 } from '../components/Forms/restaurantSchemas';
 import { AuthzError, requireOwner } from '../server/authz';
+import { emitRestaurantUpdated } from '../server/events/core-events';
+import { outboxFor } from '../server/events/outbox';
 import { INVITE_TTL_DAYS, invitePath, newInviteToken } from '../server/invites/token';
 
 export type ActionFailure = { ok: false; error: string; fieldErrors?: Record<string, string[]> };
@@ -82,7 +84,8 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
   for (let attempt = 1; attempt <= MAX_SLUG_ATTEMPTS; attempt++) {
     const slug = makeSlug(data.name);
     try {
-      const restaurant = await db().$transaction(async (tx) => {
+      const prisma = db();
+      const restaurant = await prisma.$transaction(async (tx) => {
         const created = await tx.restaurant.create({
           data: {
             name: data.name,
@@ -94,7 +97,6 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
             tipNote: data.tipNote ?? null,
             isListed: false,
           },
-          select: { id: true, slug: true },
         });
         await tx.membership.create({
           data: {
@@ -105,6 +107,7 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
             hiredAt: new Date(),
           },
         });
+        await emitRestaurantUpdated(outboxFor(prisma, tx), created);
         return created;
       });
       return { ok: true, restaurantId: restaurant.id, slug: restaurant.slug };
@@ -129,9 +132,13 @@ export async function updateRestaurant(restaurantId: unknown, input: unknown): P
   const parsed = updateRestaurantInputSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
 
-  await db().restaurant.update({
-    where: { id },
-    data: { ...parsed.data, version: { increment: 1 } },
+  const prisma = db();
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.restaurant.update({
+      where: { id },
+      data: { ...parsed.data, version: { increment: 1 } },
+    });
+    await emitRestaurantUpdated(outboxFor(prisma, tx), updated);
   });
   revalidatePath(`/restaurants/${id}/settings`);
   revalidatePath('/restaurants');
