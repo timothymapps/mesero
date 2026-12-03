@@ -8,6 +8,8 @@ export const ReserveOccupancyBody = z
     endAt: IsoDateTime,
     restaurantId: Id,
     ttlSeconds: z.number().int().min(1).max(600).optional(),
+    /** Caller's own block for the same shift being moved; ignored by the overlap check and released on commit. */
+    replacesReservationId: Id.optional(),
   })
   .superRefine(startBeforeEnd);
 export const ReservationDto = z.object({ reservationId: Id, expiresAt: IsoDateTime });

@@ -70,7 +70,7 @@ ShiftDto = {
 
 | Method & path | Scope | Notes |
 |---|---|---|
-| `POST /occupancy/reserve` | `occupancy:reserve` | Body `{ userId, startAt, endAt, restaurantId, ttlSeconds?: ≤600 }` + `Idempotency-Key` → 201 `{ reservationId, expiresAt }`; **409 `OCCUPIED`** (no detail about what or where). |
+| `POST /occupancy/reserve` | `occupancy:reserve` | Body `{ userId, startAt, endAt, restaurantId, ttlSeconds?: ≤600, replacesReservationId? }` (moving a staffed shift: the caller's old block for that shift is ignored by the overlap check and released when the new one commits) + `Idempotency-Key` → 201 `{ reservationId, expiresAt }`; **409 `OCCUPIED`** (no detail about what or where). |
 | `POST /occupancy/{reservationId}/commit` | `occupancy:reserve` | Body `{ shiftId }` → kind becomes `SHIFT`. |
 | `DELETE /occupancy/{reservationId}` | `occupancy:reserve` | Release. Idempotent. |
 | `POST /occupancy/check-many` | `occupancy:read` | Body `{ items: [{ userId, startAt, endAt }] }` (≤50) → `[{ userId, free: boolean }]`. Used by Marketplace before ranking. No reasons returned. |
