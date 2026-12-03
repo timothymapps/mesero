@@ -28,7 +28,6 @@
     "@prisma/client": "~7.10.1",
     "better-auth": "^1.7.29",
     "botid": "^1.5.14",
-    "clsx": "^2.0.0",
     "libphonenumber-js": "^1.12.0",
     "next": "^16.5.0",
     "pg": "^8",
