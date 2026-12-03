@@ -1,0 +1,117 @@
+import { z } from 'zod';
+import { Id, IsoDateTime, RateCents, startBeforeEnd, Version } from '../common';
+import { Engagement, MembershipStatus, PositionCode, RequestStatus, ShiftSource, ShiftStatus } from '../enums';
+
+const Note = z.string().max(500);
+
+export const ShiftDto = z.object({
+  id: Id,
+  restaurantId: Id,
+  staffId: Id.nullable(),
+  userId: Id.nullable(),
+  staffName: z.string().nullable(),
+  positionId: Id,
+  positionCode: PositionCode,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  status: ShiftStatus,
+  source: ShiftSource,
+  hourlyRateCents: RateCents.nullable(),
+  note: Note.nullable(),
+  version: Version,
+});
+
+export const ListShiftsQuery = z.object({
+  restaurantId: Id,
+  from: IsoDateTime,
+  to: IsoDateTime,
+  staffId: Id.optional(),
+  status: ShiftStatus.optional(),
+  open: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+});
+
+export const CreateShiftBody = z
+  .object({
+    restaurantId: Id,
+    positionId: Id,
+    startAt: IsoDateTime,
+    endAt: IsoDateTime,
+    staffId: Id.optional(),
+    source: ShiftSource.default('SCHEDULE'),
+    hourlyRateCents: RateCents.optional(),
+    note: Note.optional(),
+  })
+  .superRefine(startBeforeEnd)
+  .superRefine((v, ctx) => {
+    if (v.source === 'GIG' && v.hourlyRateCents === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hourlyRateCents'], message: 'required for GIG' });
+    }
+  });
+
+export const PatchShiftBody = z
+  .object({
+    version: Version,
+    startAt: IsoDateTime.optional(),
+    endAt: IsoDateTime.optional(),
+    positionId: Id.optional(),
+    note: Note.nullable().optional(),
+  })
+  .superRefine(startBeforeEnd);
+
+export const AssignShiftBody = z.union([
+  z.object({ version: Version, staffId: Id }).strict(),
+  z.object({ version: Version, userId: Id }).strict(),
+]);
+export const UnassignShiftBody = z.object({ version: Version });
+export const PublishShiftsBody = z.object({ restaurantId: Id, from: IsoDateTime, to: IsoDateTime });
+
+export const StaffDto = z.object({
+  staffId: Id,
+  userId: Id,
+  displayName: z.string(),
+  engagement: Engagement,
+  status: MembershipStatus,
+});
+
+export const PositionDto = z.object({ id: Id, restaurantId: Id, code: PositionCode, name: z.string().max(60) });
+export const CreatePositionBody = z.object({ restaurantId: Id, code: PositionCode, name: z.string().trim().min(1).max(60) });
+
+export const HoursDto = z.object({
+  items: z.array(
+    z.object({ staffId: Id, weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), scheduledMinutes: z.number().int().min(0) }),
+  ),
+});
+
+export const TimeOffDto = z.object({
+  id: Id,
+  restaurantId: Id,
+  staffId: Id,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  reason: z.string().max(500).nullable(),
+  status: RequestStatus,
+});
+export const CreateTimeOffBody = z
+  .object({ restaurantId: Id, startAt: IsoDateTime, endAt: IsoDateTime, reason: z.string().max(500).optional() })
+  .superRefine(startBeforeEnd);
+export const DecisionBody = z.object({ decision: z.enum(['APPROVED', 'DENIED']) });
+
+export const SwapDto = z.object({
+  id: Id,
+  shiftId: Id,
+  fromStaffId: Id,
+  toStaffId: Id.nullable(),
+  status: RequestStatus,
+});
+export const CreateSwapBody = z.object({ shiftId: Id, toStaffId: Id.optional() });
+
+export type ShiftDto = z.infer<typeof ShiftDto>;
+export type ListShiftsQuery = z.infer<typeof ListShiftsQuery>;
+export type CreateShiftBody = z.infer<typeof CreateShiftBody>;
+export type PatchShiftBody = z.infer<typeof PatchShiftBody>;
+export type AssignShiftBody = z.infer<typeof AssignShiftBody>;
+export type StaffDto = z.infer<typeof StaffDto>;
+export type PositionDto = z.infer<typeof PositionDto>;
+export type HoursDto = z.infer<typeof HoursDto>;
+export type TimeOffDto = z.infer<typeof TimeOffDto>;
+export type SwapDto = z.infer<typeof SwapDto>;
