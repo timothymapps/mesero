@@ -85,6 +85,8 @@ export const HoursDto = z.object({
   ),
 });
 
+export const HoursQuery = z.object({ restaurantId: Id, from: IsoDateTime, to: IsoDateTime, staffId: Id.optional() });
+
 export const TimeOffDto = z.object({
   id: Id,
   restaurantId: Id,
@@ -118,5 +120,6 @@ export type ListStaffQuery = z.infer<typeof ListStaffQuery>;
 export type PublishShiftsResult = z.infer<typeof PublishShiftsResult>;
 export type PositionDto = z.infer<typeof PositionDto>;
 export type HoursDto = z.infer<typeof HoursDto>;
+export type HoursQuery = z.infer<typeof HoursQuery>;
 export type TimeOffDto = z.infer<typeof TimeOffDto>;
 export type SwapDto = z.infer<typeof SwapDto>;
