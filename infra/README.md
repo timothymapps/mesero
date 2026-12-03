@@ -34,3 +34,16 @@ Child Neon branches inherit roles, schemas and extensions from their parent, so 
 
 ## Verification (T104)
 As the owner: `SET ROLE svc_workforce; SELECT * FROM core.some_table;` → `permission denied for schema core`.
+
+## Local Postgres (no Docker needed)
+Any Postgres 16+ works. With the PostgreSQL binaries installed:
+```bash
+initdb -D <dir> -U postgres -A trust -E UTF8          # trust auth: local only
+pg_ctl -D <dir> -o "-p 54329 -c listen_addresses=localhost" -l <dir>/pg.log start
+psql -h localhost -p 54329 -U postgres -c "create database neondb" -c "create database core_shadow"
+psql -h localhost -p 54329 -U postgres -d neondb -f sql/00_extensions.sql -f sql/01_roles_schemas.sql
+psql -h localhost -p 54329 -U postgres -d neondb -v core_pw=… (one per service) -f sql/02_role_passwords.sql
+psql -h localhost -p 54329 -U postgres -d core_shadow -f sql/00_extensions.sql
+```
+Then in `apps/web`: copy `.env.example` to `.env` and `.env.local`, `pnpm db:migrate:dev`, `pnpm db:generate`, `pnpm db:seed`.
+Prisma 7 notes: URLs live in `prisma.config.ts`; `migrate dev` no longer runs `generate` or the seed; the runtime client uses `@prisma/adapter-pg` with `schema: 'core'`.

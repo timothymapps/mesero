@@ -1,5 +1,4 @@
 # CI for the Mesero monorepo.
-# apps/web lint is excluded until the legacy app is retired (T290/T902).
 name: CI
 
 on:
@@ -36,7 +35,6 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       EVENTS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
-      NEXTAUTH_SECRET: ci-dummy-secret
       NEXT_TELEMETRY_DISABLED: 1
       TURBO_TELEMETRY_DISABLED: 1
 
@@ -68,8 +66,8 @@ jobs:
       - name: Generate Prisma client
         run: pnpm --filter @mesero/web exec prisma generate
 
-      - name: Lint and test packages
-        run: pnpm turbo run lint test --filter=!@mesero/web
+      - name: Lint and test
+        run: pnpm turbo run lint test
 
       - name: Typecheck
         run: pnpm turbo run typecheck
