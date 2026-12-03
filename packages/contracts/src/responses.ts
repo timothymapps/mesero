@@ -1,0 +1,53 @@
+import type { z } from 'zod';
+import { Problem, page } from './common';
+import * as core from './api/core';
+import * as workforce from './api/workforce';
+import * as calendar from './api/calendar';
+import * as marketplace from './api/marketplace';
+import * as payments from './api/payments';
+import * as notifications from './api/notifications';
+
+/**
+ * Every schema a service may send back to a caller. The privacy test walks this registry.
+ * Add new response schemas here.
+ */
+export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
+  Problem,
+  ContactGrantDto: core.ContactGrantDto,
+  MembershipDto: core.MembershipDto,
+  RestaurantPublicDto: core.RestaurantPublicDto,
+  ContactRevealDto: core.ContactRevealDto,
+  ShiftDto: workforce.ShiftDto,
+  ShiftPage: page(workforce.ShiftDto),
+  StaffDto: workforce.StaffDto,
+  PositionDto: workforce.PositionDto,
+  HoursDto: workforce.HoursDto,
+  TimeOffDto: workforce.TimeOffDto,
+  SwapDto: workforce.SwapDto,
+  ReservationDto: calendar.ReservationDto,
+  CheckManyDto: calendar.CheckManyDto,
+  ImportResultDto: calendar.ImportResultDto,
+  MyAvailabilityDto: calendar.MyAvailabilityDto,
+  AvailabilityWindowsDto: calendar.AvailabilityWindowsDto,
+  MyHoursDto: calendar.MyHoursDto,
+  FeedTokenDto: calendar.FeedTokenDto,
+  WorkerCardDto: marketplace.WorkerCardDto,
+  WorkerCardPage: page(marketplace.WorkerCardDto),
+  PostingDto: marketplace.PostingDto,
+  WorkerProfileDto: marketplace.WorkerProfileDto,
+  RankedWorkerDto: marketplace.RankedWorkerDto,
+  RankedPostingDto: marketplace.RankedPostingDto,
+  OfferDto: marketplace.OfferDto,
+  MatchDto: marketplace.MatchDto,
+  OnboardingDto: payments.OnboardingDto,
+  AccountStatusDto: payments.AccountStatusDto,
+  SetupIntentDto: payments.SetupIntentDto,
+  PaymentMethodDto: payments.PaymentMethodDto,
+  EarningsDto: payments.EarningsDto,
+  ChargesDto: payments.ChargesDto,
+  QuoteDto: payments.QuoteDto,
+  NotificationPreferencesDto: notifications.NotificationPreferencesDto,
+};
+
+/** The only response schema allowed to contain a phone number. */
+export const PHONE_ALLOWED_RESPONSES: readonly string[] = ['ContactRevealDto'];

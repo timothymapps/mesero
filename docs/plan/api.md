@@ -11,7 +11,7 @@
 - **Errors:** `{ type: string, title: string, status: number, detail?: string, code: ErrorCode, fields?: Record<string,string> }`.
   `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | INTERNAL`.
 - **Time:** ISO-8601 UTC. **Money:** integer cents. **Rates:** integer cents per hour.
-- **Never** return: phone numbers (except `ContactRevealDto` in Core), email addresses of other users, `addressLine`, raw Stripe objects, internal ids of other services' tables beyond what is listed.
+- **Never** return: phone numbers (except `ContactRevealDto` in Core; the boolean `phoneVerified` flag is allowed), email addresses of other users, `addressLine`, raw Stripe objects, internal ids of other services' tables beyond what is listed.
 
 ## Scopes
 `shifts:read shifts:write staff:read hours:read occupancy:reserve occupancy:read availability:read availability:write imports:write profile:read profile:write search:read postings:read postings:write offers:write offers:read matches:write matches:read ratings:write payments:read payments:write grants:write memberships:read notify:send events:ingest`

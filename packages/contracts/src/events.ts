@@ -1,0 +1,133 @@
+import { z } from 'zod';
+import { Cents, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
+import { Engagement, GrantReason, PositionCode, TipPolicy } from './enums';
+
+/** Event envelope (MIGRATION_PLAN.md Appendix B). */
+export const EventEnvelope = z.object({
+  id: z.string().uuid(),
+  type: z.string().regex(/^[a-z]+\.[a-z_]+\.[a-z_]+$/),
+  schemaVersion: z.number().int().min(1),
+  occurredAt: IsoDateTime,
+  tenantId: Id.optional(),
+  aggregateId: Id,
+  aggregateVersion: z.number().int().min(0),
+  data: z.unknown(),
+});
+export type EventEnvelope = z.infer<typeof EventEnvelope>;
+
+const RestaurantUpdated = z.object({
+  restaurantId: Id,
+  name: z.string(),
+  slug: z.string(),
+  townCode: TownCode,
+  description: z.string().nullable(),
+  logoUrl: z.string().url().nullable(),
+  tipPolicy: TipPolicy,
+  tipNote: TipNote.nullable(),
+  isListed: z.boolean(),
+  version: Version,
+});
+const Membership = z.object({
+  membershipId: Id,
+  userId: Id,
+  restaurantId: Id,
+  engagement: Engagement,
+  displayName: z.string(),
+});
+const ContactGrant = z.object({ grantId: Id, restaurantId: Id, workerUserId: Id, reason: GrantReason });
+const Shift = z.object({
+  shiftId: Id,
+  restaurantId: Id,
+  staffId: Id.nullable(),
+  userId: Id.nullable(),
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  positionId: Id,
+  version: Version,
+});
+const Occupancy = z.object({ userId: Id, range: TimeRange, reservationId: Id.nullable() });
+const Posting = z.object({
+  postingId: Id,
+  restaurantId: Id,
+  positionCode: PositionCode,
+  townCode: TownCode,
+  hourlyRateCents: RateCents,
+  tipPolicy: TipPolicy,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+});
+const Offer = z.object({ offerId: Id, postingId: Id, restaurantId: Id, workerUserId: Id, hourlyRateCents: RateCents });
+const Match = z.object({
+  matchId: Id,
+  restaurantId: Id,
+  workerUserId: Id,
+  shiftId: Id.nullable(),
+  reason: z.string().max(200).optional(),
+});
+const Charge = z.object({ matchId: Id, restaurantId: Id, cents: Cents });
+
+/**
+ * Payload schema for every event type. Only `core.user.phone_verified` carries a phone number,
+ * and only Notifications may subscribe to it.
+ */
+export const EVENT_PAYLOADS = {
+  'core.restaurant.updated': RestaurantUpdated,
+  'core.membership.activated': Membership,
+  'core.membership.ended': Membership,
+  'core.contact_grant.created': ContactGrant,
+  'core.contact_grant.revoked': ContactGrant,
+  'core.user.phone_verified': z.object({ userId: Id, phoneE164: z.string().regex(/^\+[1-9]\d{6,14}$/) }),
+  'workforce.shift.published': Shift,
+  'workforce.shift.assigned': Shift,
+  'workforce.shift.changed': Shift,
+  'workforce.shift.cancelled': Shift,
+  'calendar.availability.updated': z.object({
+    userId: Id,
+    sharedWith: z.array(Id),
+    windows: z.array(TimeRange),
+  }),
+  'calendar.occupancy.reserved': Occupancy,
+  'calendar.occupancy.released': Occupancy,
+  'calendar.occupancy.conflict': Occupancy,
+  'marketplace.posting.created': Posting,
+  'marketplace.posting.filled': Posting,
+  'marketplace.posting.cancelled': Posting,
+  'marketplace.offer.created': Offer,
+  'marketplace.offer.accepted': Offer,
+  'marketplace.offer.declined': Offer,
+  'marketplace.offer.expired': Offer,
+  'marketplace.match.created': Match,
+  'marketplace.match.confirmed': Match,
+  'marketplace.match.failed': Match,
+  'marketplace.match.completed': Match.extend({ confirmedMinutes: z.number().int().min(0).max(1440) }),
+  'marketplace.rating.created': z.object({ matchId: Id, stars: z.number().int().min(1).max(5) }),
+  'payments.charge.succeeded': Charge,
+  'payments.charge.failed': Charge,
+  'payments.payout.created': z.object({ matchId: Id, workerUserId: Id, cents: Cents }),
+} as const;
+
+export type EventType = keyof typeof EVENT_PAYLOADS;
+export const EVENT_TYPES = Object.keys(EVENT_PAYLOADS) as EventType[];
+export type EventPayload<T extends EventType> = z.infer<(typeof EVENT_PAYLOADS)[T]>;
+export type TypedEvent<T extends EventType> = Omit<EventEnvelope, 'type' | 'data'> & {
+  type: T;
+  data: EventPayload<T>;
+};
+
+export class UnknownEventTypeError extends Error {
+  constructor(type: string) {
+    super(`unknown event type: ${type}`);
+    this.name = 'UnknownEventTypeError';
+  }
+}
+
+/** Validates an envelope and its payload. Throws ZodError (or UnknownEventTypeError). */
+export function parseEvent(value: unknown): TypedEvent<EventType> {
+  const env = EventEnvelope.parse(value);
+  if (!Object.prototype.hasOwnProperty.call(EVENT_PAYLOADS, env.type)) {
+    throw new UnknownEventTypeError(env.type);
+  }
+  const type = env.type as EventType;
+  const data = EVENT_PAYLOADS[type].parse(env.data) as EventPayload<EventType>;
+  return { ...env, type, data };
+}

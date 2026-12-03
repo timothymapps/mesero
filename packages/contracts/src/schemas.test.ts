@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
+import * as c from './index';
+
+const T0 = '2027-01-15T22:00:00.000Z';
+const T1 = '2027-01-16T02:00:00.000Z';
+const id = 'b3f1c1de-1111-4a4a-9c9c-000000000001';
+
+const restaurant = {
+  id, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: 4.5,
+  tipPolicy: 'POOLED', tipNote: 'Pozo común, dividido por horas',
+};
+
+/** [schema, valid sample, invalid sample] */
+const cases: [string, z.ZodTypeAny, unknown, unknown][] = [
+  ['Problem', c.Problem, { type: 'about:blank', title: 'Conflict', status: 409, code: 'OCCUPIED' }, { type: 'x', title: 'x', status: 200, code: 'OCCUPIED' }],
+  ['PageQuery', c.PageQuery, { limit: '50' }, { limit: '101' }],
+  ['CreateContactGrantBody', c.ContactGrantBody, { restaurantId: id, workerUserId: id, reason: 'BOOKING', sourceId: id }, { restaurantId: id, workerUserId: id, reason: 'HIRE', sourceId: id }],
+  ['RevokeContactGrantBody', c.ContactGrantBody, { grantId: id, revoke: true }, { grantId: id, revoke: false }],
+  ['MembershipDto', c.MembershipDto, { id, userId: id, restaurantId: id, role: 'STAFF', status: 'ACTIVE', engagement: 'GIG' }, { id, userId: id, restaurantId: id, role: 'BOSS', status: 'ACTIVE', engagement: 'GIG' }],
+  ['RestaurantPublicDto', c.RestaurantPublicDto, { id, name: 'X', slug: 'x-1', townCode: 'PONCE', description: null, logoUrl: null, tipPolicy: 'NONE', tipNote: null, isListed: true, version: 1 }, { id, name: 'X', slug: 'x-1', townCode: 'ATLANTIS', description: null, logoUrl: null, tipPolicy: 'NONE', tipNote: null, isListed: true, version: 1 }],
+  ['UpdateRestaurantInput', c.UpdateRestaurantInput, { restaurantId: id, version: 2, tipPolicy: 'POOLED', tipNote: 'ok' }, { restaurantId: id, version: 2, tipNote: 'x'.repeat(281) }],
+  ['ContactRevealDto', c.ContactRevealDto, { workerUserId: id, displayName: 'Ana R.', phoneE164: '+17875550100', revealedAt: T0 }, { workerUserId: id, displayName: 'Ana R.', phoneE164: '787-555-0100', revealedAt: T0 }],
+  ['ShiftDto', c.ShiftDto, { id, restaurantId: id, staffId: null, userId: null, staffName: null, positionId: id, positionCode: 'SERVER', startAt: T0, endAt: T1, status: 'PUBLISHED', source: 'GIG', hourlyRateCents: 1500, note: null, version: 1 }, { id, restaurantId: id, staffId: null, userId: null, staffName: null, positionId: id, positionCode: 'SERVER', startAt: T0, endAt: T1, status: 'OPEN', source: 'GIG', hourlyRateCents: 1500, note: null, version: 1 }],
+  ['CreateShiftBody', c.CreateShiftBody, { restaurantId: id, positionId: id, startAt: T0, endAt: T1 }, { restaurantId: id, positionId: id, startAt: T0, endAt: T1, source: 'GIG' }],
+  ['CreateShiftBody (end before start)', c.CreateShiftBody, { restaurantId: id, positionId: id, startAt: T0, endAt: T1, source: 'GIG', hourlyRateCents: 1200 }, { restaurantId: id, positionId: id, startAt: T1, endAt: T0 }],
+  ['AssignShiftBody', c.AssignShiftBody, { version: 3, userId: id }, { version: 3, userId: id, staffId: id }],
+  ['ReserveOccupancyBody', c.ReserveOccupancyBody, { userId: id, restaurantId: id, startAt: T0, endAt: T1, ttlSeconds: 300 }, { userId: id, restaurantId: id, startAt: T0, endAt: T1, ttlSeconds: 601 }],
+  ['CheckManyBody', c.CheckManyBody, { items: [{ userId: id, startAt: T0, endAt: T1 }] }, { items: Array.from({ length: 51 }, () => ({ userId: id, startAt: T0, endAt: T1 })) }],
+  ['AvailabilityRuleInput weekly', c.AvailabilityRuleInput, { kind: 'WEEKLY', weekday: 4, startMinute: 1020, endMinute: 1440 }, { kind: 'WEEKLY', weekday: 7, startMinute: 0, endMinute: 60 }],
+  ['AvailabilityRuleInput one-off', c.AvailabilityRuleInput, { kind: 'ONE_OFF', startAt: T0, endAt: T1 }, { kind: 'MONTHLY', startAt: T0, endAt: T1 }],
+  ['WorkerCardDto', c.WorkerCardDto, { userId: id, firstName: 'Ana', lastInitial: 'R', photoUrl: null, positions: ['SERVER'], townCodes: ['CAROLINA'], ratingAvg: null, ratingCount: 0, phoneVerified: true }, { userId: id, firstName: 'Ana', lastInitial: 'Rivera', photoUrl: null, positions: ['SERVER'], townCodes: ['CAROLINA'], ratingAvg: null, ratingCount: 0, phoneVerified: true }],
+  ['PostingDto', c.PostingDto, { id, restaurant, positionCode: 'BARTENDER', startAt: T0, endAt: T1, hourlyRateCents: 1500, estimatedPayCents: 6000, tipPolicy: 'POOLED', tipNote: null, note: null, status: 'OPEN' }, { id, restaurant, positionCode: 'BARTENDER', startAt: T0, endAt: T1, hourlyRateCents: 15.5, estimatedPayCents: 6000, tipPolicy: 'POOLED', tipNote: null, note: null, status: 'OPEN' }],
+  ['CreatePostingBody', c.CreatePostingBody, { restaurantId: id, positionCode: 'COOK', startAt: T0, endAt: T1, hourlyRateCents: 1400 }, { restaurantId: id, positionCode: 'COOK', startAt: T0, endAt: T1, hourlyRateCents: 0 }],
+  ['RespondOfferBody', c.RespondOfferBody, { action: 'ACCEPT' }, { action: 'MAYBE' }],
+  ['CompleteMatchBody', c.CompleteMatchBody, { confirmedMinutes: 230, adjustmentReason: 'Salió temprano' }, { confirmedMinutes: 230 }],
+  ['CreateRatingBody', c.CreateRatingBody, { matchId: id, stars: 5 }, { matchId: id, stars: 6 }],
+  ['QuoteQuery', c.QuoteQuery, { hourlyRateCents: '1500', minutes: '240' }, { hourlyRateCents: '0', minutes: '240' }],
+  ['QuoteDto', c.QuoteDto, { payCents: 6000, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }, { payCents: -1, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }],
+  ['PushSubscriptionBody', c.PushSubscriptionBody, { endpoint: 'https://push.example/abc', keys: { p256dh: 'k', auth: 'a' } }, { endpoint: 'nope', keys: { p256dh: 'k', auth: 'a' } }],
+];
+
+describe('schemas accept valid and reject invalid samples', () => {
+  it.each(cases)('%s', (_name, schema, good, bad) => {
+    expect(schema.safeParse(good).success).toBe(true);
+    expect(schema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe('parseOut', () => {
+  it('strips unknown keys such as addressLine', () => {
+    const out = c.parseOut(c.RestaurantPublicDto, {
+      id, name: 'X', slug: 'x-1', townCode: 'PONCE', description: null, logoUrl: null, tipPolicy: 'NONE',
+      tipNote: null, isListed: true, version: 1, addressLine: 'Calle Luna 1', ownerPhone: '+17875550100',
+    });
+    expect(out).not.toHaveProperty('addressLine');
+    expect(out).not.toHaveProperty('ownerPhone');
+  });
+  it('throws without echoing values', () => {
+    let err: unknown;
+    try {
+      c.parseOut(c.ContactRevealDto, { workerUserId: id, displayName: 'A', phoneE164: 'SECRET-555', revealedAt: T0 });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(c.ContractOutputError);
+    expect(String(err)).toContain('phoneE164');
+    expect(String(err)).not.toContain('SECRET-555');
+  });
+});
+
+describe('events', () => {
+  const envelope = (type: string, data: unknown) => ({
+    id, type, schemaVersion: 1, occurredAt: T0, tenantId: id, aggregateId: id, aggregateVersion: 1, data,
+  });
+  it('parses a known event with a valid payload', () => {
+    const e = c.parseEvent(envelope('marketplace.offer.created', { offerId: id, postingId: id, restaurantId: id, workerUserId: id, hourlyRateCents: 1500 }));
+    expect(e.type).toBe('marketplace.offer.created');
+  });
+  it('rejects an unknown type and a bad payload', () => {
+    expect(() => c.parseEvent(envelope('marketplace.offer.teleported', {}))).toThrow(c.UnknownEventTypeError);
+    expect(() => c.parseEvent(envelope('marketplace.rating.created', { matchId: id, stars: 9 }))).toThrow();
+    expect(() => c.parseEvent(envelope('constructor.x.y', {}))).toThrow();
+  });
+  it('covers every event in the catalog', () => {
+    expect(c.EVENT_TYPES).toHaveLength(29);
+    const phoneEvents = c.EVENT_TYPES.filter((t) =>
+      Object.keys((c.EVENT_PAYLOADS[t] as z.AnyZodObject).shape).some((k) => /phone/i.test(k)),
+    );
+    expect(phoneEvents).toEqual(['core.user.phone_verified']);
+  });
+});
+
+describe('reference data', () => {
+  it('has the 78 municipios with unique codes and Spanish labels for positions', () => {
+    expect(c.MUNICIPIOS).toHaveLength(78);
+    expect(new Set(c.TOWN_CODES).size).toBe(78);
+    expect(c.townName('MAYAGUEZ')).toBe('Mayagüez');
+    expect(c.POSITION_LABELS.SERVER).toBe('Mesero/a');
+    expect(c.TIP_POLICY_LABELS.NONE).toBe('Sin propinas');
+  });
+});

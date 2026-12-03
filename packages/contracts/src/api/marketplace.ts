@@ -1,0 +1,181 @@
+import { z } from 'zod';
+import { Cents, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
+import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, TimeBand, TipPolicy } from '../enums';
+
+const Rating = z.number().min(1).max(5).nullable();
+const Message = z.string().max(500);
+
+/** What a restaurant sees in search. Never a phone number: only the verified flag. */
+export const WorkerCardDto = z.object({
+  userId: Id,
+  firstName: z.string(),
+  lastInitial: z.string().length(1),
+  photoUrl: z.string().url().nullable(),
+  positions: z.array(PositionCode),
+  townCodes: z.array(TownCode),
+  ratingAvg: Rating,
+  ratingCount: z.number().int().min(0),
+  phoneVerified: z.boolean(),
+  availability: z.object({ windows: z.array(TimeRange) }).optional(),
+});
+
+/** Public gig board item. Never a street address. */
+export const PostingDto = z.object({
+  id: Id,
+  restaurant: z.object({
+    id: Id,
+    name: z.string(),
+    slug: z.string(),
+    townCode: TownCode,
+    logoUrl: z.string().url().nullable(),
+    ratingAvg: Rating,
+    tipPolicy: TipPolicy,
+    tipNote: TipNote.nullable(),
+  }),
+  positionCode: PositionCode,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  hourlyRateCents: RateCents,
+  estimatedPayCents: Cents,
+  tipPolicy: TipPolicy,
+  tipNote: TipNote.nullable(),
+  note: Message.nullable(),
+  status: PostingStatus,
+});
+
+export const GigsQuery = z.object({
+  townCode: TownCode.optional(),
+  positionCode: PositionCode.optional(),
+  from: IsoDateTime.optional(),
+  to: IsoDateTime.optional(),
+  minRateCents: z.coerce.number().int().min(0).optional(),
+});
+
+export const WorkerProfileDto = z.object({
+  userId: Id,
+  firstName: z.string(),
+  lastInitial: z.string().length(1),
+  bio: z.string().max(1000).nullable(),
+  photoUrl: z.string().url().nullable(),
+  positions: z.array(PositionCode),
+  townCodes: z.array(TownCode),
+  preferredDays: z.array(Weekday),
+  preferredBands: z.array(TimeBand),
+  maxHoursPerWeek: z.number().int().min(1).max(84).nullable(),
+  minHourlyCents: RateCents.nullable(),
+  minShiftMinutes: z.number().int().min(30).max(960).nullable(),
+  maxShiftMinutes: z.number().int().min(30).max(960).nullable(),
+  discoverable: z.boolean(),
+  phoneVerified: z.boolean(),
+  ratingAvg: Rating,
+  ratingCount: z.number().int().min(0),
+});
+export const PutProfileBody = WorkerProfileDto.omit({
+  userId: true,
+  phoneVerified: true,
+  ratingAvg: true,
+  ratingCount: true,
+}).extend({
+  firstName: z.string().trim().min(1).max(60),
+  lastInitial: z.string().trim().length(1),
+  photoUrl: z.string().url().nullable().optional(),
+});
+
+export const BlockBody = z.object({ restaurantId: Id });
+
+export const CreatePostingBody = z
+  .object({
+    restaurantId: Id,
+    positionCode: PositionCode,
+    startAt: IsoDateTime,
+    endAt: IsoDateTime,
+    hourlyRateCents: RateCents,
+    tipPolicyOverride: TipPolicy.optional(),
+    note: Message.optional(),
+  })
+  .superRefine(startBeforeEnd);
+export const PatchPostingBody = z
+  .object({
+    version: z.number().int().min(1),
+    startAt: IsoDateTime.optional(),
+    endAt: IsoDateTime.optional(),
+    hourlyRateCents: RateCents.optional(),
+    note: Message.nullable().optional(),
+  })
+  .superRefine(startBeforeEnd);
+
+export const SearchWorkersQuery = z.object({
+  restaurantId: Id,
+  positionCode: PositionCode.optional(),
+  townCode: TownCode.optional(),
+  from: IsoDateTime.optional(),
+  to: IsoDateTime.optional(),
+  minRating: z.coerce.number().min(1).max(5).optional(),
+  q: z.string().trim().max(80).optional(),
+  cursor: z.string().max(512).optional(),
+});
+
+export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
+export const RankedPostingDto = PostingDto.extend({ score: z.number(), reasons: z.array(z.string()) });
+
+export const CreateOfferBody = z.object({ postingId: Id, workerUserId: Id, message: Message.optional() });
+export const CreateApplicationBody = z.object({ postingId: Id, message: Message.optional() });
+export const RespondOfferBody = z.object({ action: z.enum(['ACCEPT', 'DECLINE']) });
+export const OfferDto = z.object({
+  id: Id,
+  postingId: Id,
+  kind: OfferKind,
+  restaurantId: Id,
+  workerUserId: Id,
+  status: OfferStatus,
+  hourlyRateCents: RateCents,
+  tipPolicy: TipPolicy,
+  message: Message.nullable(),
+  expiresAt: IsoDateTime,
+});
+export const ListOffersQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: OfferStatus.optional() });
+
+export const MatchDto = z.object({
+  id: Id,
+  offerId: Id,
+  postingId: Id,
+  restaurantId: Id,
+  workerUserId: Id,
+  shiftId: Id.nullable(),
+  status: MatchStatus,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  hourlyRateCents: RateCents,
+});
+export const ListMatchesQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: MatchStatus.optional() });
+export const CompleteMatchBody = z
+  .object({
+    confirmedMinutes: z.number().int().min(0).max(1440).optional(),
+    adjustmentReason: z.string().trim().min(1).max(500).optional(),
+  })
+  .refine((v) => v.confirmedMinutes === undefined || v.adjustmentReason !== undefined, {
+    path: ['adjustmentReason'],
+    message: 'required when confirmedMinutes is given',
+  });
+
+export const CreateRatingBody = z.object({
+  matchId: Id,
+  stars: z.number().int().min(1).max(5),
+  comment: z.string().max(1000).optional(),
+});
+export const CreateReportBody = z.object({
+  subjectUserId: Id.optional(),
+  restaurantId: Id.optional(),
+  reason: z.string().trim().min(1).max(1000),
+});
+
+export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
+export type PostingDto = z.infer<typeof PostingDto>;
+export type GigsQuery = z.infer<typeof GigsQuery>;
+export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;
+export type PutProfileBody = z.infer<typeof PutProfileBody>;
+export type CreatePostingBody = z.infer<typeof CreatePostingBody>;
+export type SearchWorkersQuery = z.infer<typeof SearchWorkersQuery>;
+export type OfferDto = z.infer<typeof OfferDto>;
+export type MatchDto = z.infer<typeof MatchDto>;
+export type CompleteMatchBody = z.infer<typeof CompleteMatchBody>;
