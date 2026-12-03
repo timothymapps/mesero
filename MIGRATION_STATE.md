@@ -33,6 +33,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T201 | done | merged e0417c6 | HAIKU + OPUS review | (public) group: home + about, Header/Footer for App Router, @mesero/ui es-PR dictionary, chat removed. Opus: Tailwind content now scans src/app. Nav links /gigs, /terminos, /privacidad 404 until M5/T212 |
 | T202 | done | merged with T204 | OPUS | Better Auth 1.7.29: Google + phone-first sign-up (signUpOnVerification, `.invalid` temp email), PR/US +1 only, SmsSender (Console/TwilioVerify REST), otp_send per-number/IP limits + daily alarm, DB rate limits, BotID on send-otp, no implicit linking, cookie cache 5 min. Manual sign-up verified locally with console sender |
 | T204 | done | merged with T202 | OPUS | Prisma 7.10 (prisma.config.ts, adapter-pg schema core). §1 models + outbox + otp_send + Better Auth tables (CLI `auth@1.7.29`; `@better-auth/cli` is deprecated). core_baseline migration; dry-run on Neon dev PG18 as svc_core OK and rolled back (not yet applied to dev). Idempotent seed |
+| T301 | done | merged | OPUS | Shift service: create/update/cancel/assign/unassign/publish, one tx each with version checks + outbox; 23P01→SHIFT_OVERLAP; claim-first Idempotency-Key (pending row, replay to concurrent duplicates, stale takeover with token, scoped per user+op); Calendar saga reserve→update→commit with release/revert compensation, typed CalendarClient + InMemoryCalendar stub. 40 tests on real PG. Also fixed getSession (headers() before getAuth) so web builds without runtime env |
 | T300 | done | merged | OPUS | apps/workforce (API-only Next, /api/health), §2 schema + shared tables on svc_workforce, 001_shift_constraints_manual verbatim; 14 tests on real PG (WORKFORCE_TEST_DATABASE_URL): 23P01 overlap, adjacent ok, cancelled ok, GIG without rate 23514, enum parity with contracts. CI builds both apps |
 | T290 | done | merged | OPUS (was HAIKU; residue only) | Most legacy removal landed in T202/T204. Swept: unused clsx, constants/municipios.ts (superseded by contracts), stray manifest.json, public/vercel.svg. No tRPC/NextAuth/requireAuth/getServerSideProps/Mobiscroll refs remain; `turbo run build` green |
 | T213 | done | merged | HAIKU* + OPUS review | /r/[slug] public restaurant page: getPublicRestaurantBySlug (explicit select, listed only, slug regex), no address/phone/email; tip policy + note shown |
@@ -77,6 +78,13 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
+
+## Decisions 2026-12-03 (M3, T301)
+- Shift status rules (spec implicit): DRAFT may be staffed or open; publish DRAFT→ASSIGNED (staffed) / PUBLISHED (open); assign PUBLISHED→ASSIGNED (DRAFT stays DRAFT); unassign ASSIGNED→PUBLISHED; CANCELLED/COMPLETED final.
+- Events: staffing → .assigned; publish → .published; cancel → .cancelled; everything else (create open, update, unassign, compensation revert) → .changed.
+- Calendar contract extended: ReserveOccupancyBody.replacesReservationId (moving a staffed shift ignores its own block; the old block is released on commit). api.md updated. Must be implemented in T4xx.
+- Assign by userId (gig worker) requires an ACTIVE StaffRef for that user in the restaurant (synced from Core memberships later).
+- Idempotency stores only successful responses; DELETE /shifts/{id} is naturally idempotent (no key).
 
 ## Decisions 2026-12-03 (M2)
 - **Next.js 16 / React 19** for apps/web (T200); all new service apps start on 16.
