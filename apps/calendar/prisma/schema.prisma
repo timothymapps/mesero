@@ -76,6 +76,15 @@ model AvailabilityRule {
   @@map("availability_rule")
 }
 
+/// Per-user version of availability (rules + shares), the aggregateVersion of calendar.availability.updated.
+model AvailabilityState {
+  userId    String   @id @map("user_id") // ref: core.user
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("availability_state")
+}
+
 model AvailabilityShare {
   userId       String   @map("user_id") // ref: core.user
   restaurantId String   @map("restaurant_id") // ref: core.restaurant
