@@ -485,7 +485,7 @@ function resolve(service: ServiceName, source: Source): Record<string, unknown> 
   // Stripe live-mode guard. Applies only to services that read STRIPE_SECRET_KEY.
   if (
     (names as readonly string[]).includes("STRIPE_SECRET_KEY") &&
-    valueOf("STRIPE_SECRET_KEY")?.startsWith("sk_live_") &&
+    /^(sk|rk)_live_/.test(valueOf("STRIPE_SECRET_KEY") ?? "") &&
     out.STRIPE_LIVE_MODE_ALLOWED !== true
   ) {
     invalid.push({ name: "STRIPE_SECRET_KEY", reason: "live Stripe key refused" });

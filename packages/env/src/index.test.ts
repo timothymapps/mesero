@@ -135,6 +135,18 @@ describe("Stripe live-mode guard", () => {
     expect((caught as EnvError).message).toContain("live Stripe key refused");
   });
 
+  it("refuses a live restricted key (rk_live_) too", () => {
+    expect(() => getEnv("payments", withEnv({ STRIPE_SECRET_KEY: "rk_live_fake" }))).toThrow(
+      "live Stripe key refused",
+    );
+  });
+
+  it("accepts test keys", () => {
+    expect(getEnv("payments", withEnv({ STRIPE_SECRET_KEY: "sk_test_fake" })).STRIPE_SECRET_KEY).toBe(
+      "sk_test_fake",
+    );
+  });
+
   it("allows a live key when STRIPE_LIVE_MODE_ALLOWED=true", () => {
     const env = getEnv(
       "payments",
