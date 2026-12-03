@@ -176,6 +176,11 @@ export async function commit(deps: OccupancyDeps, caller: Caller, reservationId:
       if ((b.reservationExpiresAt?.getTime() ?? 0) <= deps.now().getTime()) {
         throw new CalendarError('CONFLICT', 'reservation expired');
       }
+      // One SHIFT block per shift: drop any other block of this shift in this restaurant (e.g. the previous
+      // person's after a reassignment, or one the event path created before this commit arrived).
+      await tx.occupancyBlock.deleteMany({
+        where: { kind: 'SHIFT', sourceId: shiftId, restaurantId: caller.tenantId, id: { not: b.id } },
+      });
       if (b.replacesBlockId) {
         await tx.occupancyBlock.deleteMany({
           where: { id: b.replacesBlockId, userId: b.userId, restaurantId: caller.tenantId },
