@@ -109,15 +109,15 @@ export async function revokeFeedToken(): Promise<MeResult> {
 }
 
 /** Active restaurants for the caller, for the sharing toggles and the shifts list. Selects id, name and role only. */
-export async function listMyActiveRestaurants(): Promise<MeResult<{ restaurantId: string; name: string; role: string }[]>> {
+export async function listMyActiveRestaurants(): Promise<MeResult<{ restaurantId: string; membershipId: string; name: string; role: string }[]>> {
   const user = await requireUser();
   const rows = await db().membership.findMany({
     where: { userId: user.id, status: 'ACTIVE' },
     orderBy: { createdAt: 'asc' },
-    select: { restaurantId: true, role: true, restaurant: { select: { name: true } } },
+    select: { id: true, restaurantId: true, role: true, restaurant: { select: { name: true } } },
   });
   return {
     ok: true,
-    data: rows.map((r) => ({ restaurantId: r.restaurantId, name: r.restaurant.name, role: r.role })),
+    data: rows.map((r) => ({ restaurantId: r.restaurantId, membershipId: r.id, name: r.restaurant.name, role: r.role })),
   };
 }

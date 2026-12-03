@@ -22,13 +22,14 @@ export default async function MyShiftsPage() {
   const now = new Date();
   const to = new Date(now.getTime() + WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
-  // Workforce returns every shift of the restaurant to a staff token; only the caller's own rows are kept and rendered.
+  // Workforce's staffId is the Core membership id, so only the caller's own shifts are requested; the userId
+  // check below is a second guard.
   const groups: RestaurantShifts[] = await Promise.all(
     restaurants.map(async (r): Promise<RestaurantShifts> => {
       try {
         const page = await workforce().listShifts(
           restaurantContext({ userId: user.id, restaurantId: r.restaurantId, role: r.role as RestaurantRole }),
-          { restaurantId: r.restaurantId, from: now.toISOString(), to: to.toISOString(), limit: 100 },
+          { restaurantId: r.restaurantId, staffId: r.membershipId, from: now.toISOString(), to: to.toISOString(), limit: 100 },
         );
         const shifts = page.items
           .filter((s) => s.userId === user.id)
