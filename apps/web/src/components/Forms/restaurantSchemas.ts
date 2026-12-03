@@ -1,0 +1,64 @@
+// Shared zod schemas for owner forms. Used by the client forms (form-level shape) and by the Server Actions
+// (input shape with trimming, empty-to-null and defaults). Not a 'use server' module: schemas are plain values.
+import { TOWN_CODES } from '@mesero/contracts';
+import { esPR } from '@mesero/ui/i18n';
+import { z } from 'zod';
+
+export const TIP_POLICIES = ['POOLED', 'INDIVIDUAL', 'NONE'] as const;
+export type TipPolicyValue = (typeof TIP_POLICIES)[number];
+
+export const INVITE_ROLES = ['STAFF', 'MANAGER'] as const;
+export type InviteRoleValue = (typeof INVITE_ROLES)[number];
+
+const msg = esPR.owner.validation;
+
+const townCodeSchema = z.enum(TOWN_CODES, { errorMap: () => ({ message: msg.townCode }) });
+const tipPolicySchema = z.enum(TIP_POLICIES, { errorMap: () => ({ message: msg.tipPolicy }) });
+const nameSchema = z.string().trim().min(2, msg.name).max(120, msg.name);
+
+/** Form-level shape: strings only, so the react-hook-form input type equals the output type. */
+export const restaurantFormSchema = z.object({
+  name: nameSchema,
+  townCode: townCodeSchema,
+  addressLine: z.string().trim().max(200, msg.addressLine),
+  description: z.string().trim().max(1000, msg.description),
+  tipPolicy: tipPolicySchema,
+  tipNote: z.string().trim().max(280, msg.tipNote),
+  isListed: z.boolean(),
+});
+export type RestaurantFormValues = z.infer<typeof restaurantFormSchema>;
+
+/** Optional text: trimmed; empty or missing becomes null, but `undefined` (key absent) stays undefined for partial updates. */
+function optionalText(max: number, message: string) {
+  return z
+    .string()
+    .trim()
+    .max(max, message)
+    .nullish()
+    .transform((value) => (value === undefined ? undefined : value ? value : null));
+}
+
+export const createRestaurantInputSchema = z.object({
+  name: nameSchema,
+  townCode: townCodeSchema,
+  addressLine: optionalText(200, msg.addressLine),
+  description: optionalText(1000, msg.description),
+  tipPolicy: tipPolicySchema.default('INDIVIDUAL'),
+  tipNote: optionalText(280, msg.tipNote),
+});
+
+export const updateRestaurantInputSchema = z
+  .object({
+    name: nameSchema,
+    townCode: townCodeSchema,
+    addressLine: optionalText(200, msg.addressLine),
+    description: optionalText(1000, msg.description),
+    tipPolicy: tipPolicySchema,
+    tipNote: optionalText(280, msg.tipNote),
+    isListed: z.boolean(),
+  })
+  .partial();
+
+export const createInviteInputSchema = z.object({
+  role: z.enum(INVITE_ROLES, { errorMap: () => ({ message: msg.role }) }).default('STAFF'),
+});
