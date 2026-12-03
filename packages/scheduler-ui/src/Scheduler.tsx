@@ -29,9 +29,9 @@ function trackWidth(root: HTMLElement | null): number {
   return root?.querySelector<HTMLElement>('.msu-track')?.getBoundingClientRect().width ?? 0;
 }
 
-function logRejected(error: unknown) {
-  // The host's rejection has already been handled by the host; the widget rolled back. Log for developers.
-  console.error('scheduler: change rejected by host', error);
+function logRejected(_error: unknown) {
+  // A rejection is the host's to explain (it shows the Spanish message in its handler); the widget's only job is
+  // the rollback, already done. Nothing is logged: errors may carry service details that don't belong in a console.
 }
 
 export function Scheduler(props: SchedulerProps) {
