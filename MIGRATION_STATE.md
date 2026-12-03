@@ -29,7 +29,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T103 | done | merged 40c50ae | OPUS | @mesero/service-auth, jose 6.2.19; ES256 + typ service+jwt, ttl<=120s; 24 tests (alg none, HS256 confusion, prototype issuers, ttl) |
 | T106 | done | merged 9f68a72 | HAIKU | .github/workflows/ci.yml (web lint excluded until T290/T902), .gitattributes eol=lf (no renormalize yet) |
 | T109 | done | merged 8550607 | HAIKU | @mesero/observability, pino 10.4.0, redaction 4 levels |
-| T107 | doing | plan/T107 | HAIKU* | |
+| T107 | done | merged | HAIKU* + OPUS review | @mesero/env, zod 3; Opus added rk_live_ refusal; 29 tests. Defaults chosen by agent folded into env.md. Note: web requires Stripe vars even while SUBSCRIPTION_REQUIRED=false (revisit in T209) |
 | T100 | done | merged bfd323f | HAIKU + OPUS fix | 1st attempt discarded (Agent `isolation: worktree` branches from `main`; orchestrator now creates worktrees itself). Opus pinned @trpc/next + @trpc/react-query to 11.0.0-next-beta.242 (floating `@next` tag broke types). turbo 2.11.13. Legacy `.github/workflows/main.yml` is now broken until T106 |
 | T004 | done | - | OPUS | 82 draft items in the GitHub Project |
 

@@ -39,13 +39,19 @@
 ## Per app
 | App | Variables |
 |---|---|
-| **web** | `DATABASE_URL`, `DIRECT_URL` (role `core`) · `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` · `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` · `SMS_PROVIDER` (`twilio`\|`console`), `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` · `OTP_RATE_LIMIT_PER_PHONE_HOUR`, `OTP_RATE_LIMIT_PER_IP_HOUR`, `OTP_ALLOWED_COUNTRY_CODES` (`+1`) · `BOT_PROTECTION_ENABLED` · `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_PRICE_ID_SMALL`, `STRIPE_PRICE_ID_MEDIUM`, `STRIPE_PRICE_ID_LARGE` |
+| **web** | `DATABASE_URL`, `DIRECT_URL` (role `core`) · `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` · `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` · `SMS_PROVIDER` (`twilio`\|`console`), `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` · `OTP_RATE_LIMIT_PER_PHONE_HOUR` (`5`), `OTP_RATE_LIMIT_PER_IP_HOUR` (`20`), `OTP_ALLOWED_COUNTRY_CODES` (`+1`) · `BOT_PROTECTION_ENABLED` (`true`) · `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_PRICE_ID_SMALL`, `STRIPE_PRICE_ID_MEDIUM`, `STRIPE_PRICE_ID_LARGE` |
 | **workforce** | `DATABASE_URL`, `DIRECT_URL` (role `workforce`) |
 | **calendar** | `DATABASE_URL`, `DIRECT_URL` (role `calendar`) · `ICS_MAX_BYTES` (`1048576`), `ICS_MAX_OCCURRENCES` (`5000`), `ICS_WINDOW_PAST_DAYS` (`7`), `ICS_WINDOW_FUTURE_DAYS` (`90`) · `FEED_TOKEN_PEPPER` |
-| **marketplace** | `DATABASE_URL`, `DIRECT_URL` (role `marketplace`) · `GIGS_RATE_LIMIT_PER_IP_MINUTE` |
+| **marketplace** | `DATABASE_URL`, `DIRECT_URL` (role `marketplace`) · `GIGS_RATE_LIMIT_PER_IP_MINUTE` (`60`) |
 | **payments** | `DATABASE_URL`, `DIRECT_URL` (role `payments`) · `STRIPE_SECRET_KEY` (**test key**), `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET` · `STRIPE_LIVE_MODE_ALLOWED` (`false`; code refuses a `sk_live_` key unless `true`) |
-| **notifications** | `DATABASE_URL`, `DIRECT_URL` (role `notifications`) · `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` · `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID` · `EMAIL_PROVIDER` (`console`\|…), `EMAIL_API_KEY`, `EMAIL_FROM` · `SMS_DAILY_CAP_PER_USER` (`5`) |
+| **notifications** | `DATABASE_URL`, `DIRECT_URL` (role `notifications`) · `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` · `SMS_PROVIDER` (`twilio`\|`console`, default `console`), `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID` · `EMAIL_PROVIDER` (`console`\|`resend`, default `console`), `EMAIL_API_KEY`, `EMAIL_FROM` · `SMS_DAILY_CAP_PER_USER` (`5`) |
 
 ## Neon
 - Project `soft-bar-66177962`, region `aws-us-east-2`, Postgres 18, database `neondb`, default branch `production` (**do not develop against it**). Create a long-lived parent branch `dev` from `production` and branch per task from `dev`. Use the **pooled** host for `DATABASE_URL` and the **direct** host for `DIRECT_URL`.
 - History retention on this project is 1 day (can be changed in the console); take a snapshot before risky migrations.
+
+## Validation rules (implemented in `packages/env`)
+- Empty string = unset. Booleans accept `true/false/1/0` only. Secrets may be absent only when `NODE_ENV=test`.
+- `SERVICE_PUBLIC_KEYS` defaults to `{}`. `SERVICE_NAME` defaults to the requested service.
+- Stripe keys starting with `sk_live_` or `rk_live_` are refused unless `STRIPE_LIVE_MODE_ALLOWED=true`.
+- Errors list variable names and reasons only, never values.
