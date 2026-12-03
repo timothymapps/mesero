@@ -50,3 +50,6 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 
 ## Gate M1 — PASSED (2026-12-03)
 `CI=1 EVENTS_TEST_DATABASE_URL=… pnpm turbo run lint test --filter=!@mesero/web --force` 14/14, `pnpm turbo run typecheck --force` 8/8 on migration/main. Schemas/roles on Neon `dev` (T104). apps/web lint still excluded (legacy prettier CRLF; retired in T290/T902). G1 deferred to end of project per user.
+
+## Decision 2026-12-03: G3 deferred to end of project (user)
+M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
