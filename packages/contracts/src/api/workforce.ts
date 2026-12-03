@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, IsoDateTime, RateCents, startBeforeEnd, Version } from '../common';
+import { Id, IsoDateTime, PageQuery, RateCents, startBeforeEnd, Version } from '../common';
 import { Engagement, MembershipStatus, PositionCode, RequestStatus, ShiftSource, ShiftStatus } from '../enums';
 
 const Note = z.string().max(500);
@@ -21,7 +21,7 @@ export const ShiftDto = z.object({
   version: Version,
 });
 
-export const ListShiftsQuery = z.object({
+export const ListShiftsQuery = PageQuery.extend({
   restaurantId: Id,
   from: IsoDateTime,
   to: IsoDateTime,
@@ -64,6 +64,7 @@ export const AssignShiftBody = z.union([
 ]);
 export const UnassignShiftBody = z.object({ version: Version });
 export const PublishShiftsBody = z.object({ restaurantId: Id, from: IsoDateTime, to: IsoDateTime });
+export const PublishShiftsResult = z.object({ published: z.array(ShiftDto) });
 
 export const StaffDto = z.object({
   staffId: Id,
@@ -72,6 +73,8 @@ export const StaffDto = z.object({
   engagement: Engagement,
   status: MembershipStatus,
 });
+export const ListStaffQuery = z.object({ restaurantId: Id, status: MembershipStatus.optional() });
+export const StaffList = z.object({ items: z.array(StaffDto) });
 
 export const PositionDto = z.object({ id: Id, restaurantId: Id, code: PositionCode, name: z.string().max(60) });
 export const CreatePositionBody = z.object({ restaurantId: Id, code: PositionCode, name: z.string().trim().min(1).max(60) });
@@ -111,6 +114,8 @@ export type CreateShiftBody = z.infer<typeof CreateShiftBody>;
 export type PatchShiftBody = z.infer<typeof PatchShiftBody>;
 export type AssignShiftBody = z.infer<typeof AssignShiftBody>;
 export type StaffDto = z.infer<typeof StaffDto>;
+export type ListStaffQuery = z.infer<typeof ListStaffQuery>;
+export type PublishShiftsResult = z.infer<typeof PublishShiftsResult>;
 export type PositionDto = z.infer<typeof PositionDto>;
 export type HoursDto = z.infer<typeof HoursDto>;
 export type TimeOffDto = z.infer<typeof TimeOffDto>;

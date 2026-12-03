@@ -25,7 +25,7 @@ import { enqueue, prismaTx } from '@mesero/events';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { schemaOf } from '../../lib/db';
 import { OccupiedError, type CalendarClient, type ReserveInput } from './calendar';
-import { pgCode, WorkforceError } from './errors';
+import { parseInput, pgCode, WorkforceError } from './errors';
 import * as idem from './idempotency';
 
 export interface Actor {
@@ -55,16 +55,7 @@ const OPEN_STATES = new Set(['DRAFT', 'PUBLISHED', 'ASSIGNED']);
 
 // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** Structural so the contracts' zod instance is used as is (no cross-package zod type coupling). */
-function parse<T>(schema: { parse(input: unknown): T }, input: unknown): T {
-  try {
-    return schema.parse(input);
-  } catch (e) {
-    const issues = (e as { issues?: { message: string }[] }).issues;
-    if (Array.isArray(issues)) throw new WorkforceError('VALIDATION', issues.map((i) => i.message).join('; '));
-    throw e;
-  }
-}
+const parse = parseInput;
 
 function requireTenant(actor: Actor, restaurantId: string): void {
   if (!actor.tenantId || actor.tenantId !== restaurantId) throw new WorkforceError('FORBIDDEN_TENANT');

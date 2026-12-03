@@ -18,10 +18,28 @@ export class WorkforceError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string = code,
+    /** Per-field messages for VALIDATION (path → message); never contains input values. */
+    readonly fields?: Record<string, string>,
   ) {
     super(message);
     this.name = 'WorkforceError';
     this.status = STATUS[code] ?? 500;
+  }
+}
+
+/**
+ * Parses input with a contracts schema; failures become VALIDATION with per-field messages.
+ * Structural so the contracts' zod instance is used as is (no cross-package zod type coupling).
+ */
+export function parseInput<T>(schema: { parse(input: unknown): T }, input: unknown): T {
+  try {
+    return schema.parse(input);
+  } catch (e) {
+    const issues = (e as { issues?: { message: string; path: (string | number)[] }[] }).issues;
+    if (!Array.isArray(issues)) throw e;
+    const fields: Record<string, string> = {};
+    for (const i of issues) fields[i.path.join('.') || '(root)'] ??= i.message;
+    throw new WorkforceError('VALIDATION', issues.map((i) => i.message).join('; '), fields);
   }
 }
 
