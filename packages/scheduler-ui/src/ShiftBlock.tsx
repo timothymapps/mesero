@@ -2,7 +2,8 @@
 // window edge gives one block per day (see segmentsOf). Tone is shown by colour, border style and a visible tag.
 // Interactive blocks (not readOnly, not busy) are draggable to move; their first and last pieces get edge handles.
 import { useDraggable } from '@dnd-kit/core';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { pieceKey } from './a11y/order';
 import { ResizeHandle } from './interactions/ResizeHandle';
 import { ES_PR } from './strings';
 import { formatClock, type Segment, type ViewDay } from './time';
@@ -24,6 +25,12 @@ export interface ShiftBlockProps {
   pending: boolean;
   onSelect(id: string): void;
   renderShift?(s: SchedulerShift): ReactNode;
+  /** Roving tab stop of the grid (T524): exactly one piece in the grid has tabIndex 0. */
+  tabStop?: boolean;
+  /** Keyboard command on this shift (T524). The Scheduler decides what it means. */
+  onKey?(event: KeyboardEvent<HTMLButtonElement>, id: string): void;
+  /** This piece took focus; the Scheduler keeps it as the roving tab stop. */
+  onFocusPiece?(key: string): void;
 }
 
 /** Host-supplied reason for a conflict, read from `meta.conflictReason` when it is a string. */
@@ -48,6 +55,9 @@ export function ShiftBlock({
   pending,
   onSelect,
   renderShift,
+  tabStop = false,
+  onKey,
+  onFocusPiece,
 }: ShiftBlockProps) {
   const editable = interactive && !s.readOnly;
   const move = useDraggable({
@@ -106,8 +116,12 @@ export function ShiftBlock({
         aria-busy={pending ? 'true' : undefined}
         title={reason}
         data-shift={s.id}
+        data-key={pieceKey(s.id, seg.dayIndex)}
         data-readonly={s.readOnly ? 'true' : undefined}
+        tabIndex={tabStop ? 0 : -1}
         onClick={() => onSelect(s.id)}
+        onKeyDown={(event) => onKey?.(event, s.id)}
+        onFocus={() => onFocusPiece?.(pieceKey(s.id, seg.dayIndex))}
       >
         <span className="msu-label">{renderShift ? renderShift(s) : s.label}</span>
         {tone ? <span className="msu-tag">{tone}</span> : null}

@@ -65,4 +65,23 @@ describe('Scheduler accessibility (axe-core)', () => {
     const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });
+
+  it('has no axe violations with the keyboard help text, the live region and a focused shift (T524)', async () => {
+    const { container } = render(<Scheduler {...base} shifts={shifts} />);
+    const focused = container.querySelector<HTMLElement>('[data-shift="def"]')!;
+    focused.focus();
+    const grid = container.querySelector('[role="grid"]')!;
+    const help = container.ownerDocument.getElementById(grid.getAttribute('aria-describedby') ?? '');
+    expect(help).not.toBeNull();
+    expect(container.querySelector('.msu-sr-only[role="status"][aria-live="polite"]')).not.toBeNull();
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+    expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+
+  it('exactly one tab stop among the shifts, on the first shift in visual order (open row)', () => {
+    const { container } = render(<Scheduler {...base} shifts={shifts} />);
+    const stops = container.querySelectorAll('[data-shift][tabindex="0"]');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]!.getAttribute('data-shift')).toBe('open');
+  });
 });
