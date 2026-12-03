@@ -9,7 +9,8 @@
 - **Idempotency:** every `POST` that creates or changes state accepts `Idempotency-Key: <uuid>`. Same key + same body → same response. Same key + different body → `409 IDEMPOTENCY_CONFLICT`.
 - **Pagination:** keyset. Query `limit` (default 25, max 100), `cursor`. Response `{ items: T[], nextCursor: string | null }`.
 - **Errors:** `{ type: string, title: string, status: number, detail?: string, code: ErrorCode, fields?: Record<string,string> }`.
-  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | INTERNAL`.
+  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | INTERNAL | UNAVAILABLE`.
+  `UNAVAILABLE` (503) means a service this call depends on is down; nothing was changed and the call can be retried.
 - **Time:** ISO-8601 UTC. **Money:** integer cents. **Rates:** integer cents per hour.
 - **Never** return: phone numbers (except `ContactRevealDto` in Core; the boolean `phoneVerified` flag is allowed), email addresses of other users, `addressLine`, raw Stripe objects, internal ids of other services' tables beyond what is listed.
 

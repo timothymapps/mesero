@@ -11,6 +11,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   OCCUPIED: 409,
   UNPROCESSABLE: 422,
   INTERNAL: 500,
+  UNAVAILABLE: 503,
 };
 
 /** A domain failure with the API error code it maps to (docs/plan/api.md "Errors"). */

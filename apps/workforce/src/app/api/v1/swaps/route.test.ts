@@ -178,11 +178,11 @@ run('swap routes (real Postgres)', () => {
     await expectProblem(await decide(MGR.userId, swap.id, 'APPROVED', READ), 403, 'FORBIDDEN');
   });
 
-  it('a calendar commit failure on approve is 500 INTERNAL; the swap is PENDING again and the shift stays with the from-person', async () => {
+  it('a calendar commit failure on approve is 503 UNAVAILABLE; the swap is PENDING again and the shift stays with the from-person', async () => {
     const shiftId = await seedShift(ANA.staffId);
     const swap = await createdSwap(shiftId);
     state.calendar.failNextCommit = 2;
-    await expectProblem(await decide(MGR.userId, swap.id, 'APPROVED'), 500, 'INTERNAL');
+    await expectProblem(await decide(MGR.userId, swap.id, 'APPROVED'), 503, 'UNAVAILABLE');
     expect(await shiftRow(shiftId)).toMatchObject({ staff_id: ANA.staffId });
     const after = await t.query('SELECT status, decided_by FROM swap_request WHERE id = $1', [swap.id]);
     expect(after.rows[0]).toMatchObject({ status: 'PENDING', decided_by: null });

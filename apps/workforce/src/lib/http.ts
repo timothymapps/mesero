@@ -38,6 +38,7 @@ const TITLES: Partial<Record<ErrorCode, string>> = {
   OCCUPIED: 'Person is not available',
   UNPROCESSABLE: 'Unprocessable request',
   INTERNAL: 'Internal error',
+  UNAVAILABLE: 'A required service is unavailable; nothing was changed',
 };
 
 export function problemResponse(

@@ -42,6 +42,7 @@ export const ErrorCode = z.enum([
   'RATE_BELOW_MINIMUM',
   'UNPROCESSABLE',
   'INTERNAL',
+  'UNAVAILABLE',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

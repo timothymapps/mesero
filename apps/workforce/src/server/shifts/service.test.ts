@@ -234,7 +234,7 @@ run('shift service (real Postgres)', () => {
     const s = await open('2027-02-01T14:00:00Z', '2027-02-01T22:00:00Z');
     calendar.failNextCommit = 2; // first try + one retry
     const key = randomUUID();
-    expect(await code(assignShift(deps, OWNER, s.id, { version: 1, staffId: ANA.staffId }, key))).toBe('INTERNAL');
+    expect(await code(assignShift(deps, OWNER, s.id, { version: 1, staffId: ANA.staffId }, key))).toBe('UNAVAILABLE');
     const row = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
     expect(row).toMatchObject({ staffId: null, reservationId: null, status: 'DRAFT', version: 3 });
     expect((await events()).map((e) => e.type)).toEqual([
@@ -349,7 +349,7 @@ run('shift service (real Postgres)', () => {
     expect((await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } })).staffId).toBe(ANA.staffId);
   });
 
-  it('reassign: Calendar commit fails twice → previous person restored, onRevert runs, INTERNAL', async () => {
+  it('reassign: Calendar commit fails twice → previous person restored, onRevert runs, UNAVAILABLE', async () => {
     const s = await open('2027-03-03T14:00:00Z', '2027-03-03T22:00:00Z', { staffId: ANA.staffId });
     const before = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
     calendar.failNextCommit = 2;
@@ -363,7 +363,7 @@ run('shift service (real Postgres)', () => {
         },
       }),
     );
-    expect(err).toBe('INTERNAL');
+    expect(err).toBe('UNAVAILABLE');
     expect(reverted).toBe(true);
     const after = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
     expect(after).toMatchObject({ staffId: ANA.staffId, reservationId: before.reservationId, version: 3 });

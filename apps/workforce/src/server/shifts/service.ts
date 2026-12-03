@@ -206,7 +206,8 @@ async function reserve(deps: ShiftDeps, input: Omit<ReserveInput, 'ttlSeconds'>)
     return await deps.calendar.reserve({ ...input, ttlSeconds: deps.reservationTtlSeconds ?? 120 }, randomUUID());
   } catch (e) {
     if (e instanceof OccupiedError) throw new WorkforceError('OCCUPIED');
-    throw e;
+    // Fail closed: without a reservation we cannot rule out a double booking.
+    throw new WorkforceError('UNAVAILABLE', 'calendar unavailable');
   }
 }
 
@@ -253,7 +254,7 @@ async function revert(
   } finally {
     await safeRelease(deps, reservationId);
   }
-  throw new WorkforceError('INTERNAL', 'calendar unavailable; change reverted');
+  throw new WorkforceError('UNAVAILABLE', 'calendar unavailable; change reverted');
 }
 
 const idemScopedOf = (actor: Actor, key: string | undefined, op: string, request: unknown) =>
@@ -470,7 +471,7 @@ export async function assignShift(
  * approved swap; not exposed as its own route). Saga as assign: reserve the new person's time → local update
  * (+ `within`, e.g. marking the swap APPROVED, in the SAME transaction) → commit → release the old person's
  * reservation. If the commit fails, the previous person is restored (with `onRevert` in that transaction) and
- * INTERNAL is thrown. `expectedFromStaffId` guards against the shift having changed hands since the request.
+ * UNAVAILABLE is thrown. `expectedFromStaffId` guards against the shift having changed hands since the request.
  */
 export async function reassignShift(
   deps: ShiftDeps,
@@ -524,7 +525,7 @@ export async function reassignShift(
     } finally {
       await safeRelease(deps, reservation.reservationId);
     }
-    throw new WorkforceError('INTERNAL', 'calendar unavailable; change reverted');
+    throw new WorkforceError('UNAVAILABLE', 'calendar unavailable; change reverted');
   }
   await safeRelease(deps, before.reservationId);
   return moved.dto;

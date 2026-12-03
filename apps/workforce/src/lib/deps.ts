@@ -6,7 +6,7 @@ import { env } from './env';
 
 /**
  * Calendar does not exist until M4 (T401). Until then a deployed Workforce refuses any change that needs
- * occupancy (assign, staffed create, moving a staffed shift) with 500 INTERNAL instead of pretending: an
+ * occupancy (assign, staffed create, moving a staffed shift) with 503 UNAVAILABLE instead of pretending: an
  * in-memory stub per server instance would let two instances double-book a person.
  */
 class CalendarNotConfigured implements CalendarClient {
