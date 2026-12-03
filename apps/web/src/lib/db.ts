@@ -4,8 +4,9 @@ import { PrismaClient } from '../generated/prisma/client';
 /** The `core` schema; every query is qualified with it. The connection runs as role `svc_core`. */
 export const CORE_SCHEMA = 'core';
 
-export function createPrisma(connectionString: string): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema: CORE_SCHEMA }) });
+/** `schema` is overridable only so tests can use an isolated throwaway schema. */
+export function createPrisma(connectionString: string, schema: string = CORE_SCHEMA): PrismaClient {
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
 }
 
 const globalForPrisma = globalThis as unknown as { __corePrisma?: PrismaClient };

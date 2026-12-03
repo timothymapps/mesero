@@ -35,6 +35,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       EVENTS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
+      CORE_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       NEXT_TELEMETRY_DISABLED: 1
       TURBO_TELEMETRY_DISABLED: 1
 
