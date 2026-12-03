@@ -1,5 +1,5 @@
 import NextAuth, { NextAuthOptions, Session, User } from 'next-auth';
-import type { AppProviders } from 'next-auth/providers';
+import type { Provider } from 'next-auth/providers/index';
 import GoogleProvider from 'next-auth/providers/google';
 import Facebook from 'next-auth/providers/facebook';
 import * as process from 'process';
@@ -9,7 +9,7 @@ import Stripe from 'stripe';
 import { getUserByEmail } from '../../../controllers/User.Controller';
 import { AdapterUser } from 'next-auth/adapters';
 
-const providers: AppProviders = [];
+const providers: Provider[] = [];
 
 const googleCredentials = GoogleProvider({
   name: 'google',

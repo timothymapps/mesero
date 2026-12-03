@@ -7,16 +7,14 @@ import {
 import { createTRPCNext } from '@trpc/next';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { NextPageContext } from 'next';
-import getConfig from 'next/config';
 import type { AppRouter } from 'server/routers/_app';
 import superjson from 'superjson';
 
 // ℹ️ Type-only import:
 // https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-8.html#type-only-imports-and-export
 
-const { publicRuntimeConfig } = getConfig();
-
-const { APP_URL, WS_URL } = publicRuntimeConfig;
+const APP_URL = process.env.APP_URL;
+const WS_URL = process.env.WS_URL;
 
 function getEndingLink(ctx: NextPageContext | undefined) {
   if (typeof window === 'undefined') {
