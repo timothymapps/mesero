@@ -253,6 +253,14 @@ export const esPR = {
       success: 'Solicitud enviada. El dueño del restaurante revisará tu solicitud.',
     },
   },
+  publicRestaurant: {
+    locatedIn: 'Ubicado en',
+    logoAlt: 'Logo de',
+    tipsHeading: 'Propinas',
+    tipsOffApp: 'Las propinas se manejan directamente en el restaurante, fuera de la app.',
+    ratingsSoon: 'Calificaciones próximamente',
+    notFoundTitle: 'Restaurante no encontrado',
+  },
   common: {
     skipToContent: 'Saltar al contenido',
     perHour: 'por hora',
