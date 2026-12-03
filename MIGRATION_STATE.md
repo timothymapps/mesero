@@ -34,6 +34,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T202 | done | merged with T204 | OPUS | Better Auth 1.7.29: Google + phone-first sign-up (signUpOnVerification, `.invalid` temp email), PR/US +1 only, SmsSender (Console/TwilioVerify REST), otp_send per-number/IP limits + daily alarm, DB rate limits, BotID on send-otp, no implicit linking, cookie cache 5 min. Manual sign-up verified locally with console sender |
 | T204 | done | merged with T202 | OPUS | Prisma 7.10 (prisma.config.ts, adapter-pg schema core). §1 models + outbox + otp_send + Better Auth tables (CLI `auth@1.7.29`; `@better-auth/cli` is deprecated). core_baseline migration; dry-run on Neon dev PG18 as svc_core OK and rolled back (not yet applied to dev). Idempotent seed |
 | T301 | done | merged | OPUS | Shift service: create/update/cancel/assign/unassign/publish, one tx each with version checks + outbox; 23P01→SHIFT_OVERLAP; claim-first Idempotency-Key (pending row, replay to concurrent duplicates, stale takeover with token, scoped per user+op); Calendar saga reserve→update→commit with release/revert compensation, typed CalendarClient + InMemoryCalendar stub. 40 tests on real PG. Also fixed getSession (headers() before getAuth) so web builds without runtime env |
+| T302 | done | merged | HAIKU* | Workforce /api/v1 routes: shifts (list keyset-paginated, create, get, patch, delete, assign, unassign, publish) + staff list. lib/http.ts (Opus): route() = withServiceAuth + tenant-required + problem+json mapping (unknown errors → 500 no detail), readJson (64 KiB cap), Idempotency-Key UUID check, respond() = parseOut + Idempotent-Replayed header. Contracts: ListShiftsQuery paginated, PublishShiftsResult, ListStaffQuery, StaffList. 24 route tests (64 workforce total) |
 | T300 | done | merged | OPUS | apps/workforce (API-only Next, /api/health), §2 schema + shared tables on svc_workforce, 001_shift_constraints_manual verbatim; 14 tests on real PG (WORKFORCE_TEST_DATABASE_URL): 23P01 overlap, adjacent ok, cancelled ok, GIG without rate 23514, enum parity with contracts. CI builds both apps |
 | T290 | done | merged | OPUS (was HAIKU; residue only) | Most legacy removal landed in T202/T204. Swept: unused clsx, constants/municipios.ts (superseded by contracts), stray manifest.json, public/vercel.svg. No tRPC/NextAuth/requireAuth/getServerSideProps/Mobiscroll refs remain; `turbo run build` green |
 | T213 | done | merged | HAIKU* + OPUS review | /r/[slug] public restaurant page: getPublicRestaurantBySlug (explicit select, listed only, slug regex), no address/phone/email; tip policy + note shown |
@@ -78,6 +79,11 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
+
+## Decisions 2026-12-03 (M3, T302)
+- Every Workforce route requires a token with `tenant` (403 FORBIDDEN_TENANT otherwise); restaurantId in query/body must equal it; shift-id routes return 404 for other tenants.
+- Until Calendar exists (T401), a **production** Workforce answers 500 INTERNAL to anything needing occupancy (assign, staffed create, moving a staffed shift); dev/test use the in-memory stub. Replace in lib/deps.ts with the HTTP client in T401.
+- Follow-ups noted in review: listShifts does ~2N+1 queries (batch toDto later); DELETE /shifts/{id} has no version check (matches spec).
 
 ## Decisions 2026-12-03 (M3, T301)
 - Shift status rules (spec implicit): DRAFT may be staffed or open; publish DRAFT→ASSIGNED (staffed) / PUBLISHED (open); assign PUBLISHED→ASSIGNED (DRAFT stays DRAFT); unassign ASSIGNED→PUBLISHED; CANCELLED/COMPLETED final.
