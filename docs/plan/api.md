@@ -47,17 +47,19 @@ ShiftDto = {
   note: string|null, version: number
 }
 ```
+Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 403 `FORBIDDEN_TENANT`. A replayed `Idempotency-Key` response carries the header `Idempotent-Replayed: true`.
+
 | Method & path | Scope | Notes |
 |---|---|---|
-| `GET /shifts?restaurantId&from&to&staffId?&status?&open?` | `shifts:read` | `open=true` → only gaps (`staffId = null`). |
+| `GET /shifts?restaurantId&from&to&staffId?&status?&open?&limit?&cursor?` | `shifts:read` | Shifts overlapping `[from, to)`, keyset-paginated (`ShiftPage`). `open=true` → only gaps (`staffId = null`). |
 | `POST /shifts` | `shifts:write` | Body `{ restaurantId, positionId, startAt, endAt, staffId?, source?: 'SCHEDULE'|'GIG', hourlyRateCents?, note? }` → 201 `ShiftDto`. 409 `SHIFT_OVERLAP`/`OCCUPIED`. `GIG` requires `hourlyRateCents`. |
-| `GET /shifts/{id}` | `shifts:read` | |
+| `GET /shifts/{id}` | `shifts:read` | Another restaurant's shift → 404 `NOT_FOUND` (indistinguishable from missing). |
 | `PATCH /shifts/{id}` | `shifts:write` | Body `{ version, startAt?, endAt?, positionId?, note? }`. Stale `version` → 409 `CONFLICT`. |
 | `DELETE /shifts/{id}` | `shifts:write` | Soft: sets `CANCELLED`. Releases occupancy. |
 | `POST /shifts/{id}/assign` | `shifts:write` | Body `{ version, staffId }` or `{ version, userId }` (gig worker). Reserves occupancy in Calendar, commits, emits `workforce.shift.assigned`. 409 `OCCUPIED`/`SHIFT_OVERLAP`. |
 | `POST /shifts/{id}/unassign` | `shifts:write` | Back to open. |
-| `POST /shifts/publish` | `shifts:write` | Body `{ restaurantId, from, to }` → publishes all DRAFT shifts in range. |
-| `GET /staff?restaurantId&status?` | `staff:read` | `[{ staffId, userId, displayName, engagement, status }]` |
+| `POST /shifts/publish` | `shifts:write` | Body `{ restaurantId, from, to }` → publishes all DRAFT shifts starting in range → `{ published: ShiftDto[] }` (`PublishShiftsResult`). |
+| `GET /staff?restaurantId&status?` | `staff:read` | `{ items: [{ staffId, userId, displayName, engagement, status }] }` (`StaffList`) |
 | `GET/POST /positions?restaurantId` | `shifts:read/write` | |
 | `GET /hours?restaurantId&from&to&staffId?` | `hours:read` | `{ items: [{ staffId, weekStart, scheduledMinutes }] }`, weeks in the restaurant time zone. |
 | `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }` |
