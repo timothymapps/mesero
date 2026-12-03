@@ -465,6 +465,78 @@ export async function assignShift(
   });
 }
 
+/**
+ * Moves a staffed shift from its current person to another ACTIVE staff member in one step (used by an
+ * approved swap; not exposed as its own route). Saga as assign: reserve the new person's time → local update
+ * (+ `within`, e.g. marking the swap APPROVED, in the SAME transaction) → commit → release the old person's
+ * reservation. If the commit fails, the previous person is restored (with `onRevert` in that transaction) and
+ * INTERNAL is thrown. `expectedFromStaffId` guards against the shift having changed hands since the request.
+ */
+export async function reassignShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  shiftId: string,
+  args: {
+    expectedFromStaffId: string;
+    toStaffId: string;
+    within?: (tx: Tx, dto: ShiftDto) => Promise<void>;
+    onRevert?: (tx: Tx) => Promise<void>;
+  },
+): Promise<ShiftDto> {
+  const before = await loadShift(deps.prisma, actor, shiftId);
+  if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
+  if (before.staffId !== args.expectedFromStaffId) throw new WorkforceError('CONFLICT', 'shift is no longer assigned to the requester');
+  if (args.toStaffId === before.staffId) throw new WorkforceError('UNPROCESSABLE', 'shift already belongs to that person');
+  const staff = await activeStaff(deps.prisma, before.restaurantId, { staffId: args.toStaffId });
+
+  const reservation = await reserve(deps, {
+    userId: staff.userId,
+    restaurantId: before.restaurantId,
+    startAt: before.startAt,
+    endAt: before.endAt,
+  });
+  let moved: { row: ShiftRow; dto: ShiftDto };
+  try {
+    moved = await inTx(deps.prisma, async (tx) => {
+      const row = await guardedUpdate(tx, shiftId, before.version, {
+        staffId: staff.membershipId,
+        reservationId: reservation.reservationId,
+      });
+      const dto = await toDto(tx, row);
+      await emit(tx, 'workforce.shift.assigned', dto);
+      if (args.within) await args.within(tx, dto);
+      return { row, dto };
+    });
+  } catch (e) {
+    await safeRelease(deps, reservation.reservationId);
+    throw e;
+  }
+  if (!(await commitReservation(deps, reservation.reservationId, shiftId))) {
+    try {
+      await inTx(deps.prisma, async (tx) => {
+        const row = await guardedUpdate(tx, shiftId, moved.row.version, {
+          staffId: before.staffId,
+          reservationId: before.reservationId,
+        });
+        await emit(tx, 'workforce.shift.changed', await toDto(tx, row));
+        if (args.onRevert) await args.onRevert(tx);
+      });
+    } finally {
+      await safeRelease(deps, reservation.reservationId);
+    }
+    throw new WorkforceError('INTERNAL', 'calendar unavailable; change reverted');
+  }
+  await safeRelease(deps, before.reservationId);
+  return moved.dto;
+}
+
+/** Runs `fn` in one transaction with search_path pinned (for modules outside this file that write rows). */
+export function workforceTx<T>(prisma: PrismaClient, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return inTx(prisma, fn);
+}
+
+export type { Tx as WorkforceTx };
+
 export async function unassignShift(
   deps: ShiftDeps,
   actor: Actor,

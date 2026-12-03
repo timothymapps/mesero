@@ -10,6 +10,7 @@ import {
   cancelShift,
   createShift,
   publishShifts,
+  reassignShift,
   unassignShift,
   updateShift,
   type Actor,
@@ -319,5 +320,54 @@ run('shift service (real Postgres)', () => {
     const ev = await events();
     expect(ev.map((e) => e.aggregate_version)).toEqual([1, 2, 3, 4]);
     for (const e of ev) expect(e.payload.version).toBe(e.aggregate_version);
+  });
+  // ── reassign (approved swaps, T304) ──
+  it('reassign moves a staffed shift: new reservation committed, old released, .assigned emitted, `within` in the same tx', async () => {
+    const s = await open('2027-03-01T14:00:00Z', '2027-03-01T22:00:00Z', { staffId: ANA.staffId });
+    const oldBlocks = [...calendar.blocks.keys()];
+    let seen = 0;
+    const dto = await reassignShift(deps, OWNER, s.id, {
+      expectedFromStaffId: ANA.staffId,
+      toStaffId: BEN.staffId,
+      within: async (tx) => {
+        seen = await tx.outboxEvent.count({ where: { aggregateId: s.id } });
+      },
+    });
+    expect(dto).toMatchObject({ staffId: BEN.staffId, userId: BEN.userId, version: 2 });
+    expect(seen).toBe(2); // the create event + this .assigned, visible inside the same transaction
+    expect(calendar.committedFor(s.id)).toHaveLength(1);
+    for (const id of oldBlocks) expect(calendar.blocks.has(id)).toBe(false);
+    expect((await events('workforce.shift.assigned')).map((e) => e.payload.staffId)).toEqual([ANA.staffId, BEN.staffId]);
+  });
+
+  it('reassign refuses when the shift changed hands, the target is the same person or not active', async () => {
+    const s = await open('2027-03-02T14:00:00Z', '2027-03-02T22:00:00Z', { staffId: ANA.staffId });
+    expect(await code(reassignShift(deps, OWNER, s.id, { expectedFromStaffId: BEN.staffId, toStaffId: GIG.staffId }))).toBe('CONFLICT');
+    expect(await code(reassignShift(deps, OWNER, s.id, { expectedFromStaffId: ANA.staffId, toStaffId: ANA.staffId }))).toBe('UNPROCESSABLE');
+    expect(await code(reassignShift(deps, OWNER, s.id, { expectedFromStaffId: ANA.staffId, toStaffId: ENDED.staffId }))).toBe('UNPROCESSABLE');
+    expect(await code(reassignShift(deps, OTHER_TENANT, s.id, { expectedFromStaffId: ANA.staffId, toStaffId: BEN.staffId }))).toBe('NOT_FOUND');
+    expect((await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } })).staffId).toBe(ANA.staffId);
+  });
+
+  it('reassign: Calendar commit fails twice → previous person restored, onRevert runs, INTERNAL', async () => {
+    const s = await open('2027-03-03T14:00:00Z', '2027-03-03T22:00:00Z', { staffId: ANA.staffId });
+    const before = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
+    calendar.failNextCommit = 2;
+    let reverted = false;
+    const err = await code(
+      reassignShift(deps, OWNER, s.id, {
+        expectedFromStaffId: ANA.staffId,
+        toStaffId: BEN.staffId,
+        onRevert: async () => {
+          reverted = true;
+        },
+      }),
+    );
+    expect(err).toBe('INTERNAL');
+    expect(reverted).toBe(true);
+    const after = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
+    expect(after).toMatchObject({ staffId: ANA.staffId, reservationId: before.reservationId, version: 3 });
+    expect(calendar.blocks.has(before.reservationId!)).toBe(true); // ANA keeps her time
+    expect(calendar.blocks.size).toBe(1);
   });
 });
