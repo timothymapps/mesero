@@ -1,0 +1,116 @@
+// Authorization core (T205). Pure functions over a Prisma client so they can be tested against a real DB.
+// Rules: every call reads the database (no long-lived caching of roles or grants); the only dedup is the
+// per-request React `cache()` applied in ./index.ts. Session data never carries roles.
+import type { PrismaClient, Membership, Role } from '../../generated/prisma/client';
+
+export type AuthzCode = 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_FOUND';
+
+export class AuthzError extends Error {
+  readonly code: AuthzCode;
+  readonly status: 401 | 403 | 404;
+  constructor(code: AuthzCode, message?: string) {
+    super(message ?? code);
+    this.name = 'AuthzError';
+    this.code = code;
+    this.status = code === 'UNAUTHENTICATED' ? 401 : code === 'FORBIDDEN' ? 403 : 404;
+  }
+}
+
+type Tx = Pick<PrismaClient, 'membership' | 'contactGrant' | 'contactAccessLog' | 'user'>;
+
+/** The ACTIVE membership of `userId` in `restaurantId`, or null. Only ACTIVE memberships grant anything. */
+export async function findActiveMembership(
+  prisma: Tx,
+  userId: string,
+  restaurantId: string,
+): Promise<Membership | null> {
+  const m = await prisma.membership.findUnique({ where: { userId_restaurantId: { userId, restaurantId } } });
+  return m && m.status === 'ACTIVE' ? m : null;
+}
+
+/**
+ * Requires an ACTIVE membership, optionally with one of `roles`.
+ * Not a member (or not ACTIVE) → NOT_FOUND, so the restaurant's existence isn't confirmed to outsiders.
+ * Member with the wrong role → FORBIDDEN.
+ */
+export async function assertMembership(
+  prisma: Tx,
+  userId: string,
+  restaurantId: string,
+  roles?: readonly Role[],
+): Promise<Membership> {
+  const m = await findActiveMembership(prisma, userId, restaurantId);
+  if (!m) throw new AuthzError('NOT_FOUND');
+  if (roles && !roles.includes(m.role)) throw new AuthzError('FORBIDDEN');
+  return m;
+}
+
+export type RevealDecision = { ok: true; grantId: string } | { ok: false };
+
+/**
+ * May `viewerId` see `workerId`'s phone in the context of `restaurantId`?
+ * Requires: the viewer is the ACTIVE OWNER of that restaurant, and the restaurant holds an unrevoked,
+ * unexpired ContactGrant for the worker. A HIRE grant additionally needs its source membership to still be
+ * ACTIVE (defence in depth in case a revocation was missed).
+ */
+export async function canRevealPhone(
+  prisma: Tx,
+  viewerId: string,
+  restaurantId: string,
+  workerId: string,
+  now: Date = new Date(),
+): Promise<RevealDecision> {
+  if (viewerId === workerId) return { ok: false };
+  const viewer = await findActiveMembership(prisma, viewerId, restaurantId);
+  if (!viewer || viewer.role !== 'OWNER') return { ok: false };
+
+  const grants = await prisma.contactGrant.findMany({
+    where: {
+      restaurantId,
+      workerUserId: workerId,
+      revokedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  for (const g of grants) {
+    if (g.reason === 'BOOKING') return { ok: true, grantId: g.id };
+    const source = await prisma.membership.findUnique({ where: { id: g.sourceId } });
+    if (
+      source &&
+      source.status === 'ACTIVE' &&
+      source.userId === workerId &&
+      source.restaurantId === restaurantId
+    ) {
+      return { ok: true, grantId: g.id };
+    }
+  }
+  return { ok: false };
+}
+
+/**
+ * Returns the worker's verified phone (E.164) and writes one ContactAccessLog row, in one transaction.
+ * Any failed check → NOT_FOUND (no hint about why). This is the ONLY code path that reads a phone number
+ * for someone other than its owner.
+ */
+export async function revealPhone(
+  prisma: PrismaClient,
+  viewerId: string,
+  restaurantId: string,
+  workerId: string,
+  now: Date = new Date(),
+): Promise<string> {
+  return prisma.$transaction(async (tx) => {
+    const decision = await canRevealPhone(tx, viewerId, restaurantId, workerId, now);
+    if (!decision.ok) throw new AuthzError('NOT_FOUND');
+    const worker = await tx.user.findUnique({
+      where: { id: workerId },
+      select: { phoneNumber: true, phoneNumberVerified: true },
+    });
+    if (!worker?.phoneNumber || worker.phoneNumberVerified !== true) throw new AuthzError('NOT_FOUND');
+    await tx.contactAccessLog.create({
+      data: { restaurantId, viewerUserId: viewerId, workerUserId: workerId, grantId: decision.grantId, at: now },
+    });
+    return worker.phoneNumber;
+  });
+}
