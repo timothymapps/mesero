@@ -38,7 +38,9 @@ function createSmsSender(e: ReturnType<typeof env>): SmsSender {
   return new ConsoleSender(e.NODE_ENV);
 }
 
-export function createAuth(deps: { sms?: SmsSender; botCheck?: BotCheck } = {}) {
+export function createAuth(
+  deps: { sms?: SmsSender; botCheck?: BotCheck; /** Defaults to on everywhere except NODE_ENV=test. */ rateLimit?: boolean } = {},
+) {
   const e = env();
   const prisma = db();
   const sms = deps.sms ?? createSmsSender(e);
@@ -76,7 +78,7 @@ export function createAuth(deps: { sms?: SmsSender; botCheck?: BotCheck } = {}) 
       cookieCache: { enabled: true, maxAge: 300 },
     },
     rateLimit: {
-      enabled: e.NODE_ENV !== 'test',
+      enabled: deps.rateLimit ?? e.NODE_ENV !== 'test',
       storage: 'database',
       customRules: {
         '/phone-number/send-otp': { window: 60, max: 3 },
