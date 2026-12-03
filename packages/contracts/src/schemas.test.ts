@@ -22,6 +22,8 @@ const cases: [string, z.ZodTypeAny, unknown, unknown][] = [
   ['UpdateRestaurantInput', c.UpdateRestaurantInput, { restaurantId: id, version: 2, tipPolicy: 'POOLED', tipNote: 'ok' }, { restaurantId: id, version: 2, tipNote: 'x'.repeat(281) }],
   ['ContactRevealDto', c.ContactRevealDto, { workerUserId: id, displayName: 'Ana R.', phoneE164: '+17875550100', revealedAt: T0 }, { workerUserId: id, displayName: 'Ana R.', phoneE164: '787-555-0100', revealedAt: T0 }],
   ['ShiftDto', c.ShiftDto, { id, restaurantId: id, staffId: null, userId: null, staffName: null, positionId: id, positionCode: 'SERVER', startAt: T0, endAt: T1, status: 'PUBLISHED', source: 'GIG', hourlyRateCents: 1500, note: null, version: 1 }, { id, restaurantId: id, staffId: null, userId: null, staffName: null, positionId: id, positionCode: 'SERVER', startAt: T0, endAt: T1, status: 'OPEN', source: 'GIG', hourlyRateCents: 1500, note: null, version: 1 }],
+  ['HoursQuery', c.HoursQuery, { restaurantId: id, from: T0, to: T1, staffId: id }, { restaurantId: id, from: T0 }],
+  ['HoursQuery (from is not an ISO datetime)', c.HoursQuery, { restaurantId: id, from: T0, to: T1 }, { restaurantId: id, from: 'yesterday', to: T1 }],
   ['CreateShiftBody', c.CreateShiftBody, { restaurantId: id, positionId: id, startAt: T0, endAt: T1 }, { restaurantId: id, positionId: id, startAt: T0, endAt: T1, source: 'GIG' }],
   ['CreateShiftBody (end before start)', c.CreateShiftBody, { restaurantId: id, positionId: id, startAt: T0, endAt: T1, source: 'GIG', hourlyRateCents: 1200 }, { restaurantId: id, positionId: id, startAt: T1, endAt: T0 }],
   ['AssignShiftBody', c.AssignShiftBody, { version: 3, userId: id }, { version: 3, userId: id, staffId: id }],

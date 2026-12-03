@@ -6,9 +6,16 @@ export const WORKFORCE_SCHEMA = 'workforce';
 
 const schemas = new WeakMap<object, string>();
 
+/**
+ * Every session runs in UTC. The pg adapter sends Dates without an offset and drops the offset when it reads
+ * timestamptz, so under a non-UTC session zone (e.g. a local Postgres) writes land hours late and reads come
+ * back hours early. Neon defaults to UTC; this makes it explicit everywhere.
+ */
+const UTC_SESSION = '-c timezone=UTC';
+
 /** `schema` is overridable only so tests can use an isolated throwaway schema. */
 export function createPrisma(connectionString: string, schema: string = WORKFORCE_SCHEMA): PrismaClient {
-  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString, options: UTC_SESSION }, { schema }) });
   schemas.set(client, schema);
   return client;
 }
