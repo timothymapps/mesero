@@ -3,6 +3,7 @@
 // who MUST take it from the session.
 import type { Membership, MembershipStatus, PrismaClient } from '../../generated/prisma/client';
 import { assertMembership, AuthzError } from '../authz/core';
+import { isEntitledStatus } from '../billing/entitlements';
 import { outboxFor, type CoreTx } from '../events/outbox';
 import { hashInviteToken, isWellFormedInviteToken } from '../invites/token';
 import { canTransition, statusAfterInvite } from './machine';
@@ -32,8 +33,6 @@ export interface HiringOptions {
   subscriptionRequired: boolean;
   now?: Date;
 }
-
-const ENTITLED_SUBSCRIPTION = ['active', 'trialing'];
 
 type OwnerTarget = Exclude<MembershipStatus, 'INVITED' | 'PENDING'>;
 
@@ -73,7 +72,7 @@ async function assertSeatAvailable(tx: CoreTx, restaurantId: string) {
   // Serialize hires per restaurant so two concurrent hires can't both take the last seat.
   await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext($1))`, `seats:${restaurantId}`);
   const sub = await tx.subscription.findUnique({ where: { restaurantId } });
-  const limit = sub && ENTITLED_SUBSCRIPTION.includes(sub.status) ? sub.seatLimit : 0;
+  const limit = sub && isEntitledStatus(sub.status) ? sub.seatLimit : 0;
   const used = await tx.membership.count({ where: { restaurantId, status: 'ACTIVE', role: { not: 'OWNER' } } });
   if (used >= limit) throw new HiringError('SEAT_LIMIT');
 }

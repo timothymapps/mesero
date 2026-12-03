@@ -10,7 +10,7 @@
 | `PLATFORM_FEE_BPS` | `0` | payments | Fee in basis points of worker pay (e.g. `1000` = 10%), charged **to the restaurant on top of pay**. Ignored when disabled. |
 | `PLATFORM_FEE_MIN_CENTS` | `0` | payments | Minimum fee per payment when enabled. |
 | `PLATFORM_FEE_MAX_CENTS` | `0` | payments | Cap per payment when enabled (`0` = no cap). |
-| `SUBSCRIPTION_REQUIRED` | `false` | web | While `false`, every restaurant has full entitlements and **no seat limit** (acquisition mode). When `true`, the Stripe subscription and seat limits apply. |
+| `SUBSCRIPTION_REQUIRED` | `false` | web | While `false`, every restaurant has full entitlements and **no seat limit** (acquisition mode). When `true`, the Stripe subscription and seat limits apply. Seats (ACTIVE non-owner members) per price: `STRIPE_PRICE_ID_SMALL` 8, `STRIPE_PRICE_ID_MEDIUM` 20, `STRIPE_PRICE_ID_LARGE` unlimited (decided 2026-12-03; `apps/web/src/server/billing/plans.ts`). |
 | `MIN_HOURLY_RATE_CENTS` | `0` | marketplace, payments | Posting/offer rate floor. **A human sets this after counsel review (gate G5).** Below it → `RATE_BELOW_MINIMUM`. |
 | `PAY_HOURS_ADJUST_MAX_MINUTES` | `120` | payments | Max difference between confirmed and scheduled minutes. |
 | `PAY_AUTO_CONFIRM_HOURS` | `24` | payments | Auto-confirm a completed shift this many hours after it ends if the restaurant does nothing and nobody disputes. |
