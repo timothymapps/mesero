@@ -79,6 +79,9 @@ export const StaffList = z.object({ items: z.array(StaffDto) });
 export const PositionDto = z.object({ id: Id, restaurantId: Id, code: PositionCode, name: z.string().max(60) });
 export const CreatePositionBody = z.object({ restaurantId: Id, code: PositionCode, name: z.string().trim().min(1).max(60) });
 
+export const ListPositionsQuery = z.object({ restaurantId: Id });
+export const PositionList = z.object({ items: z.array(PositionDto) });
+
 export const HoursDto = z.object({
   items: z.array(
     z.object({ staffId: Id, weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), scheduledMinutes: z.number().int().min(0) }),
@@ -101,6 +104,9 @@ export const CreateTimeOffBody = z
   .superRefine(startBeforeEnd);
 export const DecisionBody = z.object({ decision: z.enum(['APPROVED', 'DENIED']) });
 
+export const ListTimeOffQuery = z.object({ restaurantId: Id, status: RequestStatus.optional() });
+export const TimeOffList = z.object({ items: z.array(TimeOffDto) });
+
 export const SwapDto = z.object({
   id: Id,
   shiftId: Id,
@@ -109,6 +115,8 @@ export const SwapDto = z.object({
   status: RequestStatus,
 });
 export const CreateSwapBody = z.object({ shiftId: Id, toStaffId: Id.optional() });
+export const ListSwapsQuery = z.object({ restaurantId: Id, status: RequestStatus.optional() });
+export const SwapList = z.object({ items: z.array(SwapDto) });
 
 export type ShiftDto = z.infer<typeof ShiftDto>;
 export type ListShiftsQuery = z.infer<typeof ListShiftsQuery>;
@@ -123,3 +131,9 @@ export type HoursDto = z.infer<typeof HoursDto>;
 export type HoursQuery = z.infer<typeof HoursQuery>;
 export type TimeOffDto = z.infer<typeof TimeOffDto>;
 export type SwapDto = z.infer<typeof SwapDto>;
+export type ListPositionsQuery = z.infer<typeof ListPositionsQuery>;
+export type PositionList = z.infer<typeof PositionList>;
+export type ListTimeOffQuery = z.infer<typeof ListTimeOffQuery>;
+export type TimeOffList = z.infer<typeof TimeOffList>;
+export type ListSwapsQuery = z.infer<typeof ListSwapsQuery>;
+export type SwapList = z.infer<typeof SwapList>;

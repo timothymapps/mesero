@@ -2,6 +2,7 @@ import type { ErrorCode } from '@mesero/contracts';
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
   VALIDATION: 400,
+  FORBIDDEN: 403,
   FORBIDDEN_TENANT: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,

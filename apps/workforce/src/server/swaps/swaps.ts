@@ -1,0 +1,134 @@
+// Shift swaps (T304). A person asks to hand one of their shifts to another ACTIVE person; a manager (shifts:write)
+// approves or denies. An approved swap moves the shift through the shift service's reassign saga (reserve → local
+// update → commit), and the SwapRequest goes APPROVED in the same transaction as the shift update.
+import { CreateSwapBody, DecisionBody, ListSwapsQuery, type SwapDto } from '@mesero/contracts';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { parseInput, WorkforceError } from '../shifts/errors';
+import { reassignShift, workforceTx, type Actor, type Result, type ShiftDeps, type WorkforceTx } from '../shifts/service';
+import { findActiveRequester, requireActiveRequester } from '../staff/requester';
+
+type Row = {
+  id: string;
+  restaurantId: string;
+  shiftId: string;
+  fromStaffId: string;
+  toStaffId: string;
+  status: SwapDto['status'];
+};
+
+const toDto = (s: Row): SwapDto => ({
+  id: s.id,
+  shiftId: s.shiftId,
+  fromStaffId: s.fromStaffId,
+  toStaffId: s.toStaffId,
+  status: s.status,
+});
+
+const OPEN_STATES = ['DRAFT', 'PUBLISHED', 'ASSIGNED'];
+
+export async function createSwap(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: unknown,
+): Promise<Result<SwapDto>> {
+  const body = parseInput(CreateSwapBody, input);
+  if (!body.toStaffId) throw new WorkforceError('VALIDATION', 'toStaffId is required', { toStaffId: 'required' });
+  if (!actor.tenantId) throw new WorkforceError('FORBIDDEN_TENANT');
+  const tenant = actor.tenantId;
+  const requester = await requireActiveRequester(prisma, actor);
+  const toStaffId = body.toStaffId;
+
+  const row = await workforceTx(prisma, async (tx: WorkforceTx) => {
+    // Serialises concurrent swap requests for the same shift: the second waits here, then sees the first's row.
+    await tx.$queryRawUnsafe('SELECT 1 FROM shift WHERE id = $1 FOR UPDATE', body.shiftId);
+    const shift = await tx.shift.findUnique({ where: { id: body.shiftId } });
+    if (!shift || shift.restaurantId !== tenant) throw new WorkforceError('NOT_FOUND');
+    if (!OPEN_STATES.includes(shift.status)) throw new WorkforceError('CONFLICT', `shift is ${shift.status}`);
+    if (!(shift.startAt > new Date())) throw new WorkforceError('CONFLICT', 'shift has already started');
+    if (shift.staffId !== requester.membershipId) {
+      throw new WorkforceError('UNPROCESSABLE', 'shift is not assigned to you');
+    }
+    if (toStaffId === requester.membershipId) throw new WorkforceError('UNPROCESSABLE', 'cannot swap with yourself');
+    const target = await tx.staffRef.findFirst({
+      where: { membershipId: toStaffId, restaurantId: tenant, status: 'ACTIVE' },
+      select: { membershipId: true },
+    });
+    if (!target) throw new WorkforceError('UNPROCESSABLE', 'target is not active staff in this restaurant');
+    const pending = await tx.swapRequest.count({ where: { shiftId: body.shiftId, status: 'PENDING' } });
+    if (pending > 0) throw new WorkforceError('CONFLICT', 'this shift already has a pending swap');
+    return tx.swapRequest.create({
+      data: {
+        restaurantId: tenant,
+        shiftId: body.shiftId,
+        fromStaffId: requester.membershipId,
+        toStaffId,
+        status: 'PENDING',
+      },
+    });
+  });
+  return { status: 201, body: toDto(row) };
+}
+
+/** Managers see every swap of the restaurant; everyone else only swaps they are part of. */
+export async function listSwaps(
+  prisma: PrismaClient,
+  actor: Actor,
+  rawQuery: unknown,
+  opts: { manager: boolean },
+): Promise<{ items: SwapDto[] }> {
+  const q = parseInput(ListSwapsQuery, rawQuery);
+  if (!actor.tenantId || actor.tenantId !== q.restaurantId) throw new WorkforceError('FORBIDDEN_TENANT');
+  const where: Prisma.SwapRequestWhereInput = { restaurantId: q.restaurantId, ...(q.status ? { status: q.status } : {}) };
+  if (!opts.manager) {
+    const me = await findActiveRequester(prisma, actor);
+    if (!me) return { items: [] };
+    where.OR = [{ fromStaffId: me.membershipId }, { toStaffId: me.membershipId }];
+  }
+  const rows = await prisma.swapRequest.findMany({ where, orderBy: { id: 'asc' } });
+  return { items: rows.map(toDto) };
+}
+
+export async function decideSwap(
+  deps: ShiftDeps,
+  actor: Actor,
+  id: string,
+  input: unknown,
+): Promise<Result<SwapDto>> {
+  const body = parseInput(DecisionBody, input);
+  if (!actor.tenantId) throw new WorkforceError('FORBIDDEN_TENANT');
+  const tenant = actor.tenantId;
+  const prisma = deps.prisma;
+  const swap = await prisma.swapRequest.findUnique({ where: { id } });
+  if (!swap || swap.restaurantId !== tenant) throw new WorkforceError('NOT_FOUND');
+  if (swap.status !== 'PENDING') throw new WorkforceError('CONFLICT', `swap is ${swap.status}`);
+  const from = await prisma.staffRef.findUnique({ where: { membershipId: swap.fromStaffId } });
+  if (from?.userId === actor.userId) throw new WorkforceError('FORBIDDEN', 'you cannot decide your own swap');
+
+  if (body.decision === 'DENIED') {
+    const { count } = await prisma.swapRequest.updateMany({
+      where: { id, restaurantId: tenant, status: 'PENDING' },
+      data: { status: 'DENIED', decidedBy: actor.userId, decidedAt: new Date() },
+    });
+    if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
+  } else {
+    await reassignShift(deps, actor, swap.shiftId, {
+      expectedFromStaffId: swap.fromStaffId,
+      toStaffId: swap.toStaffId,
+      within: async (tx) => {
+        const { count } = await tx.swapRequest.updateMany({
+          where: { id, status: 'PENDING' },
+          data: { status: 'APPROVED', decidedBy: actor.userId, decidedAt: new Date() },
+        });
+        if (count === 0) throw new WorkforceError('CONFLICT', 'swap already decided');
+      },
+      onRevert: async (tx) => {
+        await tx.swapRequest.updateMany({
+          where: { id },
+          data: { status: 'PENDING', decidedBy: null, decidedAt: null },
+        });
+      },
+    });
+  }
+  const updated = await prisma.swapRequest.findUniqueOrThrow({ where: { id } });
+  return { status: 200, body: toDto(updated) };
+}
