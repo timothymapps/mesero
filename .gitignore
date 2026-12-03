@@ -60,3 +60,7 @@ node_modules/
 
 # Prisma 7 generated clients
 apps/*/src/generated/
+
+# Playwright (T527)
+test-results/
+playwright-report/
