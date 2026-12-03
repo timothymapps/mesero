@@ -1,25 +1,48 @@
-/* Scheduler widget (T520 prototype). Tones use colour AND a pattern/border so colour is never the only signal. */
-.msu-grid { display: grid; font: 14px/1.3 system-ui, sans-serif; border: 1px solid #c9ced6; }
-.msu-row { display: grid; grid-template-columns: 12rem 1fr; min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid #e3e6ea; }
-.msu-rowheader { display: flex; justify-content: space-between; align-items: center; padding: 0 .5rem; background: #f7f8fa; }
-.msu-days { display: grid; }
-.msu-day { padding: .25rem .5rem; border-left: 1px solid #e3e6ea; display: flex; justify-content: space-between; }
+/* Scheduler widget. Each tone pairs a colour with a non-colour signal (border style, weight, or the visible
+   tag text from strings.ts), so colour is never the only cue. Text pairs are chosen for WCAG AA (>= 4.5:1). */
+.msu-grid { display: grid; font: 14px/1.3 system-ui, sans-serif; color: #1b1f24; background: #fff; border: 1px solid #8a919c; }
+.msu-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid #d5d9df; }
+.msu-header { min-height: 2.75rem; }
+.msu-rowheader { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 0 .5rem; background: #f3f5f8; font-weight: 600; }
+.msu-day { position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; padding: .25rem .5rem 1.25rem; border-left: 1px solid #d5d9df; overflow: hidden; }
+.msu-ruler { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; }
+.msu-tick { position: absolute; top: 0; padding-left: 2px; border-left: 1px solid #8a919c; font-size: 10px; line-height: 1; color: #3b424c; white-space: nowrap; }
 .msu-track { position: relative; }
+.msu-cell { position: static; }
 .msu-shift {
   position: absolute; top: calc(var(--msu-lane, 0) * 2.25rem + .125rem); height: 2rem; overflow: hidden;
+  display: flex; align-items: center; gap: .25rem; box-sizing: border-box; min-width: 0;
   border: 1px solid #1f4e8c; border-radius: 4px; background: #dce8f8; color: #102a4c; text-align: left;
-  padding: 0 .25rem; white-space: nowrap; text-overflow: ellipsis; cursor: pointer;
+  padding: 0 .25rem; white-space: nowrap; cursor: pointer; font: inherit;
 }
+.msu-shift .msu-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .msu-shift:focus-visible { outline: 3px solid #f2a900; outline-offset: 1px; }
+.msu-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 1; padding: 2px 3px; border: 1px solid currentColor; border-radius: 3px; }
+.msu-total { font-weight: 600; font-size: 12px; white-space: nowrap; }
 .msu-tone-gig { background: #e5f4e3; border-color: #2f6b29; color: #163a12; }
-.msu-tone-open { background: repeating-linear-gradient(45deg, #fff, #fff 4px, #eef1f5 4px, #eef1f5 8px); border-style: dashed; }
-.msu-tone-draft { border-style: dotted; opacity: .85; }
+.msu-tone-open { background: repeating-linear-gradient(45deg, #fff 0 4px, #eef1f5 4px 8px); border: 1px dashed #51606f; color: #1b1f24; }
+.msu-tone-draft { background: #f4f7fc; border-style: dotted; border-width: 2px; color: #102a4c; }
 .msu-tone-conflict { border: 2px solid #b3261e; background: #fbe3e1; color: #5c100c; }
-.msu-tone-cancelled { text-decoration: line-through; background: #eee; color: #555; border-color: #888; }
+.msu-tone-cancelled { background: #eeeeee; border-color: #6b6b6b; color: #4a4a4a; }
+.msu-tone-cancelled .msu-label { text-decoration: line-through; }
+/* Read-only: lighter fill (dark text gains contrast on it) and a dashed outline of its own. */
+.msu-readonly { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .45); outline: 1px dashed #51606f; outline-offset: -4px; cursor: default; }
 .msu-clip-start { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
 .msu-clip-end { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
-.msu-total { font-weight: 600; font-size: 12px; }
+.msu-grid[aria-busy="true"] .msu-shift { cursor: progress; }
+
+/* Print: one page wide, black on white, no colour, no interactive affordances. */
 @media print {
-  .msu-grid { font-size: 10px; border-color: #000; }
-  .msu-shift { background: #fff !important; color: #000 !important; border-color: #000 !important; }
+  @page { size: landscape; margin: 8mm; }
+  .msu-grid { width: 100%; font-size: 10px; color: #000; background: #fff; border-color: #000; }
+  .msu-grid *, .msu-grid *::before { background: #fff !important; background-image: none !important; color: #000 !important; box-shadow: none !important; }
+  .msu-row, .msu-day, .msu-rowheader { border-color: #000 !important; }
+  .msu-row { break-inside: avoid; }
+  .msu-shift { border-color: #000 !important; cursor: default; pointer-events: none; }
+  .msu-shift:focus-visible { outline: none; }
+  .msu-readonly { outline: none; }
+  .msu-tone-open { border-style: dashed; }
+  .msu-tone-draft { border-style: dotted; }
+  .msu-tone-conflict { border-width: 2px; }
+  .msu-tone-cancelled .msu-label { text-decoration: line-through; }
 }

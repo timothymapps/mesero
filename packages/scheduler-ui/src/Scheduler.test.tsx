@@ -125,3 +125,122 @@ describe('Scheduler prototype', () => {
     expect(lanes.sort()).toEqual(['0', '1']);
   });
 });
+
+describe('Scheduler grid rendering (T522)', () => {
+  // Helper takes restaurant-local HH:mm (PR is UTC-4, so +4 h in UTC) for daytime shifts.
+  const utc = (hhmm: string) => `${String(Number(hhmm.slice(0, 2)) + 4).padStart(2, '0')}${hhmm.slice(2)}`;
+  const day = (date: string, start: string, end: string, over: Partial<SchedulerShift> = {}): SchedulerShift => ({
+    id: `${date}-${start}`,
+    resourceId: 'p0',
+    start: `${date}T${utc(start)}:00Z`,
+    end: `${date}T${utc(end)}:00Z`,
+    label: 'Mesero',
+    tone: 'default',
+    version: 1,
+    ...over,
+  });
+
+  it('groups people by `group` in first-seen order; ungrouped people go to "Sin puesto" in place', () => {
+    const resources: SchedulerResource[] = [
+      { id: 'a', label: 'Ana', group: 'Cocina' },
+      { id: 'b', label: 'Beto' },
+      { id: 'c', label: 'Carla', group: 'Barra' },
+      { id: 'd', label: 'Dani', group: 'Cocina' },
+    ];
+    render(<Scheduler {...props({ resources })} />);
+    expect(screen.getAllByRole('rowgroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Cocina', 'Sin puesto', 'Barra']);
+    const cocina = screen.getAllByRole('rowgroup')[0]!;
+    expect(within(cocina).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Ana', 'Dani']);
+  });
+
+  it('"Turnos abiertos" is the first row even with no open shifts', () => {
+    render(<Scheduler {...props({ resources: [{ id: 'p0', label: 'Ana' }] })} />);
+    const rows = screen.getAllByRole('row');
+    expect(rows[0]).toHaveClass('msu-header');
+    expect(rows[1]).toHaveAttribute('data-row', '__open__');
+    expect(within(rows[1]!).getByRole('rowheader')).toHaveTextContent('Turnos abiertos');
+  });
+
+  it('shows per-resource totals in the row header and host day totals in the column headers', () => {
+    render(
+      <Scheduler
+        {...props({
+          resources: [{ id: 'p0', label: 'Ana' }, { id: 'p1', label: 'Luis' }],
+          dayTotals: { '2027-03-01': '8 h' },
+          resourceTotals: { p1: '12 h' },
+        })}
+      />,
+    );
+    const anaRow = document.querySelector('[data-row="p0"]')!;
+    const luisRow = document.querySelector('[data-row="p1"]')!;
+    expect(anaRow.querySelector('.msu-total')).toBeNull();
+    expect(luisRow.querySelector('.msu-total')).toHaveTextContent('12 h');
+    const monday = screen.getByRole('columnheader', { name: /^lun 01/ });
+    expect(monday).toHaveTextContent('8 h');
+  });
+
+  it('shows a visible tone tag for every non-default tone', () => {
+    const shifts: SchedulerShift[] = [
+      day('2027-03-01', '10:00', '14:00', { id: 'g', tone: 'gig' }),
+      day('2027-03-01', '14:00', '18:00', { id: 'd', tone: 'draft', resourceId: 'p1' }),
+      day('2027-03-01', '16:00', '20:00', { id: 'c', tone: 'conflict', resourceId: 'p2' }),
+      day('2027-03-01', '10:00', '12:00', { id: 'x', tone: 'cancelled', resourceId: 'p3' }),
+      day('2027-03-01', '12:00', '14:00', { id: 'o', tone: 'open', resourceId: null }),
+    ];
+    const resources = ['p0', 'p1', 'p2', 'p3'].map((id) => ({ id, label: id }));
+    render(<Scheduler {...props({ resources, shifts })} />);
+    const tags = [...document.querySelectorAll('.msu-tag')].map((t) => t.textContent);
+    expect(tags.sort()).toEqual(['abierto', 'borrador', 'cancelado', 'conflicto', 'gig']);
+  });
+
+  it('puts the host conflict reason in the title and the accessible name', () => {
+    const conflict = day('2027-03-01', '10:00', '14:00', {
+      id: 'c',
+      tone: 'conflict',
+      meta: { conflictReason: 'Se superpone con Barra 12:00' },
+    });
+    render(<Scheduler {...props({ resources: [{ id: 'p0', label: 'Ana' }], shifts: [conflict] })} />);
+    const btn = screen.getByRole('button', { name: /motivo: Se superpone con Barra 12:00$/ });
+    expect(btn).toHaveAttribute('title', 'Se superpone con Barra 12:00');
+    expect(btn).toHaveAttribute('aria-label', 'Mesero, lun 10:00–14:00, Ana, conflicto, motivo: Se superpone con Barra 12:00');
+  });
+
+  it('marks readOnly shifts with aria-readonly on the cell, a data attribute, a visible tag and a lighter class', () => {
+    const ro = day('2027-03-01', '10:00', '14:00', { id: 'ro', readOnly: true });
+    render(<Scheduler {...props({ resources: [{ id: 'p0', label: 'Ana' }], shifts: [ro] })} />);
+    const btn = screen.getByRole('button', { name: 'Mesero, lun 10:00–14:00, Ana, solo lectura' });
+    expect(btn).toHaveAttribute('data-readonly', 'true');
+    expect(btn).toHaveClass('msu-readonly');
+    expect(btn.parentElement).toHaveAttribute('aria-readonly', 'true');
+    expect(btn).toHaveTextContent('solo lectura');
+  });
+
+  it('renders an hour ruler every 2 clock hours of the window, in the restaurant zone', () => {
+    render(<Scheduler {...props({ view: 'day', date: '2027-03-01', resources: [] })} />);
+    const ruler = document.querySelector('.msu-ruler')!;
+    const labels = [...ruler.querySelectorAll('.msu-tick')].map((t) => t.textContent);
+    expect(labels).toEqual(['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00']);
+  });
+
+  it('day view shows a single day column and shifts span the full width', () => {
+    const shift = day('2027-03-01', '10:00', '14:00', { id: 'dv' });
+    render(<Scheduler {...props({ view: 'day', date: '2027-03-01', resources: [{ id: 'p0', label: 'Ana' }], shifts: [shift] })} />);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(2); // Empleado + one day
+    const btn = screen.getByRole('button', { name: /Mesero, lun 10:00–14:00, Ana/ });
+    // 10:00–14:00 inside the 06:00–02:00 window (20 h): starts 4 h in, lasts 4 h.
+    expect(parseFloat(btn.style.width)).toBeCloseTo(20, 3);
+    expect(parseFloat(btn.style.left)).toBeCloseTo(20, 3);
+  });
+
+  it('week view shows seven day columns', () => {
+    render(<Scheduler {...props({ resources: [] })} />);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+  });
+
+  it('sets aria-busy on the grid while busy', () => {
+    const { rerender } = render(<Scheduler {...props({ busy: true })} />);
+    expect(screen.getByRole('grid')).toHaveAttribute('aria-busy', 'true');
+    rerender(<Scheduler {...props({ busy: false })} />);
+    expect(screen.getByRole('grid')).not.toHaveAttribute('aria-busy');
+  });
+});
