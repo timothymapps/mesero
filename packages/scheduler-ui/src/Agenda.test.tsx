@@ -57,7 +57,8 @@ function dayRegion(heading: string): HTMLElement {
 describe('Agenda', () => {
   it('shows one section per day of the week, with Spanish headings', () => {
     render(<Agenda {...base} />);
-    const regions = screen.getAllByRole('region');
+    const regions = screen.getAllByRole('region').filter((r) => r.querySelector(':scope > h3'));
+    expect(screen.getByRole('region', { name: 'Horario de turnos' })).toBeInTheDocument();
     expect(regions.map((r) => r.querySelector('h3')?.textContent)).toEqual([
       'lun 1',
       'mar 2',

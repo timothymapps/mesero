@@ -43,7 +43,7 @@ export function Agenda(props: SchedulerProps) {
   const names = useMemo(() => new Map(resources.map((r) => [r.id, r.label])), [resources]);
 
   return (
-    <div className="msu-agenda" aria-busy={busy ? 'true' : undefined}>
+    <section className="msu-agenda" aria-label={ES_PR.scheduleLabel} aria-busy={busy ? 'true' : undefined}>
       {days.map((day, i) => (
         <AgendaDay
           key={day.date}
@@ -56,7 +56,7 @@ export function Agenda(props: SchedulerProps) {
           renderShift={props.renderShift}
         />
       ))}
-    </div>
+    </section>
   );
 }
 
