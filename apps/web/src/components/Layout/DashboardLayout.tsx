@@ -2,13 +2,11 @@ import { ReactNode } from 'react';
 
 type DashboardLayoutProps = {
   TopComponent: ReactNode;
-  ChatRoom?: ReactNode;
   MainComponent: ReactNode;
 };
 
 export default function DashboardLayout({
   TopComponent,
-  ChatRoom,
   MainComponent,
 }: DashboardLayoutProps) {
   return (
@@ -22,7 +20,6 @@ export default function DashboardLayout({
           <div className={'divider divider-horizontal'} />
         </div>
       </div>
-      {ChatRoom || null}
     </>
   );
 }
