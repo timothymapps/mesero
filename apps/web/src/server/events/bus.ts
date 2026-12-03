@@ -2,7 +2,7 @@
 import { InMemoryBus, QStashBus, type EventBus } from '@mesero/events';
 import type { EventType } from '@mesero/contracts';
 
-type Consumer = 'marketplace' | 'workforce' | 'notifications';
+type Consumer = 'marketplace' | 'workforce' | 'calendar' | 'notifications';
 
 /**
  * Who receives each Core event (MIGRATION_PLAN Appendix B).
@@ -10,7 +10,7 @@ type Consumer = 'marketplace' | 'workforce' | 'notifications';
  * Contact grant events are audit-only: written to the outbox, delivered to nobody.
  */
 export const CORE_EVENT_ROUTES: Partial<Record<EventType, readonly Consumer[]>> = {
-  'core.restaurant.updated': ['marketplace'],
+  'core.restaurant.updated': ['marketplace', 'calendar'], // Calendar: restaurant name for the worker's feed
   'core.membership.activated': ['workforce', 'notifications'],
   'core.membership.ended': ['workforce', 'notifications'],
   'core.user.phone_verified': ['notifications'],
@@ -21,12 +21,14 @@ export interface BusConfig {
   QSTASH_TOKEN?: string;
   MARKETPLACE_URL?: string;
   WORKFORCE_URL?: string;
+  CALENDAR_URL?: string;
   NOTIFICATIONS_URL?: string;
 }
 
 const CONSUMER_URL: Record<Consumer, keyof BusConfig> = {
   marketplace: 'MARKETPLACE_URL',
   workforce: 'WORKFORCE_URL',
+  calendar: 'CALENDAR_URL',
   notifications: 'NOTIFICATIONS_URL',
 };
 

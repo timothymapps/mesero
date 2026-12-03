@@ -652,7 +652,7 @@ Envelope: `{ id, type, schemaVersion, occurredAt, tenantId?, aggregateId, aggreg
 
 | Event | Producer | Key data | Consumers |
 |---|---|---|---|
-| `core.restaurant.updated` | Core | public fields incl. `tipPolicy`, `tipNote`, `isListed` | Marketplace |
+| `core.restaurant.updated` | Core | public fields incl. `tipPolicy`, `tipNote`, `isListed` | Marketplace, Calendar (name only, for the worker feed) |
 | `core.membership.activated` / `.ended` | Core | membershipId, userId, restaurantId, engagement, displayName | Workforce, notify |
 | `core.contact_grant.created` / `.revoked` | Core | grantId, restaurantId, workerUserId, reason | — (audit) |
 | `core.user.phone_verified` | Core | userId, phoneE164 | **Notifications only** |

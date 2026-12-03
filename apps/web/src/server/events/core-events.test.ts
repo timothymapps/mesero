@@ -24,7 +24,7 @@ describe('event routing (Appendix B)', () => {
     expect(CORE_EVENT_ROUTES['core.user.phone_verified']).toEqual(['notifications']);
     expect(CORE_EVENT_ROUTES['core.contact_grant.created']).toBeUndefined();
     expect(CORE_EVENT_ROUTES['core.contact_grant.revoked']).toBeUndefined();
-    expect(CORE_EVENT_ROUTES['core.restaurant.updated']).toEqual(['marketplace']);
+    expect(CORE_EVENT_ROUTES['core.restaurant.updated']).toEqual(['marketplace', 'calendar']);
   });
 
   it('builds QStash destinations from configured URLs and skips undeployed consumers', () => {

@@ -95,6 +95,16 @@ model FeedToken {
 }
 
 
+/// Read model of Core restaurants (core.restaurant.updated): only what the worker's feed shows.
+model RestaurantRef {
+  restaurantId String   @id @map("restaurant_id") // ref: core.restaurant
+  name         String
+  version      Int
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("restaurant_ref")
+}
+
 // ── Shared tables (docs/plan/schemas.md "Shared tables") ──
 
 model OutboxEvent {
