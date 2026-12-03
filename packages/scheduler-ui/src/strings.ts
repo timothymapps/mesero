@@ -8,6 +8,7 @@ export const ES_PR = {
   shiftLabel: (label: string, day: string, from: string, to: string, who: string) => `${label}, ${day} ${from}–${to}, ${who}`,
   conflictReason: (reason: string) => `motivo: ${reason}`,
   readOnly: 'solo lectura',
+  newShift: 'Nuevo turno',
   continuesBefore: 'continúa del día anterior',
   continuesAfter: 'continúa al día siguiente',
   tones: {
