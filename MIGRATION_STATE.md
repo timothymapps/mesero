@@ -75,5 +75,5 @@ M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Ga
 - **Invite acceptance re-opens** ENDED / REJECTED / INVITED memberships as PENDING (a new invite is an explicit owner action); ACTIVE members get ALREADY_MEMBER and the invite stays usable. Invites are single-use; OWNER-role invites are refused.
 - **Stripe webhook** re-fetches the subscription instead of trusting event bodies (ordering-proof); events for a subscription id already bound to another restaurant are ignored.
 - **Web DB tests** use `CORE_TEST_DATABASE_URL` (throwaway schema per test file with all migrations applied); required in CI.
-- **Outbox drain cron runs every minute** (`apps/web/vercel.json`). Per-minute crons need a Vercel Pro plan; on Hobby, set it to daily and rely on a QStash schedule instead (decide at G3).
+- **Outbox drain schedule is an env switch (user, 2026-12-03):** `OUTBOX_DRAIN_SCHEDULE=daily|minute`, read by `apps/web/vercel.ts` at build time (vercel.json replaced). Staying on Vercel Hobby with `daily` for now; switch to `minute` on Pro.
 - **phone_verified is emitted on every phone verification** (best-effort, never blocks sign-in); consumers upsert by version (verification time in seconds).
