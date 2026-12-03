@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { requireUser } from 'lib/session';
 import { requireTermsAccepted } from 'lib/terms';
+import { env } from 'lib/env';
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
   await requireTermsAccepted(user.id);
+  const showBilling = env().SUBSCRIPTION_REQUIRED;
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
@@ -14,6 +16,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <Link href="/restaurants" className="text-sm font-semibold text-gray-900 hover:underline">
             {esPR.owner.nav.restaurants}
           </Link>
+          {showBilling ? (
+            <Link href="/billing" className="text-sm font-semibold text-gray-900 hover:underline">
+              {esPR.billing.nav}
+            </Link>
+          ) : null}
         </nav>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
