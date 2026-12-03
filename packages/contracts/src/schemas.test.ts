@@ -39,6 +39,12 @@ const cases: [string, z.ZodTypeAny, unknown, unknown][] = [
   ['CreateRatingBody', c.CreateRatingBody, { matchId: id, stars: 5 }, { matchId: id, stars: 6 }],
   ['QuoteQuery', c.QuoteQuery, { hourlyRateCents: '1500', minutes: '240' }, { hourlyRateCents: '0', minutes: '240' }],
   ['QuoteDto', c.QuoteDto, { payCents: 6000, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }, { payCents: -1, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }],
+  ['ListPositionsQuery', c.ListPositionsQuery, { restaurantId: id }, {}],
+  ['PositionList', c.PositionList, { items: [{ id, restaurantId: id, code: 'SERVER', name: 'Mesero' }] }, { items: [{ id, restaurantId: id, code: 'NOT_A_ROLE', name: 'Mesero' }] }],
+  ['ListTimeOffQuery', c.ListTimeOffQuery, { restaurantId: id, status: 'PENDING' }, { restaurantId: id, status: 'MAYBE' }],
+  ['TimeOffList', c.TimeOffList, { items: [{ id, restaurantId: id, staffId: id, startAt: T0, endAt: T1, reason: null, status: 'PENDING' }] }, { items: [{ id, restaurantId: id, staffId: id, startAt: 'soon', endAt: T1, reason: null, status: 'PENDING' }] }],
+  ['ListSwapsQuery', c.ListSwapsQuery, { restaurantId: id, status: 'APPROVED' }, { restaurantId: id, status: 'DONE' }],
+  ['SwapList', c.SwapList, { items: [{ id, shiftId: id, fromStaffId: id, toStaffId: id, status: 'PENDING' }] }, { items: [{ id, shiftId: id, fromStaffId: id, toStaffId: id, status: 'DONE' }] }],
   ['PushSubscriptionBody', c.PushSubscriptionBody, { endpoint: 'https://push.example/abc', keys: { p256dh: 'k', auth: 'a' } }, { endpoint: 'nope', keys: { p256dh: 'k', auth: 'a' } }],
 ];
 
