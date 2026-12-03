@@ -13,9 +13,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
         <nav className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <Link href="/restaurants" className="text-sm font-semibold text-gray-900 hover:underline">
-            {esPR.owner.nav.restaurants}
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/restaurants" className="text-sm font-semibold text-gray-900 hover:underline">
+              {esPR.owner.nav.restaurants}
+            </Link>
+            <Link href="/me" className="text-sm font-semibold text-gray-900 hover:underline">
+              {esPR.owner.schedule.myShiftsNav}
+            </Link>
+          </div>
           {showBilling ? (
             <Link href="/billing" className="text-sm font-semibold text-gray-900 hover:underline">
               {esPR.billing.nav}
