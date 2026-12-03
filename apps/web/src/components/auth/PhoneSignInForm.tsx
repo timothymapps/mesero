@@ -24,11 +24,13 @@ const codeSchema = z.object({
 type PhoneSignInFormProps = {
   /** Destination after a successful code verification. Must already be a safe relative path. */
   next: string;
+  /** Set while the terms consent box is unticked: the send-code button stays disabled (T212). */
+  disabled?: boolean;
 };
 
 type Step = { kind: 'phone' } | { kind: 'code'; phoneNumber: string };
 
-export function PhoneSignInForm({ next }: PhoneSignInFormProps) {
+export function PhoneSignInForm({ next, disabled = false }: PhoneSignInFormProps) {
   const [step, setStep] = useState<Step>({ kind: 'phone' });
 
   if (step.kind === 'code') {
@@ -41,10 +43,18 @@ export function PhoneSignInForm({ next }: PhoneSignInFormProps) {
       />
     );
   }
-  return <PhoneStep onCodeSent={(phoneNumber) => setStep({ kind: 'code', phoneNumber })} />;
+  return (
+    <PhoneStep disabled={disabled} onCodeSent={(phoneNumber) => setStep({ kind: 'code', phoneNumber })} />
+  );
 }
 
-function PhoneStep({ onCodeSent }: { onCodeSent: (phoneNumber: string) => void }) {
+function PhoneStep({
+  onCodeSent,
+  disabled,
+}: {
+  onCodeSent: (phoneNumber: string) => void;
+  disabled: boolean;
+}) {
   const id = useId();
   const [sendError, setSendError] = useState<string | null>(null);
   const {
@@ -54,6 +64,7 @@ function PhoneStep({ onCodeSent }: { onCodeSent: (phoneNumber: string) => void }
   } = useForm<{ phone: string }>({ resolver: zodResolver(phoneSchema), defaultValues: { phone: '' } });
 
   async function onSubmit({ phone }: { phone: string }) {
+    if (disabled) return;
     setSendError(null);
     const phoneNumber = normalizePhone(phone);
     if (!phoneNumber) return; // Unreachable after schema validation; kept as a type guard.
@@ -98,7 +109,7 @@ function PhoneStep({ onCodeSent }: { onCodeSent: (phoneNumber: string) => void }
 
       <button
         type="submit"
-        disabled={isSubmitting}
+        disabled={isSubmitting || disabled}
         aria-busy={isSubmitting}
         className="flex w-full items-center justify-center gap-2 rounded-md bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
       >

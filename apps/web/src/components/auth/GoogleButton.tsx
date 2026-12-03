@@ -8,13 +8,16 @@ import { safeNext } from './safe-next';
 type GoogleButtonProps = {
   /** Destination after sign-in. Re-validated here even though the page already sanitises it. */
   next: unknown;
+  /** Set while the terms consent box is unticked (T212). */
+  disabled?: boolean;
 };
 
-export function GoogleButton({ next }: GoogleButtonProps) {
+export function GoogleButton({ next, disabled = false }: GoogleButtonProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleClick() {
+    if (disabled) return;
     setPending(true);
     setError(null);
     try {
@@ -38,7 +41,7 @@ export function GoogleButton({ next }: GoogleButtonProps) {
       <button
         type="button"
         onClick={handleClick}
-        disabled={pending}
+        disabled={pending || disabled}
         aria-busy={pending}
         className="flex w-full items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
       >
