@@ -12,6 +12,79 @@ importers:
         specifier: ^2
         version: 2.11.13
 
+  apps/calendar:
+    dependencies:
+      '@mesero/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@mesero/env':
+        specifier: workspace:*
+        version: link:../../packages/env
+      '@mesero/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@mesero/service-auth':
+        specifier: workspace:*
+        version: link:../../packages/service-auth
+      '@prisma/adapter-pg':
+        specifier: ~7.10.1
+        version: 7.10.1
+      '@prisma/client':
+        specifier: ~7.10.1
+        version: 7.10.1(prisma@7.10.1(@types/node@22.20.7)(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.6.3))(typescript@5.6.3)
+      next:
+        specifier: ^16.5.0
+        version: 16.5.0(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      pg:
+        specifier: ^8
+        version: 8.23.1
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@mesero/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/config/eslint
+      '@mesero/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/config/tsconfig
+      '@mesero/vitest-config':
+        specifier: workspace:*
+        version: link:../../packages/config/vitest
+      '@types/node':
+        specifier: ^22
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8
+        version: 8.23.1
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      dotenv:
+        specifier: ^17
+        version: 17.4.2
+      eslint:
+        specifier: ^9
+        version: 9.39.5(jiti@2.7.0)
+      jose:
+        specifier: ^6.2.19
+        version: 6.2.19
+      prisma:
+        specifier: ~7.10.1
+        version: 7.10.1(@types/node@22.20.7)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.6.3)
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@22.20.7)(jiti@2.7.0)(terser@5.29.2))
+
   apps/web:
     dependencies:
       '@hookform/resolvers':
