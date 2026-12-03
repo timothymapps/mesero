@@ -7,6 +7,6 @@ export const dynamic = 'force-dynamic';
 
 export const POST = route<{ id: string }>(['shifts:write'], async ({ req, params, actor }) => {
   const input = await readJson(req);
-  const result = await decideTimeOff(shiftDeps().prisma, actor, params.id, input);
+  const result = await decideTimeOff(shiftDeps(actor).prisma, actor, params.id, input);
   return respond(TimeOffDto, result);
 });
