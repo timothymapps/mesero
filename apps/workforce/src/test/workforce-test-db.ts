@@ -24,12 +24,6 @@ export interface WorkforceTestDb {
 
 const migrationsDir = fileURLToPath(new URL('../../prisma/migrations/', import.meta.url));
 
-// The Prisma pg adapter drops the offset when it reads timestamptz under a non-UTC session timezone, and the
-// throwaway database's default zone is not necessarily UTC. The test client therefore always runs in UTC.
-function withUtcSession(url: string): string {
-  return `${url}${url.includes('?') ? '&' : '?'}options=${encodeURIComponent('-c timezone=UTC')}`;
-}
-
 export async function createWorkforceTestDb(): Promise<WorkforceTestDb> {
   const url = WORKFORCE_TEST_DB_URL;
   if (!url) throw new Error('WORKFORCE_TEST_DATABASE_URL is not set');
@@ -45,7 +39,7 @@ export async function createWorkforceTestDb(): Promise<WorkforceTestDb> {
   for (const d of dirs) {
     await client.query(readFileSync(`${migrationsDir}${d}/migration.sql`, 'utf8'));
   }
-  const prisma = createPrisma(withUtcSession(url), schema);
+  const prisma = createPrisma(url, schema);
   return {
     prisma,
     schema,
