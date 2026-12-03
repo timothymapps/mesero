@@ -57,3 +57,6 @@ node_modules/
 .next/
 .turbo/
 *.tsbuildinfo
+
+# Prisma 7 generated clients
+apps/*/src/generated/

@@ -1,201 +1,296 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-datasource db {
-  provider = "postgres"
-  url      = env("DATABASE_URL")
-}
+// Core service schema (`core`). Spec: docs/plan/schemas.md §1.
+// Connection URLs live in prisma.config.ts (migrations) and src/lib/db.ts (runtime).
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["fullTextSearch"]
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
-enum PosterSource {
-  RAW
-  GITHUB
+datasource db {
+  provider = "postgresql"
 }
 
-model Post {
-  id     String       @id @default(uuid())
-  name   String
-  text   String
-  source PosterSource @default(RAW)
-
-  // To return `Date`s intact through the API we need to add data transformers
-  // https://trpc.io/docs/v11/data-transformers
-  createdAt DateTime @unique @default(now())
-  updatedAt DateTime @unique @default(now())
-}
-
-enum UserType {
-  ADMIN
-  EMPLOYEE
+enum Role {
   OWNER
-  GUEST
+  MANAGER
+  STAFF
 }
 
-model Account {
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String?
-  access_token      String?
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String?
-  session_state     String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([provider, providerAccountId])
+enum MembershipStatus {
+  INVITED
+  PENDING
+  ACTIVE
+  ENDED
+  REJECTED
 }
 
-model Session {
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+enum Engagement {
+  PERMANENT
+  GIG
 }
 
-model VerificationToken {
-  identifier String
-  token      String
-  expires    DateTime
-
-  @@id([identifier, token])
+enum TipPolicy {
+  POOLED
+  INDIVIDUAL
+  NONE
 }
 
-model Authenticator {
-  credentialID         String  @unique
-  userId               String
-  providerAccountId    String
-  credentialPublicKey  String
-  counter              Int
-  credentialDeviceType String
-  credentialBackedUp   Boolean
-  transports           String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([userId, credentialID])
+enum GrantReason {
+  HIRE
+  BOOKING
 }
 
-model User {
-  id               String          @id @default(uuid())
-  name             String?
-  email            String?         @unique
-  emailVerified    DateTime?
-  image            String?
-  accounts         Account[]
-  sessions         Session[]
-  Authenticator    Authenticator[]
-  stripeCustomerId String?         @unique
-  isActive         Boolean         @default(false)
-
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  restaurants Restaurant[]
-  role        UserType     @default(GUEST)
-
-  @@index([name])
-  @@index([role])
-  @@index([createdAt])
-  @@index([isActive])
+enum InviteStatus {
+  OPEN
+  ACCEPTED
+  EXPIRED
+  REVOKED
 }
 
 model Restaurant {
-  id                    String          @id @default(uuid())
-  name                  String
-  image                 String?
-  menu                  RestaurantMenu? @relation(fields: [restaurantMenuId], references: [id])
-  location              Location?       @relation(fields: [locationId], references: [id])
-  restaurantMenuId      String?
-  previousAvgOrderCount Float           @default(0)
-  newAvgOrderCount      Float           @default(0)
-  tables                Table[]
-  Orders                Orders[]
-  User                  User?           @relation(fields: [userId], references: [id])
-  userId                String?
-  locationId            String?
+  id           String         @id @default(uuid())
+  name         String
+  slug         String         @unique // url-safe, generated from name + suffix
+  townCode     String         @map("town_code") // municipio code (packages/contracts MUNICIPIOS)
+  addressLine  String?        @map("address_line") // PRIVATE: never in public DTOs
+  timezone     String         @default("America/Puerto_Rico")
+  description  String?
+  logoUrl      String?        @map("logo_url")
+  tipPolicy    TipPolicy      @default(INDIVIDUAL) @map("tip_policy")
+  tipNote      String?        @map("tip_note") // <= 280 chars, public
+  isListed     Boolean        @default(false) @map("is_listed") // appears on the public gig board
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int            @default(1)
+  memberships  Membership[]
+  invites      Invite[]
+  grants       ContactGrant[]
+  subscription Subscription?
 
-  @@index([name])
+  @@index([townCode])
+  @@map("restaurant")
 }
 
-model RestaurantMenu {
-  id         String       @id @default(uuid())
-  menuItems  MenuItems[]
-  Restaurant Restaurant[]
+model Membership {
+  id           String           @id @default(uuid())
+  userId       String           @map("user_id")
+  restaurantId String           @map("restaurant_id")
+  role         Role
+  status       MembershipStatus
+  engagement   Engagement       @default(PERMANENT)
+  hiredAt      DateTime?        @map("hired_at") @db.Timestamptz(3)
+  endedAt      DateTime?        @map("ended_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  version      Int              @default(1)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId])
+  @@index([restaurantId, status])
+  @@map("membership")
 }
 
-// model Location {
-//   id           String     @id @default(uuid())
-//   title        String
-//   address      String?
-//   website      String?
-//   phone        String?
-//   restaurant   Restaurant @relation(fields: [restaurandId], references: [id])
-//   restaurandId String     @unique
-//
-//   @@index([address])
-//   @@index([website])
-//   @@index([phone])
-//   @@index([phone, title])
-//   @@index([website, title])
-// }
-model Location {
-  id         String       @id @default(uuid())
-  town       String       @unique
-  Restaurant Restaurant[]
+model Invite {
+  id               String       @id @default(uuid())
+  restaurantId     String       @map("restaurant_id")
+  role             Role         @default(STAFF)
+  tokenHash        String       @unique @map("token_hash") // sha-256 of the random token; the token is never stored
+  contactEncrypted String?      @map("contact_encrypted") // purged on accept/expiry
+  status           InviteStatus @default(OPEN)
+  expiresAt        DateTime     @map("expires_at") @db.Timestamptz(3)
+  acceptedByUserId String?      @map("accepted_by_user_id")
+  createdByUserId  String       @map("created_by_user_id")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  restaurant       Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  @@index([town])
+  @@index([restaurantId, status])
+  @@map("invite")
 }
 
-model Table {
+/// Permission for a restaurant OWNER to see a worker's phone number.
+
+model ContactGrant {
   id           String      @id @default(uuid())
-  tableNumber  Int
-  Restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
-  restaurantId String?
+  restaurantId String      @map("restaurant_id")
+  workerUserId String      @map("worker_user_id")
+  reason       GrantReason
+  sourceId     String      @map("source_id") // membershipId (HIRE) or marketplace matchId (BOOKING)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime?   @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, workerUserId])
+  @@map("contact_grant")
 }
 
-model MenuItems {
-  id               String         @id @default(uuid())
-  title            String
-  description      String
-  image            String?
-  availability     Boolean
-  category         Categories     @relation(fields: [categoriesId], references: [id])
-  price            Float
-  categoriesId     String
-  RestaurantMenu   RestaurantMenu @relation(fields: [restaurantMenuId], references: [id])
-  restaurantMenuId String
-  orders           Orders[]
+model ContactAccessLog {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  viewerUserId String   @map("viewer_user_id")
+  workerUserId String   @map("worker_user_id")
+  grantId      String   @map("grant_id")
+  at           DateTime @default(now()) @db.Timestamptz(3)
 
-  @@index([availability])
-  @@index([title])
-  @@index([availability, title])
+  @@index([workerUserId, at])
+  @@index([restaurantId, at])
+  @@map("contact_access_log")
 }
 
-model Categories {
-  id        String      @id @default(uuid())
-  title     String
-  MenuItems MenuItems[]
+/// Restaurant -> platform SaaS subscription. Ignored while SUBSCRIPTION_REQUIRED=false.
 
-  @@index([title])
+model BillingAccount {
+  id               String @id @default(uuid())
+  ownerUserId      String @unique @map("owner_user_id")
+  stripeCustomerId String @unique @map("stripe_customer_id")
+
+  @@map("billing_account")
 }
 
-model Orders {
-  id           String      @id @default(uuid())
-  menuItems    MenuItems[]
-  subTotal     Float
-  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
-  restaurantId String
+model Subscription {
+  id                   String     @id @default(uuid())
+  restaurantId         String     @unique @map("restaurant_id")
+  stripeSubscriptionId String     @unique @map("stripe_subscription_id")
+  status               String // Stripe status string
+  priceId              String     @map("price_id")
+  seatLimit            Int        @map("seat_limit")
+  currentPeriodEnd     DateTime?  @map("current_period_end") @db.Timestamptz(3)
+  updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  restaurant           Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@map("subscription")
+}
+
+model StripeEvent {
+  id          String   @id // Stripe event id
+  type        String
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@map("stripe_event")
+}
+
+/// One row per SMS code sent. Drives per-number / per-IP limits and the daily volume alarm.
+/// Rows older than 7 days are purged.
+
+model OtpSend {
+  id        String   @id @default(uuid())
+  phoneE164 String   @map("phone_e164")
+  ip        String?
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz(3)
+
+  @@index([phoneE164, sentAt])
+  @@index([ip, sentAt])
+  @@index([sentAt])
+  @@map("otp_send")
+}
+
+// ---- shared tables (docs/plan/schemas.md "Shared tables") ----
+
+model OutboxEvent {
+  id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())
+  type             String
+  schemaVersion    Int       @default(1) @map("schema_version")
+  tenantId         String?   @map("tenant_id")
+  aggregateId      String    @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  payload          Json
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+
+  @@index([publishedAt, seq])
+  @@index([aggregateId, aggregateVersion])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId          String   @id @map("event_id")
+  aggregateId      String   @map("aggregate_id")
+  aggregateVersion Int      @map("aggregate_version")
+  processedAt      DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@index([aggregateId])
+  @@map("processed_event")
+}
+
+// ---- Better Auth tables: generated by `pnpm dlx auth@<better-auth version> generate --config src/lib/auth/auth.cli.ts`.
+// Keep generated field names. Only relations and @@map may be edited by hand (docs/plan/schemas.md §1).
+
+model User {
+  id                  String       @id
+  name                String
+  email               String
+  emailVerified       Boolean      @default(false)
+  image               String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  phoneNumber         String?
+  phoneNumberVerified Boolean?
+  isPlatformAdmin     Boolean      @default(false)
+  sessions            Session[]
+  accounts            Account[]
+  memberships         Membership[]
+
+  @@unique([email])
+  @@unique([phoneNumber])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id
+  key         String
+  count       Int
+  lastRequest BigInt
+
+  @@unique([key])
+  @@map("rate_limit")
 }

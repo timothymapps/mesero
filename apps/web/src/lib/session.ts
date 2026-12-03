@@ -1,25 +1,33 @@
 import 'server-only';
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth';
-import { nextAuthOptions } from 'pages/api/auth/[...nextauth]';
+import { getAuth } from 'lib/auth/server';
 
 export interface SessionUser {
   id: string;
-  name: string | null;
-  email: string | null;
+  name: string;
+  phoneVerified: boolean;
+  isPlatformAdmin: boolean;
 }
 
 /**
- * The signed-in user, re-read from the database on every request (deduplicated per render with
- * React `cache`). Authorization decisions must use this, never the proxy's cookie check.
- * Backed by NextAuth until T202 switches it to Better Auth; callers do not change.
+ * The signed-in user for this request (deduplicated per render with React `cache`).
+ * Authorization (memberships, roles) is always read from the database separately — see T205.
  */
 export const getSession = cache(async (): Promise<SessionUser | null> => {
-  const session = await getServerSession(nextAuthOptions);
-  const user = session?.user as { id?: string; name?: string | null; email?: string | null } | undefined;
-  if (!user?.id) return null;
-  return { id: user.id, name: user.name ?? null, email: user.email ?? null };
+  const session = await getAuth().api.getSession({ headers: await headers() });
+  if (!session) return null;
+  const u = session.user as typeof session.user & {
+    phoneNumberVerified?: boolean | null;
+    isPlatformAdmin?: boolean | null;
+  };
+  return {
+    id: u.id,
+    name: u.name,
+    phoneVerified: u.phoneNumberVerified === true,
+    isPlatformAdmin: u.isPlatformAdmin === true,
+  };
 });
 
 /** Returns the user or redirects to the sign-in page. */
