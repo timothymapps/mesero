@@ -50,7 +50,7 @@ run('E7 sign-in code abuse (real handler, real Postgres)', () => {
     t = await createCoreTestDb();
     state.prisma = t.prisma;
     auth = createAuth({
-      sms: { name: 'counting-fake', sendCode: async (phone: string) => void sent.push(phone) },
+      sms: { name: 'console', sendCode: async (phone: string) => void sent.push(phone) },
       botCheck: async () => false,
       rateLimit: true, // production behaviour: Better Auth's DB-backed limits on
     });
