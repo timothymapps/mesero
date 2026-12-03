@@ -21,3 +21,10 @@ export const ES_PR = {
 } as const;
 
 export type SchedulerStrings = typeof ES_PR;
+
+// Agenda view (below 768 px). Kept apart from ES_PR so the grid's dictionary is unchanged.
+export const AGENDA_STRINGS = {
+  noShifts: 'Sin turnos',
+  timeRange: (from: string, to: string) => `${from}–${to}`,
+  dayHeading: (weekday: string, day: number) => `${weekday} ${day}`,
+} as const;
