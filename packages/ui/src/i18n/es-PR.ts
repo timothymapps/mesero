@@ -107,6 +107,37 @@ export const esPR = {
       generic: 'No pudimos completar la solicitud. Intenta de nuevo.',
     },
   },
+  legal: {
+    terms: {
+      metaTitle: 'Términos de servicio',
+      title: 'Términos de servicio',
+    },
+    privacy: {
+      metaTitle: 'Política de privacidad',
+      title: 'Política de privacidad',
+    },
+    preliminaryNotice: 'Versión preliminar: este texto será revisado por asesoría legal.',
+    versionLabel: (version: string) => `Versión de los textos: ${version}`,
+    consent: {
+      labelStart: 'Acepto los ',
+      terms: 'Términos de servicio',
+      labelMiddle: ' y la ',
+      privacy: 'Política de privacidad',
+      helper: 'Debes aceptar para continuar.',
+    },
+    accept: {
+      title: 'Actualizamos nuestros términos',
+      description: 'Para seguir usando MeseroPR, revisa y acepta la versión vigente de nuestros textos legales.',
+      cta: 'Aceptar y continuar',
+      pending: 'Guardando…',
+      errors: {
+        stale: 'Los términos cambiaron. Recarga la página.',
+        unauthenticated: 'Tu sesión venció. Inicia sesión de nuevo.',
+        generic: 'No pudimos guardar tu aceptación. Intenta de nuevo.',
+      },
+      signInLink: 'Ir a iniciar sesión',
+    },
+  },
   owner: {
     nav: {
       restaurants: 'Mis restaurantes',
