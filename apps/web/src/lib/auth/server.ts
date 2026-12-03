@@ -10,6 +10,8 @@ import { clientIp, decideOtpSend } from './otp-limits';
 import { prismaOtpStore } from './otp-store';
 import { isCanonicalPhone, maskPhone } from './phone';
 import { ConsoleSender, TwilioVerifySender, type SmsSender } from './sms';
+import { emitPhoneVerified } from '../../server/events/core-events';
+import { outboxFor } from '../../server/events/outbox';
 
 const log = createLogger({ service: 'web' });
 
@@ -113,6 +115,16 @@ export function createAuth(deps: { sms?: SmsSender; botCheck?: BotCheck } = {}) 
           await sms.sendCode(phone, code);
         },
         ...(sms.verifyCode ? { verifyOTP: ({ phoneNumber: phone, code }) => sms.verifyCode!(phone, code) } : {}),
+        // Fires on every successful verification (sign-up, sign-in, number change). Best-effort: a failed
+        // outbox write never blocks sign-in, and the next phone sign-in re-emits (consumers upsert by version).
+        callbackOnVerification: async ({ phoneNumber: phone, user }) => {
+          try {
+            const prisma = db();
+            await prisma.$transaction((tx) => emitPhoneVerified(outboxFor(prisma, tx), user.id, phone));
+          } catch (err) {
+            log.error({ event: 'core.user.phone_verified.enqueue_failed', userId: user.id, err });
+          }
+        },
       }),
       nextCookies(),
     ],
