@@ -1,0 +1,163 @@
+// Workforce service schema (`workforce`). Spec: docs/plan/schemas.md §2.
+// Connection URLs live in prisma.config.ts (migrations) and src/lib/db.ts (runtime).
+// Cross-service references are plain string columns with no foreign key (marked `ref:`).
+// Hand-written constraints (overlap exclusion, GIG rate, time order) are in migration 001_shift_constraints_manual.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PositionCode {
+  SERVER
+  BUSSER
+  HOST
+  BARTENDER
+  COOK
+  DISHWASHER
+  MANAGER
+  OTHER
+}
+
+enum ShiftStatus {
+  DRAFT
+  PUBLISHED
+  ASSIGNED
+  COMPLETED
+  CANCELLED
+}
+
+enum ShiftSource {
+  SCHEDULE
+  GIG
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
+}
+
+model Position {
+  id           String       @id @default(uuid())
+  restaurantId String       @map("restaurant_id") // ref: core.restaurant
+  code         PositionCode
+  label        String
+
+  @@unique([restaurantId, code, label])
+  @@map("position")
+}
+
+/// Local copy of the people a restaurant can schedule (no phone, no email).
+model StaffRef {
+  membershipId String   @id @map("membership_id") // ref: core.membership
+  userId       String   @map("user_id") // ref: core.user
+  restaurantId String   @map("restaurant_id") // ref: core.restaurant
+  displayName  String   @map("display_name")
+  status       String // ACTIVE | ENDED
+  engagement   String // PERMANENT | GIG
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shifts       Shift[]
+
+  @@index([restaurantId, status])
+  @@index([userId])
+  @@map("staff_ref")
+}
+
+model Shift {
+  id              String      @id @default(uuid())
+  restaurantId    String      @map("restaurant_id") // ref: core.restaurant
+  staffId         String?     @map("staff_id") // null = OPEN shift (a gap)
+  positionId      String      @map("position_id")
+  startAt         DateTime    @map("start_at") @db.Timestamptz(3)
+  endAt           DateTime    @map("end_at") @db.Timestamptz(3)
+  status          ShiftStatus @default(DRAFT)
+  source          ShiftSource @default(SCHEDULE)
+  hourlyRateCents Int?        @map("hourly_rate_cents") // set for GIG shifts (agreed rate)
+  note            String?
+  reservationId   String?     @map("reservation_id") // ref: calendar.occupancy_block
+  version         Int         @default(1)
+  createdBy       String      @map("created_by") // ref: core.user
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  staff           StaffRef?   @relation(fields: [staffId], references: [membershipId])
+
+  @@index([restaurantId, startAt])
+  @@index([staffId, startAt])
+  @@map("shift")
+}
+
+model TimeOffRequest {
+  id           String        @id @default(uuid())
+  restaurantId String        @map("restaurant_id") // ref: core.restaurant
+  staffId      String        @map("staff_id")
+  startAt      DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt        DateTime      @map("end_at") @db.Timestamptz(3)
+  reason       String?
+  status       RequestStatus @default(PENDING)
+  decidedBy    String?       @map("decided_by") // ref: core.user
+  decidedAt    DateTime?     @map("decided_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, status])
+  @@map("time_off_request")
+}
+
+model SwapRequest {
+  id           String        @id @default(uuid())
+  restaurantId String        @map("restaurant_id") // ref: core.restaurant
+  shiftId      String        @map("shift_id")
+  fromStaffId  String        @map("from_staff_id")
+  toStaffId    String        @map("to_staff_id")
+  status       RequestStatus @default(PENDING)
+  decidedBy    String?       @map("decided_by") // ref: core.user
+  decidedAt    DateTime?     @map("decided_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, status])
+  @@map("swap_request")
+}
+
+// ── Shared tables (docs/plan/schemas.md "Shared tables") ──
+
+model OutboxEvent {
+  id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())
+  type             String
+  schemaVersion    Int       @default(1) @map("schema_version")
+  tenantId         String?   @map("tenant_id")
+  aggregateId      String    @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  payload          Json
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+
+  @@index([publishedAt, seq])
+  @@index([aggregateId, aggregateVersion])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId          String   @id @map("event_id")
+  aggregateId      String   @map("aggregate_id")
+  aggregateVersion Int      @map("aggregate_version")
+  processedAt      DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@index([aggregateId])
+  @@map("processed_event")
+}
+
+model IdempotencyKey {
+  key         String   @id
+  requestHash String   @map("request_hash")
+  status      Int
+  response    Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("idempotency_key")
+}

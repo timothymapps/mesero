@@ -1,0 +1,9 @@
+{
+  "extends": "@mesero/tsconfig/nextjs.json",
+  "compilerOptions": {
+    "baseUrl": "./src",
+    "types": ["node"]
+  },
+  "include": ["next-env.d.ts", "**/*.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
+  "exclude": ["node_modules", "src/generated"]
+}

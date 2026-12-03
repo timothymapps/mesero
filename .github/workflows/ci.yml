@@ -36,6 +36,7 @@ jobs:
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       EVENTS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       CORE_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
+      WORKFORCE_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mesero_test
       NEXT_TELEMETRY_DISABLED: 1
       TURBO_TELEMETRY_DISABLED: 1
 
@@ -64,8 +65,10 @@ jobs:
             psql -h localhost -p 5432 -U postgres -d mesero_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS ${ext};"
           done
 
-      - name: Generate Prisma client
-        run: pnpm --filter @mesero/web exec prisma generate
+      - name: Generate Prisma clients
+        run: |
+          pnpm --filter @mesero/web exec prisma generate
+          pnpm --filter @mesero/workforce exec prisma generate
 
       - name: Lint and test
         run: pnpm turbo run lint test
@@ -73,5 +76,7 @@ jobs:
       - name: Typecheck
         run: pnpm turbo run typecheck
 
-      - name: Build web app
-        run: pnpm --filter @mesero/web exec next build
+      - name: Build apps
+        run: |
+          pnpm --filter @mesero/web exec next build
+          pnpm --filter @mesero/workforce exec next build
