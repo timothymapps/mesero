@@ -2,6 +2,7 @@
 // 1 owner each, 6 workers with verified fake phones (+1787555xxxx), memberships in every status.
 // Idempotent: fixed ids + upserts. Run: `pnpm --filter @mesero/web db:seed`.
 import 'dotenv/config';
+import { TERMS_VERSION } from '../src/constants/legal';
 import { createPrisma } from '../src/lib/db';
 
 if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
@@ -69,6 +70,8 @@ async function main() {
       phoneNumber: u.phoneNumber,
       phoneNumberVerified: true,
       isPlatformAdmin: u.isPlatformAdmin,
+      termsVersion: TERMS_VERSION,
+      termsAcceptedAt: new Date(),
     };
     await prisma.user.upsert({ where: { id: u.id }, create: { id: u.id, ...data }, update: data });
   }
