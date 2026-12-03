@@ -20,6 +20,7 @@ import { requireUser } from '../../../lib/session';
 import { AuthzError, requireMembership } from '../../../server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from '../../../server/clients';
 import type { CallContext } from '../../../server/clients/http';
+import { createHash } from 'node:crypto';
 import { failure, type ActionCode, type ActionFailure, type ActionResult } from './result';
 
 export type { ActionCode, ActionFailure, ActionResult } from './result';
@@ -268,13 +269,23 @@ async function loadCopySources(scope: Scope, from: string, to: string): Promise<
   return { sources: items.slice(0, COPY_CAP), truncated: items.length > COPY_CAP || more };
 }
 
+/**
+ * Deterministic idempotency key (UUID-shaped) for one copy: same restaurant, source shift, target week and mode →
+ * same key, so a double click or a retried "Copiar semana anterior" replays instead of creating duplicates.
+ */
+export function copyKey(restaurantId: string, sourceShiftId: string, weekStart: string, mode: 'staffed' | 'open'): string {
+  const h = createHash('sha256').update(`copy-week:${restaurantId}:${sourceShiftId}:${weekStart}:${mode}`).digest('hex');
+  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 type CopyOutcome = { kind: 'created' | 'opened' | 'failed'; shift?: ShiftDto };
 
 /**
  * One DRAFT copy, seven days later, with the same person and position. When the person is busy then, the copy is
  * created as an open shift instead.
  */
-async function copyOne(scope: Scope, src: ShiftDto): Promise<CopyOutcome> {
+async function copyOne(scope: Scope, src: ShiftDto, weekStart: string): Promise<CopyOutcome> {
   const base = {
     restaurantId: scope.restaurantId,
     positionId: src.positionId,
@@ -286,14 +297,16 @@ async function copyOne(scope: Scope, src: ShiftDto): Promise<CopyOutcome> {
   const body = CreateShiftBody.safeParse(withStaff);
   if (!body.success) return { kind: 'failed' };
   try {
-    return { kind: 'created', shift: await workforce().createShift(scope.ctx, body.data, crypto.randomUUID()) };
+    const key = copyKey(scope.restaurantId, src.id, weekStart, src.staffId ? 'staffed' : 'open');
+    return { kind: 'created', shift: await workforce().createShift(scope.ctx, body.data, key) };
   } catch (error) {
     const busy = error instanceof ServiceError && (error.code === 'SHIFT_OVERLAP' || error.code === 'OCCUPIED');
     if (!busy || !src.staffId) return { kind: 'failed' };
     const open = CreateShiftBody.safeParse(base);
     if (!open.success) return { kind: 'failed' };
     try {
-      return { kind: 'opened', shift: await workforce().createShift(scope.ctx, open.data, crypto.randomUUID()) };
+      const key = copyKey(scope.restaurantId, src.id, weekStart, 'open');
+      return { kind: 'opened', shift: await workforce().createShift(scope.ctx, open.data, key) };
     } catch {
       return { kind: 'failed' };
     }
@@ -315,7 +328,7 @@ export async function copyPreviousWeek(restaurantId: string, weekStart: string):
   const previous = weekBounds(addDays(weekStart, -7));
   return guarded(async () => {
     const { sources, truncated } = await loadCopySources(scope, previous.from, previous.to);
-    const outcomes = await mapLimit(sources, COPY_CONCURRENCY, (src) => copyOne(scope, src));
+    const outcomes = await mapLimit(sources, COPY_CONCURRENCY, (src) => copyOne(scope, src, weekStart));
     const shifts = outcomes.flatMap((o) => (o.shift ? [o.shift] : []));
     return {
       ok: true,

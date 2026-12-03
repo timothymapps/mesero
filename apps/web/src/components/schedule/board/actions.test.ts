@@ -359,3 +359,16 @@ describe('schedule server actions', () => {
     });
   });
 });
+
+describe('copyKey (T501 review)', () => {
+  it('is a stable UUID per restaurant, source, week and mode', async () => {
+    const { copyKey } = await import('./actions');
+    const { IdempotencyKey } = await import('@mesero/contracts');
+    const a = copyKey('r1', 's1', '2027-03-01', 'staffed');
+    expect(copyKey('r1', 's1', '2027-03-01', 'staffed')).toBe(a);
+    expect(IdempotencyKey.safeParse(a).success).toBe(true);
+    expect(copyKey('r1', 's1', '2027-03-01', 'open')).not.toBe(a);
+    expect(copyKey('r1', 's1', '2027-03-08', 'staffed')).not.toBe(a);
+    expect(copyKey('r2', 's1', '2027-03-01', 'staffed')).not.toBe(a);
+  });
+});
