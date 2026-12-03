@@ -96,6 +96,27 @@ run('POST /api/v1/imports (real Postgres)', () => {
     await expectProblem(await POST(req, noParams()), 413, 'VALIDATION');
   });
 
+  it('413 for a streamed body without content-length that exceeds the cap (stops reading early)', async () => {
+    let pulled = 0;
+    const chunk = new Uint8Array(64 * 1024).fill(0x20);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += chunk.byteLength;
+        if (pulled > (LIMIT + ENVELOPE) * 4) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const req = new Request(`${BASE}/imports`, {
+      method: 'POST',
+      headers: { ...(await authFor(keys, U, WRITE)), 'content-type': 'multipart/form-data; boundary=x' },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' });
+    expect(req.headers.get('content-length')).toBeNull();
+    await expectProblem(await POST(req, noParams()), 413, 'VALIDATION');
+    expect(pulled).toBeLessThan((LIMIT + ENVELOPE) * 2);
+  });
+
   it('413 when the file itself is larger than the limit', async () => {
     const big = `BEGIN:VCALENDAR\n${' '.repeat(LIMIT + 1)}`;
     await expectProblem(await POST(upload(await authFor(keys, U, WRITE), big), noParams()), 413, 'VALIDATION');
