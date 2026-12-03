@@ -29,6 +29,7 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T103 | done | merged 40c50ae | OPUS | @mesero/service-auth, jose 6.2.19; ES256 + typ service+jwt, ttl<=120s; 24 tests (alg none, HS256 confusion, prototype issuers, ttl) |
 | T106 | done | merged 9f68a72 | HAIKU | .github/workflows/ci.yml (web lint excluded until T290/T902), .gitattributes eol=lf (no renormalize yet) |
 | T109 | done | merged 8550607 | HAIKU | @mesero/observability, pino 10.4.0, redaction 4 levels |
+| T105 | done | merged | OPUS | @mesero/events: outbox (seq-ordered, advisory-locked drain), QStash + in-memory bus, consumeOnce (dup + stale), drain/ingest routes; 21 tests incl. real-Postgres concurrency. DB tests: EVENTS_TEST_DATABASE_URL (turbo env + CI); local runs use a throwaway PG16 cluster (`initdb` in the scratchpad, port 54329, trust auth) |
 | T102 | done | merged | OPUS | @mesero/contracts: 22 enums (parity-tested vs schemas.md), DTOs per service, 29 events, 78 municipios (code e.g. SAN_JUAN), parseOut; privacy test allows boolean phoneVerified |
 | T108 | done | merged a111792 | HAIKU* + OPUS review | @mesero/pricing, BigInt half-up, no deps; 21 tests |
 | T107 | done | merged | HAIKU* + OPUS review | @mesero/env, zod 3; Opus added rk_live_ refusal; 29 tests. Defaults chosen by agent folded into env.md. Note: web requires Stripe vars even while SUBSCRIPTION_REQUIRED=false (revisit in T209) |
@@ -46,3 +47,6 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 ## Orchestrator
 - From 2026-12-03 the orchestrator runs on Opus 5.5 (before that, M0 work was done on Sonnet 5.5).
 - Worktree recipe: `git worktree add ../wt-<id> -b plan/<id> migration/main`; subagent runs with no isolation and `cd`s into it. On Windows, `git worktree remove` can fail on locked node_modules: `rm -rf ../wt-<id>` then `git worktree prune`.
+
+## Gate M1 — PASSED (2026-12-03)
+`CI=1 EVENTS_TEST_DATABASE_URL=… pnpm turbo run lint test --filter=!@mesero/web --force` 14/14, `pnpm turbo run typecheck --force` 8/8 on migration/main. Schemas/roles on Neon `dev` (T104). apps/web lint still excluded (legacy prettier CRLF; retired in T290/T902). G1 deferred to end of project per user.
