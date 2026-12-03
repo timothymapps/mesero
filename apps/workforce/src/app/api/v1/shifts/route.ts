@@ -7,13 +7,13 @@ import { createShift } from '../../../../server/shifts/service';
 export const dynamic = 'force-dynamic';
 
 export const GET = route(['shifts:read'], async ({ req, actor }) => {
-  const body = await listShifts(shiftDeps().prisma, actor, queryOf(req));
+  const body = await listShifts(shiftDeps(actor).prisma, actor, queryOf(req));
   return respond(page(ShiftDto), { status: 200, body });
 });
 
 export const POST = route(['shifts:write'], async ({ req, actor }) => {
   const key = idempotencyKey(req);
   const input = await readJson(req);
-  const result = await createShift(shiftDeps(), actor, input, key);
+  const result = await createShift(shiftDeps(actor), actor, input, key);
   return respond(ShiftDto, result);
 });
