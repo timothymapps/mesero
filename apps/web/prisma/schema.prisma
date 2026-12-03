@@ -232,6 +232,9 @@ model User {
   accounts            Account[]
   memberships         Membership[]
 
+  termsAcceptedAt DateTime?
+  termsVersion    String?
+
   @@unique([email])
   @@unique([phoneNumber])
   @@map("user")

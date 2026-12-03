@@ -66,6 +66,9 @@ export function createAuth(deps: { sms?: SmsSender; botCheck?: BotCheck } = {}) 
     user: {
       additionalFields: {
         isPlatformAdmin: { type: 'boolean', defaultValue: false, input: false },
+        // Set only by lib/terms.ts (never by the client).
+        termsAcceptedAt: { type: 'date', required: false, input: false },
+        termsVersion: { type: 'string', required: false, input: false },
       },
     },
     session: {
