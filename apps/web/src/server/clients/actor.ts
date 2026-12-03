@@ -1,0 +1,35 @@
+// Scopes Core puts in a service token, decided here and nowhere else (T500; T304 decision).
+// Workforce authorizes from scopes alone, so `shifts:write` must only ever reach owners and managers.
+import type { CallContext } from './http';
+
+export type RestaurantRole = 'OWNER' | 'MANAGER' | 'STAFF';
+
+const STAFF_SCOPES = ['shifts:read', 'staff:read'] as const;
+const MANAGER_SCOPES = ['shifts:read', 'shifts:write', 'staff:read', 'hours:read', 'availability:read'] as const;
+
+/** Scopes for acting inside a restaurant with an ACTIVE membership of `role`. */
+export function restaurantScopes(role: RestaurantRole): readonly string[] {
+  return role === 'STAFF' ? STAFF_SCOPES : MANAGER_SCOPES;
+}
+
+/** A call made by a member for their restaurant (Workforce, restaurant-side Calendar reads). */
+export function restaurantContext(
+  membership: { userId: string; restaurantId: string; role: RestaurantRole },
+  requestId?: string,
+): CallContext {
+  return {
+    userId: membership.userId,
+    tenantId: membership.restaurantId,
+    scopes: restaurantScopes(membership.role),
+    ...(requestId ? { requestId } : {}),
+  };
+}
+
+/** A worker acting on their own Calendar data (availability, imports, feed, hours). No tenant. */
+export function workerContext(userId: string, requestId?: string): CallContext {
+  return {
+    userId,
+    scopes: ['availability:read', 'availability:write', 'imports:write'],
+    ...(requestId ? { requestId } : {}),
+  };
+}
