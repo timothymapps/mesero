@@ -1,0 +1,29 @@
+{
+  "name": "@mesero/events",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mesero/contracts": "workspace:*",
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "@mesero/eslint-config": "workspace:*",
+    "@mesero/tsconfig": "workspace:*",
+    "@mesero/vitest-config": "workspace:*",
+    "@types/node": "^22",
+    "@types/pg": "^8",
+    "eslint": "^9",
+    "pg": "^8",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

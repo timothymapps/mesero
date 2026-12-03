@@ -17,6 +17,7 @@
 ```prisma
 model OutboxEvent {
   id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())   // publish order (occurredAt ties inside one transaction)
   type             String                       // e.g. "workforce.shift.assigned"
   schemaVersion    Int       @default(1) @map("schema_version")
   tenantId         String?   @map("tenant_id")  // restaurant id when relevant
@@ -26,7 +27,7 @@ model OutboxEvent {
   occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
   publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
   attempts         Int       @default(0)
-  @@index([publishedAt, occurredAt])
+  @@index([publishedAt, seq])
   @@index([aggregateId, aggregateVersion])
   @@map("outbox_event")
 }

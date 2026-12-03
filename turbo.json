@@ -17,6 +17,8 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["EVENTS_TEST_DATABASE_URL"],
+      "passThroughEnv": ["CI"],
       "outputs": []
     }
   }
