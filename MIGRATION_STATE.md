@@ -22,7 +22,9 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T000 | done | - | HUMAN/OPUS | tools installed; G1 deferred to end |
 | T001 | done | migration/main | OPUS | baseline not run: legacy `pnpm install` is expected to fail now that the Mobiscroll registry token was removed from `.npmrc` |
 | T002 | done | migration/main | OPUS (did it directly) | tsc OK, `next build --no-lint` OK; lint has legacy CRLF/prettier errors |
-| T003 | partial | dev | OPUS | dev branch + extensions + overlap smoke test PASSED; roles/schemas part waits for T104 |
+| T003 | done | dev | OPUS | dev branch + extensions + overlap smoke test PASSED; roles/schemas applied via T104 |
+| T104 | done | migration/main | OPUS | infra/sql applied to `dev`: 6 schemas owned by svc_* roles (NOLOGIN until 02_role_passwords.sql); verified cross-schema read denied + public create blocked. Roles created in SQL, not Neon API (API roles join neon_superuser) |
+| T100 | doing | plan/T100 | HAIKU | 1st attempt discarded: Agent `isolation: worktree` branched from `main`, not `migration/main`. Orchestrator now creates worktrees itself |
 | T004 | done | - | OPUS | 82 draft items in the GitHub Project |
 
 ## Decisions log
