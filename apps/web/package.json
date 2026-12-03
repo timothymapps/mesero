@@ -23,6 +23,7 @@
     "@mesero/env": "workspace:*",
     "@mesero/events": "workspace:*",
     "@mesero/observability": "workspace:*",
+    "@mesero/scheduler-ui": "workspace:*",
     "@mesero/service-auth": "workspace:*",
     "@mesero/ui": "workspace:*",
     "@prisma/adapter-pg": "~7.10.1",
