@@ -16,7 +16,9 @@ export interface SessionUser {
  * Authorization (memberships, roles) is always read from the database separately — see T205.
  */
 export const getSession = cache(async (): Promise<SessionUser | null> => {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // headers() first: it marks the route dynamic before getAuth() reads env, so `next build` never needs runtime env.
+  const h = await headers();
+  const session = await getAuth().api.getSession({ headers: h });
   if (!session) return null;
   const u = session.user as typeof session.user & {
     phoneNumberVerified?: boolean | null;

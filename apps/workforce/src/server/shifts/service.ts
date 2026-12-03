@@ -1,0 +1,549 @@
+// Shift domain service (T301). Every mutation is ONE database transaction that checks `version`, writes the
+// outbox event and (when an Idempotency-Key is given) the idempotency row. Calendar occupancy follows the
+// saga in docs/plan/api.md: reserve → local update → commit; release compensates any failure.
+//
+// Status rules (the spec leaves them implicit; recorded in MIGRATION_STATE.md):
+//   DRAFT     not visible to staff yet; may or may not have a person.
+//   PUBLISHED visible and open (no person).
+//   ASSIGNED  visible and staffed.
+//   publish: DRAFT → ASSIGNED when staffed, else PUBLISHED.
+//   assign:  PUBLISHED → ASSIGNED; a DRAFT stays DRAFT.   unassign: ASSIGNED → PUBLISHED; a DRAFT stays DRAFT.
+//   CANCELLED and COMPLETED are final for every operation here.
+// Events: staffing a shift (assign, create with a person) → workforce.shift.assigned; publish → .published;
+// cancel → .cancelled; every other change (create without a person, update, unassign) → .changed.
+import { randomUUID } from 'node:crypto';
+import {
+  AssignShiftBody,
+  CreateShiftBody,
+  PatchShiftBody,
+  PublishShiftsBody,
+  UnassignShiftBody,
+  type EventType,
+  type ShiftDto,
+} from '@mesero/contracts';
+import { enqueue, prismaTx } from '@mesero/events';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { schemaOf } from '../../lib/db';
+import { OccupiedError, type CalendarClient, type ReserveInput } from './calendar';
+import { pgCode, WorkforceError } from './errors';
+import * as idem from './idempotency';
+
+export interface Actor {
+  /** Acting user (`sub` of the service token). */
+  userId: string;
+  /** Restaurant the token is scoped to (`tenant`). */
+  tenantId?: string;
+}
+
+export interface Result<T> {
+  status: number;
+  body: T;
+  /** True when the response came from a stored Idempotency-Key. */
+  replayed?: boolean;
+}
+
+export interface ShiftDeps {
+  prisma: PrismaClient;
+  calendar: CalendarClient;
+  /** Reservation TTL; the Calendar contract caps it at 600. */
+  reservationTtlSeconds?: number;
+}
+
+type Tx = Prisma.TransactionClient;
+type ShiftRow = NonNullable<Awaited<ReturnType<PrismaClient['shift']['findUnique']>>>;
+const OPEN_STATES = new Set(['DRAFT', 'PUBLISHED', 'ASSIGNED']);
+
+// ── helpers ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** Structural so the contracts' zod instance is used as is (no cross-package zod type coupling). */
+function parse<T>(schema: { parse(input: unknown): T }, input: unknown): T {
+  try {
+    return schema.parse(input);
+  } catch (e) {
+    const issues = (e as { issues?: { message: string }[] }).issues;
+    if (Array.isArray(issues)) throw new WorkforceError('VALIDATION', issues.map((i) => i.message).join('; '));
+    throw e;
+  }
+}
+
+function requireTenant(actor: Actor, restaurantId: string): void {
+  if (!actor.tenantId || actor.tenantId !== restaurantId) throw new WorkforceError('FORBIDDEN_TENANT');
+}
+
+/** Runs `fn` in one transaction with search_path pinned to this client's schema (the outbox SQL is unqualified). */
+async function inTx<T>(prisma: PrismaClient, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const searchPath = `"${schemaOf(prisma)}", public`;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT set_config('search_path', $1, true)`, searchPath);
+      return fn(tx);
+    });
+  } catch (e) {
+    const code = pgCode(e);
+    if (code === '23P01') throw new WorkforceError('SHIFT_OVERLAP');
+    if (code === '23514') throw new WorkforceError('VALIDATION');
+    throw e;
+  }
+}
+
+/** Shift in the actor's tenant, or NOT_FOUND (other tenants' shifts are indistinguishable from missing). */
+async function loadShift(db: PrismaClient | Tx, actor: Actor, shiftId: string): Promise<ShiftRow> {
+  const s = await db.shift.findUnique({ where: { id: shiftId } });
+  if (!s || !actor.tenantId || s.restaurantId !== actor.tenantId) throw new WorkforceError('NOT_FOUND');
+  return s;
+}
+
+/** Version-checked update; 0 rows → NOT_FOUND or CONFLICT. Returns the new row. */
+async function guardedUpdate(
+  tx: Tx,
+  shiftId: string,
+  version: number,
+  data: Prisma.ShiftUncheckedUpdateManyInput,
+): Promise<ShiftRow> {
+  const { count } = await tx.shift.updateMany({
+    where: { id: shiftId, version },
+    data: { ...data, version: { increment: 1 } },
+  });
+  if (count === 0) {
+    const exists = await tx.shift.findUnique({ where: { id: shiftId }, select: { id: true } });
+    throw new WorkforceError(exists ? 'CONFLICT' : 'NOT_FOUND');
+  }
+  return tx.shift.findUniqueOrThrow({ where: { id: shiftId } });
+}
+
+async function activeStaff(db: PrismaClient | Tx, restaurantId: string, by: { staffId?: string; userId?: string }) {
+  const staff = await db.staffRef.findFirst({
+    where: {
+      restaurantId,
+      status: 'ACTIVE',
+      ...(by.staffId ? { membershipId: by.staffId } : { userId: by.userId }),
+    },
+  });
+  if (!staff) throw new WorkforceError('UNPROCESSABLE', 'staff is not active in this restaurant');
+  return staff;
+}
+
+async function requirePosition(db: PrismaClient | Tx, restaurantId: string, positionId: string) {
+  const p = await db.position.findFirst({ where: { id: positionId, restaurantId } });
+  if (!p) throw new WorkforceError('UNPROCESSABLE', 'position is not in this restaurant');
+  return p;
+}
+
+export async function toDto(db: PrismaClient | Tx, s: ShiftRow): Promise<ShiftDto> {
+  const [position, staff] = await Promise.all([
+    db.position.findUniqueOrThrow({ where: { id: s.positionId }, select: { code: true } }),
+    s.staffId ? db.staffRef.findUnique({ where: { membershipId: s.staffId } }) : Promise.resolve(null),
+  ]);
+  return {
+    id: s.id,
+    restaurantId: s.restaurantId,
+    staffId: s.staffId,
+    userId: staff?.userId ?? null,
+    staffName: staff?.displayName ?? null,
+    positionId: s.positionId,
+    positionCode: position.code,
+    startAt: s.startAt.toISOString(),
+    endAt: s.endAt.toISOString(),
+    status: s.status,
+    source: s.source,
+    hourlyRateCents: s.hourlyRateCents,
+    note: s.note,
+    version: s.version,
+  };
+}
+
+async function emit(tx: Tx, type: EventType, dto: ShiftDto): Promise<void> {
+  await enqueue(prismaTx(tx), {
+    type,
+    aggregateId: dto.id,
+    aggregateVersion: dto.version,
+    tenantId: dto.restaurantId,
+    data: {
+      shiftId: dto.id,
+      restaurantId: dto.restaurantId,
+      staffId: dto.staffId,
+      userId: dto.userId,
+      startAt: dto.startAt,
+      endAt: dto.endAt,
+      positionId: dto.positionId,
+      version: dto.version,
+    },
+  } as Parameters<typeof enqueue>[1]);
+}
+
+/** How long a duplicate waits for an in-flight request with the same key before answering 409 CONFLICT. */
+const IDEMPOTENCY_WAIT_MS = 5_000;
+
+/**
+ * Idempotency wrapper. `run` gets a `remember` to call inside its transaction with the final response.
+ * The key is claimed BEFORE any side effect, so a concurrent duplicate never runs the saga; it waits for the
+ * owner's stored response. Each attempt reserves Calendar time with its own key and releases it on failure.
+ */
+async function idempotent<T>(
+  deps: ShiftDeps,
+  actor: Actor,
+  req: Omit<idem.IdemRequest, 'key'> & { key?: string },
+  run: (remember: (tx: Tx, res: Result<T>) => Promise<void>) => Promise<Result<T>>,
+): Promise<Result<T>> {
+  if (!req.key) return run(async () => {});
+  const full = req as idem.IdemRequest;
+  const scoped = idem.scopedKey(actor.userId, full);
+  const hash = idem.requestHash(full);
+  const deadline = Date.now() + IDEMPOTENCY_WAIT_MS;
+  let token: Date;
+  for (;;) {
+    const c = await idem.claim(deps.prisma, scoped, hash);
+    if (c.kind === 'stored') return { status: c.res.status, body: c.res.body as T, replayed: true };
+    if (c.kind === 'claimed') {
+      token = c.token;
+      break;
+    }
+    if (Date.now() > deadline) throw new WorkforceError('CONFLICT', 'a request with this Idempotency-Key is in progress');
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  try {
+    return await run((tx, res) => idem.complete(tx, scoped, token, { status: res.status, body: res.body }));
+  } catch (e) {
+    await idem.abandon(deps.prisma, scoped, token).catch(() => {});
+    throw e;
+  }
+}
+
+/** Fresh key per attempt: an attempt that dies before its transaction leaves a reservation that expires by TTL. */
+async function reserve(deps: ShiftDeps, input: Omit<ReserveInput, 'ttlSeconds'>) {
+  try {
+    return await deps.calendar.reserve({ ...input, ttlSeconds: deps.reservationTtlSeconds ?? 120 }, randomUUID());
+  } catch (e) {
+    if (e instanceof OccupiedError) throw new WorkforceError('OCCUPIED');
+    throw e;
+  }
+}
+
+/** Best effort: Calendar also learns about the change from the outbox event, and reservations expire. */
+async function safeRelease(deps: ShiftDeps, reservationId: string | null | undefined): Promise<void> {
+  if (!reservationId) return;
+  try {
+    await deps.calendar.release(reservationId);
+  } catch {
+    /* expires by TTL; Calendar reconciles from events */
+  }
+}
+
+/** Commit with one retry. */
+async function commitReservation(deps: ShiftDeps, reservationId: string, shiftId: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await deps.calendar.commit(reservationId, shiftId);
+      return true;
+    } catch {
+      /* retry once */
+    }
+  }
+  return false;
+}
+
+/**
+ * Compensation when Calendar commit fails after the local change committed: put the previous values back
+ * (as a new version, with a `.changed` event), forget the idempotency row so a retry re-runs, release.
+ */
+async function revert(
+  deps: ShiftDeps,
+  after: ShiftRow,
+  restore: Prisma.ShiftUncheckedUpdateManyInput,
+  idemScoped: string | null,
+  reservationId: string,
+): Promise<never> {
+  try {
+    await inTx(deps.prisma, async (tx) => {
+      const row = await guardedUpdate(tx, after.id, after.version, restore);
+      await emit(tx, 'workforce.shift.changed', await toDto(tx, row));
+      if (idemScoped) await tx.idempotencyKey.deleteMany({ where: { key: idemScoped } });
+    });
+  } finally {
+    await safeRelease(deps, reservationId);
+  }
+  throw new WorkforceError('INTERNAL', 'calendar unavailable; change reverted');
+}
+
+const idemScopedOf = (actor: Actor, key: string | undefined, op: string, request: unknown) =>
+  key ? idem.scopedKey(actor.userId, { key, op, request }) : null;
+
+// ── operations ───────────────────────────────────────────────────────────────────────────────────────
+
+export async function createShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<ShiftDto>> {
+  const body = parse(CreateShiftBody, input);
+  requireTenant(actor, body.restaurantId);
+  const op = 'shift.create';
+  return idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request: body }, async (remember) => {
+    await requirePosition(deps.prisma, body.restaurantId, body.positionId);
+    const staff = body.staffId ? await activeStaff(deps.prisma, body.restaurantId, { staffId: body.staffId }) : null;
+    const startAt = new Date(body.startAt);
+    const endAt = new Date(body.endAt);
+    const id = randomUUID();
+    const reservation = staff
+      ? await reserve(deps, { userId: staff.userId, restaurantId: body.restaurantId, startAt, endAt })
+      : null;
+
+    let created: { row: ShiftRow; dto: ShiftDto };
+    try {
+      created = await inTx(deps.prisma, async (tx) => {
+        const row = await tx.shift.create({
+          data: {
+            id,
+            restaurantId: body.restaurantId,
+            positionId: body.positionId,
+            staffId: staff?.membershipId ?? null,
+            startAt,
+            endAt,
+            source: body.source,
+            hourlyRateCents: body.hourlyRateCents ?? null,
+            note: body.note ?? null,
+            reservationId: reservation?.reservationId ?? null,
+            createdBy: actor.userId,
+          },
+        });
+        const dto = await toDto(tx, row);
+        await emit(tx, staff ? 'workforce.shift.assigned' : 'workforce.shift.changed', dto);
+        await remember(tx, { status: 201, body: dto });
+        return { row, dto };
+      });
+    } catch (e) {
+      await safeRelease(deps, reservation?.reservationId);
+      throw e;
+    }
+    if (reservation && !(await commitReservation(deps, reservation.reservationId, id))) {
+      // Undo the staffing (the shift stays as an open DRAFT gap).
+      await revert(
+        deps,
+        created.row,
+        { staffId: null, reservationId: null },
+        idemScopedOf(actor, idempotencyKey, op, body),
+        reservation.reservationId,
+      );
+    }
+    return { status: 201, body: created.dto };
+  });
+}
+
+export async function updateShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  shiftId: string,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<ShiftDto>> {
+  const body = parse(PatchShiftBody, input);
+  const op = 'shift.update';
+  const request = { shiftId, ...body };
+  return idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request }, async (remember) => {
+    const before = await loadShift(deps.prisma, actor, shiftId);
+    if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
+    if (before.version !== body.version) throw new WorkforceError('CONFLICT');
+    if (body.positionId) await requirePosition(deps.prisma, before.restaurantId, body.positionId);
+    const startAt = body.startAt ? new Date(body.startAt) : before.startAt;
+    const endAt = body.endAt ? new Date(body.endAt) : before.endAt;
+    if (!(endAt > startAt)) throw new WorkforceError('VALIDATION', 'endAt must be after startAt');
+    const timeChanged = startAt.getTime() !== before.startAt.getTime() || endAt.getTime() !== before.endAt.getTime();
+
+    // A staffed shift that moves needs the new window in the person's calendar first.
+    let reservation: { reservationId: string } | null = null;
+    if (before.staffId && timeChanged) {
+      const staff = await deps.prisma.staffRef.findUniqueOrThrow({ where: { membershipId: before.staffId } });
+      reservation = await reserve(deps, {
+        userId: staff.userId,
+        restaurantId: before.restaurantId,
+        startAt,
+        endAt,
+        ...(before.reservationId ? { replacesReservationId: before.reservationId } : {}),
+      });
+    }
+
+    let updated: { row: ShiftRow; dto: ShiftDto };
+    try {
+      updated = await inTx(deps.prisma, async (tx) => {
+        const row = await guardedUpdate(tx, shiftId, body.version, {
+          startAt,
+          endAt,
+          ...(body.positionId ? { positionId: body.positionId } : {}),
+          ...(body.note !== undefined ? { note: body.note } : {}),
+          ...(reservation ? { reservationId: reservation.reservationId } : {}),
+        });
+        const dto = await toDto(tx, row);
+        await emit(tx, 'workforce.shift.changed', dto);
+        await remember(tx, { status: 200, body: dto });
+        return { row, dto };
+      });
+    } catch (e) {
+      await safeRelease(deps, reservation?.reservationId);
+      throw e;
+    }
+    if (reservation) {
+      if (!(await commitReservation(deps, reservation.reservationId, shiftId))) {
+        await revert(
+          deps,
+          updated.row,
+          {
+            startAt: before.startAt,
+            endAt: before.endAt,
+            positionId: before.positionId,
+            note: before.note,
+            reservationId: before.reservationId,
+          },
+          idemScopedOf(actor, idempotencyKey, op, request),
+          reservation.reservationId,
+        );
+      }
+      await safeRelease(deps, before.reservationId);
+    }
+    return { status: 200, body: updated.dto };
+  });
+}
+
+/** DELETE /shifts/{id}: soft cancel. Idempotent without a key (a cancelled shift is returned as is). */
+export async function cancelShift(deps: ShiftDeps, actor: Actor, shiftId: string): Promise<Result<ShiftDto>> {
+  const before = await loadShift(deps.prisma, actor, shiftId);
+  if (before.status === 'CANCELLED') return { status: 200, body: await toDto(deps.prisma, before) };
+  if (before.status === 'COMPLETED') throw new WorkforceError('CONFLICT', 'shift is COMPLETED');
+  const dto = await inTx(deps.prisma, async (tx) => {
+    const row = await guardedUpdate(tx, shiftId, before.version, { status: 'CANCELLED', reservationId: null });
+    const d = await toDto(tx, row);
+    await emit(tx, 'workforce.shift.cancelled', d);
+    return d;
+  });
+  await safeRelease(deps, before.reservationId);
+  return { status: 200, body: dto };
+}
+
+export async function assignShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  shiftId: string,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<ShiftDto>> {
+  const body = parse(AssignShiftBody, input);
+  const op = 'shift.assign';
+  const request = { shiftId, ...body };
+  return idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request }, async (remember) => {
+    const before = await loadShift(deps.prisma, actor, shiftId);
+    if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
+    if (before.version !== body.version) throw new WorkforceError('CONFLICT');
+    if (before.staffId) throw new WorkforceError('CONFLICT', 'shift already has a person; unassign first');
+    const staff = await activeStaff(
+      deps.prisma,
+      before.restaurantId,
+      'staffId' in body ? { staffId: body.staffId } : { userId: body.userId },
+    );
+
+    const reservation = await reserve(
+      deps,
+      { userId: staff.userId, restaurantId: before.restaurantId, startAt: before.startAt, endAt: before.endAt },
+    );
+    let assigned: { row: ShiftRow; dto: ShiftDto };
+    try {
+      assigned = await inTx(deps.prisma, async (tx) => {
+        const row = await guardedUpdate(tx, shiftId, body.version, {
+          staffId: staff.membershipId,
+          reservationId: reservation.reservationId,
+          status: before.status === 'PUBLISHED' ? 'ASSIGNED' : before.status,
+        });
+        const dto = await toDto(tx, row);
+        await emit(tx, 'workforce.shift.assigned', dto);
+        await remember(tx, { status: 200, body: dto });
+        return { row, dto };
+      });
+    } catch (e) {
+      await safeRelease(deps, reservation.reservationId);
+      throw e;
+    }
+    if (!(await commitReservation(deps, reservation.reservationId, shiftId))) {
+      await revert(
+        deps,
+        assigned.row,
+        { staffId: null, reservationId: null, status: before.status },
+        idemScopedOf(actor, idempotencyKey, op, request),
+        reservation.reservationId,
+      );
+    }
+    return { status: 200, body: assigned.dto };
+  });
+}
+
+export async function unassignShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  shiftId: string,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<ShiftDto>> {
+  const body = parse(UnassignShiftBody, input);
+  const op = 'shift.unassign';
+  const request = { shiftId, ...body };
+  let released: string | null = null;
+  const res = await idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request }, async (remember) => {
+    const before = await loadShift(deps.prisma, actor, shiftId);
+    if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
+    if (before.version !== body.version) throw new WorkforceError('CONFLICT');
+    if (!before.staffId) throw new WorkforceError('CONFLICT', 'shift has no person');
+    const dto = await inTx(deps.prisma, async (tx) => {
+      const row = await guardedUpdate(tx, shiftId, body.version, {
+        staffId: null,
+        reservationId: null,
+        status: before.status === 'ASSIGNED' ? 'PUBLISHED' : before.status,
+      });
+      const d = await toDto(tx, row);
+      await emit(tx, 'workforce.shift.changed', d);
+      await remember(tx, { status: 200, body: d });
+      return d;
+    });
+    released = before.reservationId;
+    return { status: 200, body: dto };
+  });
+  await safeRelease(deps, released);
+  return res;
+}
+
+export interface PublishResult {
+  published: ShiftDto[];
+}
+
+/** Publishes every DRAFT shift starting in [from, to). Shifts changed concurrently are skipped. */
+export async function publishShifts(
+  deps: ShiftDeps,
+  actor: Actor,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<PublishResult>> {
+  const body = parse(PublishShiftsBody, input);
+  requireTenant(actor, body.restaurantId);
+  const from = new Date(body.from);
+  const to = new Date(body.to);
+  if (!(to > from)) throw new WorkforceError('VALIDATION', 'to must be after from');
+  return idempotent<PublishResult>(deps, actor, { key: idempotencyKey, op: 'shift.publish', request: body }, async (remember) => {
+    const published = await inTx(deps.prisma, async (tx) => {
+      const drafts = await tx.shift.findMany({
+        where: { restaurantId: body.restaurantId, status: 'DRAFT', startAt: { gte: from, lt: to } },
+        orderBy: { startAt: 'asc' },
+      });
+      const out: ShiftDto[] = [];
+      for (const s of drafts) {
+        const { count } = await tx.shift.updateMany({
+          where: { id: s.id, version: s.version, status: 'DRAFT' },
+          data: { status: s.staffId ? 'ASSIGNED' : 'PUBLISHED', version: { increment: 1 } },
+        });
+        if (count === 0) continue;
+        const dto = await toDto(tx, await tx.shift.findUniqueOrThrow({ where: { id: s.id } }));
+        await emit(tx, 'workforce.shift.published', dto);
+        out.push(dto);
+      }
+      await remember(tx, { status: 200, body: { published: out } });
+      return out;
+    });
+    return { status: 200, body: { published } };
+  });
+}
