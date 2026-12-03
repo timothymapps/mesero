@@ -1,0 +1,4 @@
+{
+  "extends": "@mesero/tsconfig/library.json",
+  "include": ["src"]
+}
