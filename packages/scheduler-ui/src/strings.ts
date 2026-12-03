@@ -1,10 +1,13 @@
 // es-PR strings for the scheduler widget. Components read these; no user-visible text is inline.
 export const ES_PR = {
+  scheduleLabel: 'Horario de turnos',
   openShifts: 'Turnos abiertos',
   resource: 'Empleado',
   noGroup: 'Sin puesto',
   weekdays: ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'],
   shiftLabel: (label: string, day: string, from: string, to: string, who: string) => `${label}, ${day} ${from}–${to}, ${who}`,
+  conflictReason: (reason: string) => `motivo: ${reason}`,
+  readOnly: 'solo lectura',
   continuesBefore: 'continúa del día anterior',
   continuesAfter: 'continúa al día siguiente',
   tones: {
