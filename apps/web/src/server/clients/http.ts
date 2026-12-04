@@ -7,7 +7,7 @@ import { Problem, type ErrorCode } from '@mesero/contracts';
 import { REQUEST_ID_HEADER } from '@mesero/observability';
 import { signServiceToken } from '@mesero/service-auth';
 
-export type ServiceName = 'workforce' | 'calendar' | 'marketplace' | 'payments';
+export type ServiceName = 'workforce' | 'calendar' | 'marketplace' | 'payments' | 'notifications';
 
 export const DEFAULT_TIMEOUT_MS = 5_000;
 

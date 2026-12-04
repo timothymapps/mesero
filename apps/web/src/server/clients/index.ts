@@ -4,6 +4,7 @@ import 'server-only';
 import { env } from '../../lib/env';
 import { calendarClient } from './calendar';
 import { marketplaceClient } from './marketplace';
+import { notificationsClient } from './notifications';
 import { workforceClient } from './workforce';
 
 export { restaurantContext, restaurantScopes, workerContext } from './actor';
@@ -22,4 +23,9 @@ export function calendar() {
 export function marketplace() {
   const cfg = env();
   return marketplaceClient({ baseUrl: cfg.MARKETPLACE_URL, privateKeyPem: cfg.SERVICE_JWT_PRIVATE_KEY });
+}
+
+export function notifications() {
+  const cfg = env();
+  return notificationsClient({ baseUrl: cfg.NOTIFICATIONS_URL, privateKeyPem: cfg.SERVICE_JWT_PRIVATE_KEY });
 }

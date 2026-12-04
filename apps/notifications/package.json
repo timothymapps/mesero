@@ -26,7 +26,8 @@
     "pg": "^8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@mesero/eslint-config": "workspace:*",
@@ -35,6 +36,7 @@
     "@types/node": "^22",
     "@types/pg": "^8",
     "@types/react": "^19.3.3",
+    "@types/web-push": "^3.6.4",
     "dotenv": "^17",
     "eslint": "^9",
     "jose": "^6.2.19",
