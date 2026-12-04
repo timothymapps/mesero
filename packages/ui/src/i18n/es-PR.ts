@@ -574,6 +574,7 @@ export const esPR = {
       calendar: 'Calendario',
       hours: 'Mis horas',
       profile: 'Mi perfil',
+      notifications: 'Notificaciones',
     },
     shifts: {
       title: 'Mis turnos',
@@ -804,6 +805,52 @@ export const esPR = {
       'matching.reason.tip_policy_preferred': 'Propinas como prefiere',
       'matching.reason.preferred_town': 'En su pueblo',
       'matching.reason.well_rated_restaurant': 'Restaurante bien valorado',
+    },
+  },
+  notifications: {
+    title: 'Notificaciones',
+    subtitle: 'Elige cómo quieres enterarte de tus turnos y ofertas.',
+    unavailable: 'No pudimos cargar tus preferencias de notificaciones. Intenta de nuevo más tarde.',
+    push: {
+      heading: 'Avisos en este dispositivo',
+      explain:
+        'Te avisamos cuando te asignen o cambien un turno, cuando te ofrezcan un trabajo o cuando haya un conflicto en tu horario. Solo recibirás avisos de esos temas.',
+      unsupported: 'Este navegador no admite notificaciones en el dispositivo.',
+      iosNotInstalled:
+        'En iPhone o iPad, primero agrega MeseroPR a tu pantalla de inicio (Compartir, luego Agregar a pantalla de inicio) y abre la app desde ahí. Después activa las notificaciones.',
+      unavailable: 'Las notificaciones en este dispositivo no están disponibles todavía.',
+      denied:
+        'Bloqueaste las notificaciones para este sitio. Para activarlas, cambia el permiso del sitio en la configuración de tu navegador y vuelve a intentarlo.',
+      active: 'Este dispositivo recibe notificaciones.',
+      inactive: 'Este dispositivo no recibe notificaciones.',
+      enable: 'Activar en este dispositivo',
+      enabling: 'Activando...',
+      disable: 'Desactivar',
+      disabling: 'Desactivando...',
+      errors: {
+        UNAVAILABLE: 'No pudimos guardar el aviso en este dispositivo. Intenta de nuevo más tarde.',
+        VALIDATION: 'No pudimos registrar este dispositivo. Intenta de nuevo.',
+        generic: 'Algo salió mal al activar las notificaciones. Intenta de nuevo.',
+      },
+    },
+    preferences: {
+      heading: 'Preferencias',
+      push: 'Notificaciones en este dispositivo',
+      sms: 'Mensajes de texto (SMS)',
+      smsOptedOut: 'Respondiste STOP; responde START para volver a recibir SMS.',
+      quietHours: 'Horas de silencio',
+      quietFrom: 'Desde',
+      quietTo: 'Hasta',
+      quietHelp:
+        'No te enviaremos avisos no urgentes en ese horario. Deja ambas horas vacías si no quieres horas de silencio.',
+      save: 'Guardar preferencias',
+      saving: 'Guardando...',
+      saved: 'Preferencias guardadas.',
+      errors: {
+        UNAVAILABLE: 'El servicio de notificaciones no está disponible. Intenta de nuevo más tarde.',
+        VALIDATION: 'Revisa las horas de silencio: llena ambas o ninguna.',
+        generic: 'No pudimos guardar tus preferencias. Intenta de nuevo.',
+      },
     },
   },
   common: {

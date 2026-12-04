@@ -198,3 +198,44 @@ export function notificationsFor(event: EventEnvelope): Notification[] {
       return [];
   }
 }
+
+/** How long before a shift starts its reminder goes out. */
+export const REMINDER_LEAD_MS = 2 * 3_600_000;
+
+export interface ReminderPlan {
+  shiftId: string;
+  /** The reminder to keep for this shift, or undefined to drop any pending one (cancelled, unassigned, too soon). */
+  keep?: { userId: string; eventId: string; sendAfter: Date; message: Message };
+}
+
+const SHIFT_EVENTS = ['workforce.shift.published', 'workforce.shift.assigned', 'workforce.shift.changed', 'workforce.shift.cancelled'] as const;
+
+/**
+ * Shift reminders (Gate M7). Every shift event restates who works the shift and when, so the latest one decides
+ * the single pending reminder for that shift. The reminder's key includes the start time: a moved shift gets a
+ * new reminder even if the old one was already sent. Reminders are urgent (a 6:00 shift reminds at 4:00).
+ */
+export function reminderPlan(event: EventEnvelope, now: Date): ReminderPlan | null {
+  if (!(SHIFT_EVENTS as readonly string[]).includes(event.type)) return null;
+  const s = parse('workforce.shift.assigned', event.data);
+  if (event.type === 'workforce.shift.cancelled' || !s.userId) return { shiftId: s.shiftId };
+  const sendAfter = new Date(new Date(s.startAt).getTime() - REMINDER_LEAD_MS);
+  if (sendAfter.getTime() <= now.getTime()) return { shiftId: s.shiftId };
+  return {
+    shiftId: s.shiftId,
+    keep: {
+      userId: s.userId,
+      eventId: `${reminderPrefix(s.shiftId)}${s.startAt}`,
+      sendAfter,
+      message: {
+        template: 'shift.reminder',
+        title: 'Tu turno empieza pronto',
+        body: `Tu turno empieza el ${whenOf(s.startAt)}.`,
+        url: '/me/shifts',
+        urgent: true,
+      },
+    },
+  };
+}
+
+export const reminderPrefix = (shiftId: string) => `reminder:${shiftId}:`;
