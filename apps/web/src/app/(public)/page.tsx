@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { esPR } from '@mesero/ui/i18n';
-import { HomeSections } from 'components/Layout/PublicSections';
+import { HomeStory } from 'components/home/HomeStory';
 
 export const metadata: Metadata = {
   title: esPR.home.metaTitle,
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <HomeSections />;
+  return <HomeStory />;
 }

@@ -55,6 +55,25 @@ export const esPR = {
         body: 'El turno no incluye propinas.',
       },
     },
+    // Homepage story (T1201): only the headings, labels and alt text the new sections add.
+    ctaRestaurants: 'Busco personal',
+    ctaWorkers: 'Busco turnos',
+    heroAlt: 'Equipo de un restaurante puertorriqueño preparando el salón para el servicio.',
+    /** `{name}` is COMPANY_INFO.name. */
+    whatTitle: '¿Qué es {name}?',
+    stepTitles: {
+      one: 'Programa y publica',
+      two: 'Revisa los detalles',
+      three: 'Coordina el turno',
+    },
+    forRestaurants: 'Para restaurantes',
+    forWorkers: 'Para trabajadores',
+    sample: {
+      label: 'Vista de ejemplo',
+      note: 'Datos ficticios para mostrar cómo se ve la aplicación.',
+      restaurant: 'Restaurante de ejemplo',
+      unassigned: 'Sin asignar',
+    },
   },
   about: {
     metaTitle: 'Sobre nosotros',
