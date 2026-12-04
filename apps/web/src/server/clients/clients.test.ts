@@ -115,6 +115,24 @@ describe('workforce client', () => {
     expect(await req.json()).toMatchObject({ restaurantId: R });
   });
 
+  it('listPositions sends includeArchived only when asked; updatePosition PATCHes /positions/{id} (T1000)', async () => {
+    const POS = { id: SHIFT.positionId, restaurantId: R, code: 'SERVER', name: 'Mesero', archived: true };
+    const s = fakeServer((req) => (req.method === 'GET' ? Response.json({ items: [POS] }) : Response.json(POS)));
+    const wf = workforceClient({ baseUrl: 'https://wf.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const ctx = restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' });
+    await wf.listPositions(ctx, { restaurantId: R });
+    await wf.listPositions(ctx, { restaurantId: R, includeArchived: true });
+    expect(new URL(s.seen[0]!.url).searchParams.has('includeArchived')).toBe(false);
+    expect(new URL(s.seen[1]!.url).searchParams.get('includeArchived')).toBe('true');
+
+    expect(await wf.updatePosition(ctx, POS.id, { archived: true })).toEqual(POS);
+    const req = s.seen[2]!;
+    expect(req.method).toBe('PATCH');
+    expect(new URL(req.url).pathname).toBe(`/api/v1/positions/${POS.id}`);
+    expect(await req.json()).toEqual({ archived: true });
+    expect((await claims(req, 'workforce')).scopes).toContain('shifts:write');
+  });
+
   it('problem+json becomes a ServiceError with the contract code, detail and fields', async () => {
     const s = fakeServer(() => problem(409, 'SHIFT_OVERLAP', { detail: 'x', fields: { staffId: 'busy' } }));
     const wf = workforceClient({ baseUrl: 'https://wf.test', privateKeyPem: priv, fetch: s.fetchImpl });

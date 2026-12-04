@@ -41,6 +41,7 @@ export const ErrorCode = z.enum([
   'PAYOUTS_NOT_ENABLED',
   'RATE_BELOW_MINIMUM',
   'UNPROCESSABLE',
+  'POSITION_ARCHIVED',
   'INTERNAL',
   'UNAVAILABLE',
 ]);

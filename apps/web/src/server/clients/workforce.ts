@@ -14,6 +14,7 @@ import {
   AssignShiftBody,
   CreateShiftBody,
   PatchShiftBody,
+  UpdatePositionBody,
   type PositionDto as PositionDtoT,
 } from '@mesero/contracts';
 import { callService, type CallContext, type ServiceConfig } from './http';
@@ -68,10 +69,19 @@ export function workforceClient(cfg: Omit<ServiceConfig, 'service'>) {
       callService(c, ctx, { method: 'POST', path: '/shifts/publish', json: body, idempotencyKey, schema: PublishShiftsResult }),
     listStaff: (ctx: CallContext, q: { restaurantId: string; status?: string }) =>
       callService(c, ctx, { method: 'GET', path: '/staff', query: { ...q }, schema: StaffList }),
-    listPositions: (ctx: CallContext, q: { restaurantId: string }) =>
-      callService(c, ctx, { method: 'GET', path: '/positions', query: { ...q }, schema: PositionList }),
+    /** Active positions only, unless `includeArchived` (the positions screen shows archived ones too). */
+    listPositions: (ctx: CallContext, q: { restaurantId: string; includeArchived?: boolean }) =>
+      callService(c, ctx, {
+        method: 'GET',
+        path: '/positions',
+        query: { restaurantId: q.restaurantId, ...(q.includeArchived ? { includeArchived: 'true' } : {}) },
+        schema: PositionList,
+      }),
     createPosition: (ctx: CallContext, body: { restaurantId: string; code: PositionDtoT['code']; name: string }) =>
       callService(c, ctx, { method: 'POST', path: '/positions', json: body, schema: PositionDto }),
+    /** Rename and/or archive (true) / restore (false). 404 for another restaurant's position, 409 on a duplicate name. */
+    updatePosition: (ctx: CallContext, id: string, body: In<typeof UpdatePositionBody>) =>
+      callService(c, ctx, { method: 'PATCH', path: `/positions/${encodeURIComponent(id)}`, json: body, schema: PositionDto }),
     hours: (ctx: CallContext, q: { restaurantId: string; from: string; to: string; staffId?: string }) =>
       callService(c, ctx, { method: 'GET', path: '/hours', query: { ...q }, schema: HoursDto }),
     listTimeOff: (ctx: CallContext, q: { restaurantId: string; status?: string }) =>

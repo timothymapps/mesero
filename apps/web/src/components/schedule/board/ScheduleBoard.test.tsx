@@ -48,8 +48,8 @@ const shift: ShiftDto = {
 
 const staff: StaffDto[] = [{ staffId: 'p1', userId: 'u-ana', displayName: 'Ana', engagement: 'PERMANENT', status: 'ACTIVE' }];
 const positions: PositionDto[] = [
-  { id: 'pos-server', restaurantId: 'r1', code: 'SERVER', name: 'Mesero de salón' },
-  { id: 'pos-cook', restaurantId: 'r1', code: 'COOK', name: 'Cocina' },
+  { id: 'pos-server', restaurantId: 'r1', code: 'SERVER', name: 'Mesero de salón', archived: false },
+  { id: 'pos-cook', restaurantId: 'r1', code: 'COOK', name: 'Cocina', archived: false },
 ];
 
 function renderBoard() {
