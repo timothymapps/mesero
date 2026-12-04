@@ -575,6 +575,7 @@ export const esPR = {
       hours: 'Mis horas',
       profile: 'Mi perfil',
       notifications: 'Notificaciones',
+      payouts: 'Pagos',
     },
     shifts: {
       title: 'Mis turnos',
@@ -852,6 +853,19 @@ export const esPR = {
         generic: 'No pudimos guardar tus preferencias. Intenta de nuevo.',
       },
     },
+  },
+  payouts: {
+    title: 'Pagos',
+    subtitle: 'Configura cómo recibes el pago de tus turnos. Los datos bancarios los recibe Stripe, no MeseroPR.',
+    statusTitle: 'Estado de tu cuenta de pago',
+    statusNone: 'Todavía no has configurado tu cuenta de pago.',
+    statusPending: 'Tu cuenta de pago está en configuración. Completa los datos que pide Stripe para recibir pagos.',
+    statusActive: 'Tu cuenta de pago está activa. Recibirás aquí tus pagos.',
+    setup: 'Configurar pagos',
+    continueSetup: 'Continuar configuración',
+    starting: 'Abriendo Stripe…',
+    startUnavailable: 'No pudimos iniciar la configuración ahora. Intenta de nuevo en unos minutos.',
+    unavailable: 'No pudimos cargar tu cuenta de pago ahora. Intenta de nuevo en unos minutos.',
   },
   common: {
     skipToContent: 'Saltar al contenido',
