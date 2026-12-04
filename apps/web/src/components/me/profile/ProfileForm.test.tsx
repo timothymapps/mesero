@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { esPR } from '@mesero/ui/i18n';
@@ -114,7 +114,10 @@ describe('ProfileForm', () => {
     renderNew();
 
     await user.click(screen.getByRole('checkbox', { name: 'Mesero/a' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Carolina' }));
+    // The town is picked on the map; the list checkbox (in "Ver lista") follows it.
+    const map = screen.getByRole('group', { name: P.townsMapLabel });
+    await user.click(within(map).getByRole('checkbox', { name: 'Carolina' }));
+    expect(screen.getAllByRole('checkbox', { name: 'Carolina' }).every((c) => c.getAttribute('aria-checked') === 'true' || (c as HTMLInputElement).checked)).toBe(true);
     await user.click(screen.getByRole('checkbox', { name: 'Mié' }));
     await user.click(screen.getByRole('checkbox', { name: 'Cena' }));
     await user.click(screen.getByRole('button', { name: P.save }));

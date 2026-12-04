@@ -74,7 +74,8 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 
 ### C. Worker: Sofía (gig worker)
 1. ✅ Sign in as Sofía.
-2. ✅ Profile `/me/profile` — bio, positions, towns, preferred days and hours, max hours, minimum rate, visible.
+2. ✅ Profile `/me/profile` — bio, positions, towns on a clickable map of Puerto Rico (green = marked; list under
+   "Ver lista de pueblos"), preferred days and hours, max hours, minimum rate, visible.
 3. ⛔ Apply to the gig — "Antes de aplicar, configura tus pagos." needs Stripe Connect payouts (`/me/payouts`).
 4. ⬜ For you `/for-you` — recommended gigs.
 5. ⬜ Availability `/me/availability` — weekly rules, share with a restaurant.
@@ -101,9 +102,6 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 - **Weekly schedule look.** Recommendation: keep the in-house board but give it a week view like Google
   Calendar (seven day columns, shifts as labeled blocks, scroll for hours) instead of the 24-hour timeline
   squeezed into the page. Embedding Google Calendar is not a good fit (see the 2026-12-04 run notes).
-- **Pueblos map.** A clickable map of Puerto Rico's 78 municipios (selected towns in green) is doable with a
-  public-domain boundary file (US Census cartographic boundaries → simplified SVG, ~100 KB). Needs your OK to
-  download that file.
 - **Stripe test keys** (§5).
 
 ## 5. Unblocking payments (Stripe test mode)
@@ -135,12 +133,12 @@ Done:
 - Walked A1–A2, B1–B3, B9, B11, B13–B14, C1–C2. Events flowed between all six services (relay log, all 200).
 - Fixed: the public header always said "Iniciar sesión"; it now shows "Mi cuenta" and "Cerrar sesión". Added a
   sign-out button (the app had none) to the dashboard header too.
+- Added the Pueblos map to the profile (US Census cartographic boundaries, public domain, 55 KB of SVG paths).
 - Found: no screen to create positions → planned M10 (T1000–T1002, matrix row E33) and added to GitHub Project 1.
   For the run, positions Mesero, Bartender and Cocinero were created for La Placita through the workforce API.
 
 Still to do for full coverage:
 - M10: positions API (T1000), positions screen (T1001), onboarding and empty states (T1002).
 - Weekly schedule week view (decision in §4, then a card).
-- Pueblos map (decision in §4).
 - Stripe test keys (§5) → B17, C3, E1–E3.
 - Every ⬜ row above.
