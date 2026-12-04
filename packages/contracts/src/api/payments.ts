@@ -2,7 +2,16 @@ import { z } from 'zod';
 import { Cents, Id, IsoDateTime, RateCents } from '../common';
 import { PaymentStatus } from '../enums';
 
-export const OnboardingDto = z.object({ onboardingUrl: z.string().url() });
+/** Stripe-hosted onboarding link. Only https links on stripe.com are valid: the web app redirects to it. */
+export const OnboardingDto = z.object({
+  onboardingUrl: z
+    .string()
+    .url()
+    .refine((u) => {
+      const url = new URL(u);
+      return url.protocol === 'https:' && (url.hostname === 'stripe.com' || url.hostname.endsWith('.stripe.com'));
+    }, 'must be an https link on stripe.com'),
+});
 export const AccountStatusDto = z.object({
   detailsSubmitted: z.boolean(),
   chargesEnabled: z.boolean(),

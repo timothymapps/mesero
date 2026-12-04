@@ -3,7 +3,7 @@
 import type { OfferDeps } from '../domain/offers/offers';
 import type { PostingDeps } from '../domain/postings/postings';
 import { CalendarUnavailableError, HttpCalendar, type OccupancyChecker } from './calendar-http';
-import { payoutsNotRequiredYet } from './payouts';
+import { HttpPayouts, payoutsNotRequiredYet, payoutsUnavailable, type PayoutsGate } from './payouts';
 import { MarketplaceError } from '../server/errors';
 import { db } from './db';
 import { env } from './env';
@@ -22,12 +22,18 @@ function workforceFor(cfg: ReturnType<typeof env>) {
       : notConfigured;
 }
 
+/** Payments decides who can be paid. Without it: local dev lets everyone through, production lets nobody through. */
+function payoutsFor(cfg: ReturnType<typeof env>): PayoutsGate {
+  if (cfg.PAYMENTS_URL && cfg.SERVICE_JWT_PRIVATE_KEY) return new HttpPayouts({ baseUrl: cfg.PAYMENTS_URL, privateKeyPem: cfg.SERVICE_JWT_PRIVATE_KEY });
+  return cfg.NODE_ENV === 'production' ? payoutsUnavailable : payoutsNotRequiredYet;
+}
+
 export function offerDeps(): OfferDeps {
   const cfg = env();
   return {
     prisma: db(),
     workforce: workforceFor(cfg),
-    payouts: payoutsNotRequiredYet,
+    payouts: payoutsFor(cfg),
     offerTtlHours: cfg.OFFER_TTL_HOURS,
     now: () => new Date(),
   };
