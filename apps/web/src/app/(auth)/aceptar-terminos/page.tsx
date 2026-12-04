@@ -24,9 +24,11 @@ export default async function AcceptTermsPage({ searchParams }: AcceptTermsPageP
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="text-center">
-        <h1 className="text-xl font-semibold text-gray-900">{esPR.legal.accept.title}</h1>
-        <p className="mt-1 text-sm text-gray-600">{esPR.legal.accept.description}</p>
+      <header>
+        <h1 className="font-display text-3xl font-[650] leading-tight tracking-tight text-ink">
+          {esPR.legal.accept.title}
+        </h1>
+        <p className="mt-2 text-base text-muted-foreground">{esPR.legal.accept.description}</p>
       </header>
       <AcceptTermsForm next={next} />
     </div>

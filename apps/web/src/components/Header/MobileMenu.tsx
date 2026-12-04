@@ -26,7 +26,7 @@ export default function MobileMenu({
         aria-expanded={open}
         aria-controls="mobile-menu"
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center justify-center rounded-md p-2 text-gray-700"
+        className="inline-flex size-11 items-center justify-center rounded-control text-ink hover:bg-accent"
       >
         <span className="sr-only">{open ? closeLabel : openLabel}</span>
         <svg
@@ -48,21 +48,21 @@ export default function MobileMenu({
       {open && (
         <div
           id="mobile-menu"
-          className="absolute inset-x-0 top-full z-50 border-b border-gray-200 bg-white px-6 py-4 shadow-lg"
+          className="absolute inset-x-0 top-full z-50 border-b border-divider bg-canvas px-4 py-4 shadow-overlay sm:px-6"
         >
-          <div className="space-y-2">
+          <div className="space-y-1">
             {items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="block rounded-lg px-3 py-2 text-base font-semibold text-gray-900 hover:bg-gray-50"
+                className="flex min-h-11 items-center rounded-control px-3 text-base font-semibold text-ink hover:bg-accent"
               >
                 {item.label}
               </Link>
             ))}
           </div>
-          <div className="mt-4 space-y-2 border-t border-gray-200 pt-4" onClick={() => setOpen(false)}>
+          <div className="mt-4 space-y-2 border-t border-divider pt-4" onClick={() => setOpen(false)}>
             <AccountLinks variant="mobile" />
           </div>
         </div>

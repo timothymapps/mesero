@@ -7,6 +7,9 @@ import { z } from 'zod';
 import { authClient } from 'lib/auth/client';
 import { normalizePhone, maskPhone } from 'lib/auth/phone';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { Input } from 'components/ui/input';
+import { Label } from 'components/ui/label';
 import { phoneErrorMessage } from './auth-errors';
 
 const RESEND_SECONDS = 60;
@@ -83,41 +86,40 @@ function PhoneStep({
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="text-sm font-medium text-gray-900">
-          {esPR.auth.phone.label}
-        </label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={inputId}>{esPR.auth.phone.label}</Label>
+        <Input
           id={inputId}
           type="tel"
           autoComplete="tel"
           inputMode="tel"
           aria-describedby={phoneError ? `${helperId} ${errorId}` : helperId}
           aria-invalid={phoneError ? true : undefined}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-gray-900 focus:outline-none focus:ring-1 focus:ring-gray-900"
           {...register('phone')}
         />
-        <p id={helperId} className="text-xs text-gray-600">
+        <p id={helperId} className="text-sm text-muted-foreground">
           {esPR.auth.phone.helper}
         </p>
         {phoneError ? (
-          <p id={errorId} role="alert" className="text-sm text-red-600">
+          <p id={errorId} role="alert" className="text-sm font-medium text-destructive">
             {phoneError}
           </p>
         ) : null}
       </div>
 
-      <button
+      <Button
         type="submit"
+        variant="outline"
+        size="lg"
         disabled={isSubmitting || disabled}
         aria-busy={isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full"
       >
         {isSubmitting ? esPR.auth.phone.sending : esPR.auth.phone.send}
-      </button>
+      </Button>
 
       {sendError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {sendError}
         </p>
       ) : null}
@@ -180,13 +182,11 @@ function CodeStep({
 
   return (
     <form noValidate onSubmit={handleSubmit(onVerify)} className="flex flex-col gap-4">
-      <p className="text-sm text-gray-700">{esPR.auth.phone.codeSent(maskPhone(phoneNumber))}</p>
+      <p className="text-sm text-ink">{esPR.auth.phone.codeSent(maskPhone(phoneNumber))}</p>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={inputId} className="text-sm font-medium text-gray-900">
-          {esPR.auth.phone.codeLabel}
-        </label>
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={inputId}>{esPR.auth.phone.codeLabel}</Label>
+        <Input
           id={inputId}
           type="text"
           inputMode="numeric"
@@ -194,51 +194,37 @@ function CodeStep({
           pattern="\d{6}"
           maxLength={6}
           aria-invalid={codeError ? true : undefined}
-          className="rounded-md border border-gray-300 px-3 py-2 text-center text-lg tracking-widest focus:border-gray-900 focus:outline-none focus:ring-1 focus:ring-gray-900"
+          className="text-center text-lg tracking-widest"
           {...register('code')}
         />
         {codeError ? (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm font-medium text-destructive">
             {codeError}
           </p>
         ) : null}
       </div>
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        aria-busy={isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-      >
+      <Button type="submit" size="lg" disabled={isSubmitting} aria-busy={isSubmitting} className="w-full">
         {isSubmitting ? esPR.auth.phone.verifying : esPR.auth.phone.verify}
-      </button>
+      </Button>
 
       {verifyError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {verifyError}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <button
-          type="button"
-          onClick={() => void resend()}
-          disabled={!canResend}
-          className="font-medium text-gray-900 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-gray-500 disabled:no-underline"
-        >
+      <div className="flex items-center justify-between gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => void resend()} disabled={!canResend}>
           {resendIn > 0 ? esPR.auth.phone.resendIn(resendIn) : esPR.auth.phone.resend}
-        </button>
-        <button
-          type="button"
-          onClick={onChangeNumber}
-          className="text-gray-600 underline-offset-2 hover:underline"
-        >
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onChangeNumber}>
           {esPR.auth.phone.changeNumber}
-        </button>
+        </Button>
       </div>
 
       {resendError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {resendError}
         </p>
       ) : null}
