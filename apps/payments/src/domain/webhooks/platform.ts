@@ -1,4 +1,4 @@
-// Stripe platform webhook (T803, docs/payments.md §7). The route verified the raw body before anything here runs.
+// Stripe platform webhook (T803; setup_intent.succeeded T804, docs/payments.md §7). The route verified the raw body before anything here runs.
 //
 // Ordering: the PaymentIntent is re-read from Stripe (never the event snapshot), then applied through the same
 // forward-only guarded steps as the synchronous path, so an old or out-of-order event cannot move a payment back.
@@ -7,6 +7,7 @@
 import type { PrismaClient } from '../../generated/prisma/client';
 import { isUniqueViolation, PaymentsError } from '../../server/errors';
 import { GatewayUnavailableError } from '../payments/gateway';
+import { applySetupSucceeded } from '../payments/methods';
 import { applyIntent, applyRefund, settleTransfer, type PaymentDeps } from '../payments/payments';
 
 export interface PlatformEvent {
@@ -57,6 +58,12 @@ async function effect(deps: PaymentDeps, event: PlatformEvent): Promise<'applied
     const refunded = typeof o.amount_refunded === 'number' ? o.amount_refunded : 0;
     if (!intentId) return 'ignored';
     return (await applyRefund(deps, intentId, refunded)) === 'refunded' ? 'applied' : 'ignored';
+  }
+
+  if (event.type === 'setup_intent.succeeded') {
+    // Re-read inside applySetupSucceeded; the customer must be one of ours.
+    if (typeof o.id !== 'string') return 'ignored';
+    return (await applySetupSucceeded(deps, o.id)) === 'saved' ? 'applied' : 'ignored';
   }
 
   if (event.type === 'transfer.created') {

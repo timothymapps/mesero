@@ -56,6 +56,7 @@ export interface CompletedMatch {
   hourlyRateCents: number;
   scheduledMinutes: number;
   confirmedMinutes: number;
+  restaurantName?: string;
   reason?: string;
   endAt?: string;
 }
@@ -70,6 +71,7 @@ export async function createFromMatch(tx: PaymentsTx, deps: Pick<PaymentDeps, 'a
       matchId: m.matchId,
       restaurantId: m.restaurantId,
       workerUserId: m.workerUserId,
+      restaurantName: m.restaurantName ?? null,
       hourlyRateCents: m.hourlyRateCents,
       scheduledMinutes: m.scheduledMinutes,
       proposedMinutes: m.confirmedMinutes,

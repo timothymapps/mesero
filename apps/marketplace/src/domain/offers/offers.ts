@@ -378,7 +378,7 @@ export async function expireOffers(prisma: PrismaClient, now: Date, batch = 200)
  */
 export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId: string, input: unknown): Promise<MatchDto> {
   const body = parseInput(CompleteMatchBody, input ?? {});
-  const m = await deps.prisma.match.findUnique({ where: { id: matchId }, include: { offer: { include: { posting: true } } } });
+  const m = await deps.prisma.match.findUnique({ where: { id: matchId }, include: { offer: { include: { posting: { include: { restaurant: { select: { name: true } } } } } } } });
   if (!m || !actsForRestaurant(actor, m.restaurantId)) throw new MarketplaceError('NOT_FOUND');
   if (m.status === 'COMPLETED' || m.status === 'PAID') return toMatchDto(m);
   if (m.status !== 'CONFIRMED') throw new MarketplaceError('CONFLICT', `match is ${m.status}`);
@@ -407,6 +407,7 @@ export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId:
         confirmedMinutes,
         hourlyRateCents: m.offer.hourlyRateCents,
         scheduledMinutes: Math.min(Math.max(scheduled, 1), 1440),
+        restaurantName: posting.restaurant.name.slice(0, 200),
         ...(body.adjustmentReason ? { reason: body.adjustmentReason.slice(0, 200) } : {}),
       },
     });

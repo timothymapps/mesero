@@ -264,6 +264,7 @@ run('offers and matches (real Postgres)', () => {
     const { EVENT_PAYLOADS } = await import('@mesero/contracts');
     const data = EVENT_PAYLOADS['marketplace.match.completed'].parse((payload as { data?: unknown }).data ?? payload);
     expect(data).toMatchObject({ hourlyRateCents: 1500, scheduledMinutes: 300, confirmedMinutes: 300 });
+    expect(data.restaurantName).toBeTruthy();
     // payments.payout.created → PAID (once; a COMPLETED match only).
     const { handleEvent } = await import('../../server/events/consumer');
     const payout = {

@@ -29,6 +29,8 @@
     "@mesero/ui": "workspace:*",
     "@prisma/adapter-pg": "~7.10.1",
     "@prisma/client": "~7.10.1",
+    "@stripe/react-stripe-js": "^8.0.0",
+    "@stripe/stripe-js": "^10.5.0",
     "better-auth": "^1.7.29",
     "botid": "^1.5.14",
     "libphonenumber-js": "^1.12.0",

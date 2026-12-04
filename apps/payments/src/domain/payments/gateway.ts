@@ -36,6 +36,20 @@ export interface PaymentsGateway {
   /** Stripe's processing fee for a charge, or null while the balance transaction is not ready. */
   chargeFee(chargeId: string): Promise<number | null>;
   createTransfer(req: TransferRequest, idempotencyKey: string): Promise<{ id: string }>;
+  /** A Customer for a restaurant; metadata carries only our restaurant id (no name, no email). */
+  createCustomer(restaurantId: string, idempotencyKey: string): Promise<{ id: string }>;
+  /** Card SetupIntent for off-session use; returns the client secret the browser hands to Stripe Elements. */
+  createSetupIntent(customerId: string, restaurantId: string, idempotencyKey: string): Promise<{ id: string; clientSecret: string }>;
+  retrieveSetupIntent(id: string): Promise<SetupIntentResult>;
+  /** Display data of a saved card: brand and last 4 only. */
+  cardSummary(paymentMethodId: string): Promise<{ brand: string; last4: string } | null>;
+}
+
+export interface SetupIntentResult {
+  id: string;
+  status: string;
+  customerId: string | null;
+  paymentMethodId: string | null;
 }
 
 export class GatewayUnavailableError extends Error {
@@ -96,6 +110,47 @@ export class StripeGateway implements PaymentsGateway {
       const charge = await this.stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] });
       const bt = charge.balance_transaction;
       return bt && typeof bt !== 'string' ? bt.fee : null;
+    } catch {
+      throw new GatewayUnavailableError();
+    }
+  }
+
+  async createCustomer(restaurantId: string, idempotencyKey: string): Promise<{ id: string }> {
+    try {
+      const c = await this.stripe.customers.create({ metadata: { restaurantId } }, { idempotencyKey });
+      return { id: c.id };
+    } catch {
+      throw new GatewayUnavailableError();
+    }
+  }
+
+  async createSetupIntent(customerId: string, restaurantId: string, idempotencyKey: string): Promise<{ id: string; clientSecret: string }> {
+    try {
+      const si = await this.stripe.setupIntents.create(
+        { customer: customerId, usage: 'off_session', allowed_payment_method_types: ['card'], metadata: { restaurantId } },
+        { idempotencyKey },
+      );
+      if (!si.client_secret) throw new Error('no client secret');
+      return { id: si.id, clientSecret: si.client_secret };
+    } catch {
+      throw new GatewayUnavailableError();
+    }
+  }
+
+  async retrieveSetupIntent(id: string): Promise<SetupIntentResult> {
+    try {
+      const si = await this.stripe.setupIntents.retrieve(id);
+      const id_ = (x: string | { id: string } | null) => (typeof x === 'string' ? x : (x?.id ?? null));
+      return { id: si.id, status: si.status, customerId: id_(si.customer), paymentMethodId: id_(si.payment_method) };
+    } catch {
+      throw new GatewayUnavailableError();
+    }
+  }
+
+  async cardSummary(paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
+    try {
+      const pm = await this.stripe.paymentMethods.retrieve(paymentMethodId);
+      return pm.card ? { brand: pm.card.brand, last4: pm.card.last4 } : null;
     } catch {
       throw new GatewayUnavailableError();
     }
@@ -167,6 +222,45 @@ export class FakeStripe implements PaymentsGateway {
 
   async chargeFee(): Promise<number | null> {
     return this.fee;
+  }
+
+  readonly customers: { key: string; restaurantId: string; id: string }[] = [];
+  readonly setupIntents = new Map<string, SetupIntentResult & { key: string }>();
+  readonly cards = new Map<string, { brand: string; last4: string }>([['pm_card_visa', { brand: 'visa', last4: '4242' }]]);
+  setupUnavailable = false;
+
+  async createCustomer(restaurantId: string, key: string): Promise<{ id: string }> {
+    const known = this.customers.find((c) => c.key === key);
+    if (known) return { id: known.id };
+    if (this.setupUnavailable) throw new GatewayUnavailableError();
+    const id = `cus_${this.tag}_${this.customers.length + 1}`;
+    this.customers.push({ key, restaurantId, id });
+    return { id };
+  }
+
+  async createSetupIntent(customerId: string, _restaurantId: string, key: string): Promise<{ id: string; clientSecret: string }> {
+    const known = [...this.setupIntents.values()].find((s) => s.key === key);
+    if (known) return { id: known.id, clientSecret: `${known.id}_secret_fake` };
+    if (this.setupUnavailable) throw new GatewayUnavailableError();
+    const id = `seti_${this.tag}_${this.setupIntents.size + 1}`;
+    this.setupIntents.set(id, { id, key, status: 'requires_payment_method', customerId, paymentMethodId: null });
+    return { id, clientSecret: `${id}_secret_fake` };
+  }
+
+  /** Simulates the browser completing card entry with Stripe Elements. */
+  completeSetup(id: string, paymentMethodId = 'pm_card_visa'): void {
+    const si = this.setupIntents.get(id)!;
+    this.setupIntents.set(id, { ...si, status: 'succeeded', paymentMethodId });
+  }
+
+  async retrieveSetupIntent(id: string): Promise<SetupIntentResult> {
+    const si = this.setupIntents.get(id);
+    if (!si) throw new GatewayUnavailableError();
+    return { id: si.id, status: si.status, customerId: si.customerId, paymentMethodId: si.paymentMethodId };
+  }
+
+  async cardSummary(paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
+    return this.cards.get(paymentMethodId) ?? null;
   }
 
   async createTransfer(req: TransferRequest, key: string): Promise<{ id: string }> {

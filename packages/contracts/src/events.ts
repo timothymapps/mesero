@@ -116,6 +116,8 @@ export const EVENT_PAYLOADS = {
     hourlyRateCents: RateCents,
     /** Shift length as posted; the base for the allowed hours adjustment. */
     scheduledMinutes: z.number().int().min(1).max(1440),
+    /** Display name at completion, so Payments can list earnings without a restaurant read model. */
+    restaurantName: z.string().min(1).max(200).optional(),
   }),
   'marketplace.rating.created': z.object({ matchId: Id, stars: z.number().int().min(1).max(5) }),
   'payments.charge.succeeded': Charge,

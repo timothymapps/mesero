@@ -584,3 +584,44 @@ describe('payments client (M8)', () => {
     }
   });
 });
+
+describe('payments client, restaurant side and earnings (T804)', () => {
+  it('paths, query strings and the restaurant tenant are what Payments expects', async () => {
+    const s = fakeServer((req) => {
+      const path = new URL(req.url).pathname;
+      if (path.endsWith('/payment-methods/setup')) return Response.json({ clientSecret: 'seti_1_secret_x' });
+      if (path.endsWith('/payment-methods/confirm')) return Response.json({ saved: true });
+      if (path.endsWith('/payment-methods')) return Response.json({ brand: 'visa', last4: '4242' });
+      if (path.endsWith('/charges')) return Response.json({ feeEnabled: false, items: [] });
+      if (path.endsWith('/earnings')) return Response.json({ items: [] });
+      if (path.endsWith('/pricing/quote')) return Response.json({ payCents: 9000, feeCents: 0, totalChargeCents: 9000, feeEnabled: false });
+      return new Response(null, { status: 404 });
+    });
+    const p = paymentsClient({ baseUrl: 'https://pay.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const ctx = { userId: U, tenantId: R, scopes: ['payments:read', 'payments:write'] };
+    expect(await p.setupPaymentMethod(ctx)).toEqual({ clientSecret: 'seti_1_secret_x' });
+    expect(await p.confirmPaymentMethod(ctx, 'seti_1')).toEqual({ saved: true });
+    expect(await p.paymentMethod(ctx)).toEqual({ brand: 'visa', last4: '4242' });
+    expect(await p.charges(ctx, R)).toEqual({ feeEnabled: false, items: [] });
+    expect(await p.quote(ctx, 1800, 300)).toMatchObject({ payCents: 9000 });
+    expect(await p.earnings(workerContext(U), { from: '2027-03-01T00:00:00.000Z' })).toEqual({ items: [] });
+    const urls = s.seen.map((r) => { const u = new URL(r.url); return `${r.method} ${u.pathname}${u.search}`; });
+    expect(urls).toEqual([
+      'POST /api/v1/payment-methods/setup',
+      'POST /api/v1/payment-methods/confirm',
+      'GET /api/v1/payment-methods',
+      `GET /api/v1/charges?restaurantId=${R}`,
+      'GET /api/v1/pricing/quote?hourlyRateCents=1800&minutes=300',
+      'GET /api/v1/earnings?from=2027-03-01T00%3A00%3A00.000Z',
+    ]);
+    expect((await claims(s.seen[0]!, 'payments')).tenantId).toBe(R);
+  });
+
+  it('owners and managers carry payments scopes for their restaurant; staff do not', async () => {
+    const { restaurantScopes } = await import('./actor');
+    expect(restaurantScopes('MANAGER')).toEqual(expect.arrayContaining(['payments:read', 'payments:write']));
+    expect(restaurantScopes('OWNER')).toEqual(expect.arrayContaining(['payments:write']));
+    expect(restaurantScopes('STAFF')).not.toContain('payments:write');
+    expect(restaurantScopes('STAFF')).not.toContain('payments:read');
+  });
+});

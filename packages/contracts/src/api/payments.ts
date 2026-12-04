@@ -20,29 +20,49 @@ export const AccountStatusDto = z.object({
 export const SetupIntentDto = z.object({ clientSecret: z.string().min(1) });
 export const PaymentMethodDto = z.object({ brand: z.string(), last4: z.string().regex(/^\d{4}$/) }).nullable();
 
+/** The worker's payments, newest shift first (T804): rate, hours and status per shift. Tips are not here. */
 export const EarningsDto = z.object({
   items: z.array(
     z.object({
       matchId: Id,
       restaurantName: z.string(),
-      payCents: Cents,
+      hourlyRateCents: RateCents,
+      minutes: z.number().int().min(0).max(1440),
+      payCents: Cents.nullable(),
       status: PaymentStatus,
+      shiftEndAt: IsoDateTime,
       paidAt: IsoDateTime.nullable(),
     }),
   ),
 });
+/**
+ * The restaurant's payments, newest shift first (T804). Amounts are null until confirmed. `feeEnabled` false means
+ * the UI shows no fee line at all (E26).
+ */
 export const ChargesDto = z.object({
+  feeEnabled: z.boolean(),
   items: z.array(
     z.object({
       matchId: Id,
-      payCents: Cents,
-      feeCents: Cents,
-      totalChargeCents: Cents,
+      workerUserId: Id,
+      hourlyRateCents: RateCents,
+      scheduledMinutes: z.number().int().min(0).max(1440),
+      proposedMinutes: z.number().int().min(0).max(1440).nullable(),
+      confirmedMinutes: z.number().int().min(0).max(1440).nullable(),
+      payCents: Cents.nullable(),
+      feeCents: Cents.nullable(),
+      totalChargeCents: Cents.nullable(),
       status: PaymentStatus,
-      createdAt: IsoDateTime,
+      failureCode: z.string().max(100).nullable(),
+      shiftEndAt: IsoDateTime,
+      autoConfirmAt: IsoDateTime.nullable(),
+      confirmedAt: IsoDateTime.nullable(),
+      disputed: z.boolean(),
     }),
   ),
 });
+export const EarningsQuery = z.object({ from: IsoDateTime.optional(), to: IsoDateTime.optional() });
+export const ChargesQuery = z.object({ restaurantId: Id });
 
 export const ConfirmPaymentBody = z
   .object({
