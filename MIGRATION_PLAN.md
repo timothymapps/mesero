@@ -762,6 +762,73 @@ offered) a restaurant's gig shares the worker card with that restaurant even whe
 
 ---
 
+## M12 — Visual redesign: Puerto Rican warmth (from `future design/`, 2026-12-04)
+
+Source: `future design/meseroPR-style-guide-illustrated.md` (tokens, type, forms, calendar, illustration),
+`future design/MeseroPR-parallax-handoff.md` (homepage story and parallax) and four mockups (homepage hero, sign-up,
+weekly schedule, the full "Warm Puerto Rican Bistro Prep" illustration). Rule from both docs: **keep routes, copy,
+data and workflows**; change the look. Strongest brand on public pages, calm operational screens. Brand casing stays
+`COMPANY_INFO.name` (**MeseroPR**). The mockups are direction, not spec, where they contradict the app:
+- Sign-up mock shows name/email/password: the app keeps **Google + phone OTP** (no passwords, no email collection);
+  only the look and the "Busco turnos / Tengo un restaurante" choice (a routing hint after sign-in) are taken.
+- Schedule mock shows "Resumen / Turnos / Equipo / Configuración": the sidebar maps to **existing routes only**.
+- Status pills map to existing states only: Abierto = no assignee, Confirmado = ASSIGNED (published), Pendiente =
+  DRAFT (not yet published), Cancelado = CANCELLED.
+- Logo marks (hibiscus / flag swoosh) are not supplied as vector assets: use a text wordmark ("Mesero" ink, "PR"
+  flag red) until an SVG is provided.
+
+### T1200 · OPUS · Design tokens, fonts and base controls
+- **Depends on:** —
+- **Files:** `apps/web/tailwind.config.*`, `apps/web/src/app/{layout.tsx,globals.css}`, `packages/ui/src/**` (shared tokens if any), `packages/scheduler-ui/src/styles.css`, `apps/web/src/components/common/**`
+- **Steps:**
+  1. Tokens from the style guide as Tailwind theme colors (canvas `#FFF7EA`, surface, warm `#F5E9DB`, ink `#142747`, muted `#525E70`, divider `#E5D9CA`, control `#81766B`, flag `#BF222B`/hover `#9F1B24`, cobalt `#1D46AD`/hover `#163786`, terracotta `#C56E55`) plus the four status pill pairs; radii 10 px controls / 16 px panels; soft shadows.
+  2. Fonts with `next/font/google`: Fraunces 650–700 (display, public headings) and Instrument Sans (UI), fallbacks Georgia / system sans; tabular numerals utility for times; `lang="es-PR"`.
+  3. Base controls: input min height 48 px, label above, help/error below and linked (`aria-describedby`), 2 px cobalt focus outline with 2 px offset everywhere (incl. over illustrations); buttons: `primary` (cobalt), `marketing` (flag red), `outline` (navy), `danger` (red, destructive only); `StatusPill` component (text label always present, color supplementary).
+  4. A contrast test: every text/background token pair used by the components ≥ 4.5:1 (computed in Vitest, fails the build).
+- **Verify:** contrast test green; existing web tests green (class changes only); visual check of one form at 360/768/1280 px.
+
+### T1201 · OPUS · Homepage story with restrained parallax
+- **Depends on:** T1200
+- **Files:** `apps/web/src/app/(public)/page.tsx`, `apps/web/src/components/home/**` (new), `apps/web/public/brand/**` (new), `scripts/brand/hero-images.mjs` (new), `packages/ui/src/i18n/es-PR.ts`
+- **Steps:**
+  1. Hero art: `future design/Warm Puerto Rican Bistro Prep.png` → AVIF + WebP at 640 / 960 / 1600 px (sharp script, committed outputs), explicit dimensions, `priority` only for the hero; Spanish alt "Equipo de un restaurante puertorriqueño preparando el salón para el servicio."
+  2. Sections per the handoff, in order, with anchors and scroll margins: `#inicio` (split hero ~45/55, headline with one red accent word, "Busco personal" flag-red → sign-in, "Busco turnos" outline → gigs; copy from `home.*`), `#que-es` (heading built from `COMPANY_INFO.name`, `COMPANY_INFO.description`, "Vista de ejemplo" mini calendar + open-shift card with clearly labeled sample data), `#como-funciona` (`about.howTitle` + three steps), `#funciones` ("Para restaurantes" / "Para trabajadores"), `#propinas` (navy band, three tip-policy cards, sample rate, "Las propinas se manejan fuera de la app."), closing band (`COMPANY_INFO.tagline`, sign-in + gigs).
+  3. Parallax: content in normal flow; only decorative layers move (`transform` only, backdrop ≤ 20 px, foreground ≤ 36 px), CSS scroll-driven animation (`view()` timeline) when supported, else static; off on narrow screens and with `prefers-reduced-motion`; decorative layers `aria-hidden`, empty alt; no scroll hijacking, no horizontal overflow.
+  4. New copy only for new headings/labels/alt text, in `es-PR.ts`.
+- **Verify:** component tests (section order, anchors, links resolve to existing routes, reduced-motion → no transform classes); Playwright screenshots at 360 / 768 / 1280 px with and without reduced motion; Lighthouse a11y ≥ 95 on `/`.
+
+### T1202 · HAIKU · Public shell and sign-in look
+- **Depends on:** T1200
+- **Files:** `apps/web/src/components/{Header,Footer}/**`, `apps/web/src/app/(auth)/**`, `apps/web/src/components/auth/**`, `packages/ui/src/i18n/es-PR.ts`
+- **Steps:** slim cream header with the wordmark, "Gigs", account links (existing AccountLinks), flag-red "Entrar"; footer on warm cream. Sign-in: split layout (form left on ivory, illustration crop right, hidden on mobile), "Iniciar sesión" heading in Fraunces, Google button + phone OTP unchanged, terms checkbox unchanged; optional "Busco turnos / Tengo un restaurante" toggle that only sets where to go after sign-in (`/gigs` vs `/restaurants`), stored client-side, never sent to the server.
+- **Verify:** existing auth tests green; new test for the redirect hint; screenshots at 360 / 1280.
+
+### T1203 · OPUS · Weekly schedule: team-by-day week view
+- **Depends on:** T1200
+- **Files:** `packages/scheduler-ui/src/**`, `apps/web/src/components/schedule/**`, `apps/web/src/app/(dashboard)/schedule/[restaurantId]/page.tsx`, `packages/ui/src/i18n/es-PR.ts`
+- **Steps:**
+  1. New default **week view** as in the mockup: rows = staff ("Ana R. · Mesera"), plus "Sin asignar" for open shifts; columns = the seven days with today highlighted (pale blue column, cobalt date chip); each cell lists shift cards (time range in tabular numerals, then `StatusPill`). Toolbar on warm cream: ‹ range › "Hoy", role filter ("Todos los roles"), primary "Nuevo turno" on the opposite side. Header row sticky on scroll.
+  2. The existing 24-hour timeline stays available as "Vista por horas" (toggle) with its drag interactions; the week view edits by click/keyboard: Enter on a card opens the existing shift editor (date, start, end, position, assignee); Enter on an empty cell creates a shift for that person/day. Selected card: cobalt outline.
+  3. Mobile (< 768 px): the existing Agenda view, restyled with the same cards and pills.
+  4. Publish week / copy previous week keep working from the toolbar.
+- **Verify:** scheduler-ui tests for the grid (rows, Sin asignar, today column, pills text without color), keyboard create/edit, filter; existing Playwright scheduler suite green; matrix row **E38** and its test.
+
+### T1204 · HAIKU · Signed-in shell and form pass
+- **Depends on:** T1200
+- **Files:** `apps/web/src/app/(dashboard)/layout.tsx`, `apps/web/src/components/Layout/**`, forms under `apps/web/src/components/**`
+- **Steps:** navy sidebar on desktop (existing destinations only: Mis restaurantes, Turnos/Horario, Equipo, Pagos, Configuración for owners; Mis turnos, Disponibilidad, Calendario, Perfil, Pagos for workers), collapsible top bar on mobile; compact warm page header with title + the page's existing primary action; forms on white panels over ivory with the T1200 controls; no textures behind forms or grids.
+- **Verify:** layout tests (links per role, active state), sign-out still present; screenshots of one owner and one worker page.
+
+### T1205 · HAIKU · Visual acceptance pass
+- **Depends on:** T1201, T1202, T1203, T1204
+- **Files:** `apps/web/e2e/**`, `tests/acceptance/**`, `docs/plan/design.md` (new)
+- **Steps:** Playwright screenshots of `/`, `/login`, one form, the schedule at 360 / 768 / 1280; axe checks (contrast, focus visible, labels); reduced-motion and no-JS runs of `/`; empty/error/loading/disabled/selected states where they exist; `docs/plan/design.md` records the tokens and the mockup-vs-app decisions above. Matrix row **E39** ("homepage readable with reduced motion and without JS") and its test.
+- **Verify:** all screenshots reviewed by the owner; axe clean; E38, E39 green.
+
+**Done when:** the homepage, sign-in, schedule and app shell follow the style guide at desktop and mobile widths, with every workflow unchanged.
+
+---
+
 # APPENDICES
 
 ## A — Contract conventions
@@ -835,6 +902,9 @@ See `docs/plan/api.md` (authoritative).
 | E34 | Owner reviews an applicant | name, rating, positions and photo shown; never the phone (T1101) |
 | E35 | Owner uploads a logo | signed-in workers see it on the gig board; signed-out visitors see initials (T1104) |
 | E36 | Owner turns on Pago automático for a worker | their completed shift is charged and paid without confirming hours (T1105) |
+| E37 | An automatic charge fails | the restaurant's owner is notified with a link to Pagos (T1106) |
+| E38 | Owner plans the week in the team-by-day view | creates and edits a shift with the keyboard; status is readable without color (T1203) |
+| E39 | Visitor opens the homepage with reduced motion or without JavaScript | every section, link and CTA is present and readable (T1205) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.
