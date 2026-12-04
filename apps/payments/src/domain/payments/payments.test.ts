@@ -130,6 +130,20 @@ run('payment flow (real Postgres, FakeStripe)', () => {
     expect(b).toMatchObject({ RESTAURANT_RECEIVABLE: 9000, WORKER_PAYABLE: 0, PLATFORM_CASH: -9000 });
   });
 
+  it('T1106 charge.failed carries the whole charge, autoPaid and the shift end for the owner message', async () => {
+    stripe.nextCharge = 'declined';
+    const p = await confirmPayment(deps, owner(), await completed(), {});
+    const row = await t.query('SELECT payload FROM outbox_event WHERE type = $1 AND aggregate_id = $2', ['payments.charge.failed', p.id]);
+    expect(row.rows).toHaveLength(1);
+    expect(row.rows[0].payload).toMatchObject({
+      matchId: p.matchId,
+      restaurantId: R,
+      cents: 9000,
+      autoPaid: false,
+      shiftEndAt: END.toISOString(),
+    });
+  });
+
   it('no saved payment method → FAILED NO_PAYMENT_METHOD without calling Stripe for a charge', async () => {
     await t.prisma.customerRef.update({ where: { restaurantId: R }, data: { defaultPaymentMethodId: null } });
     const p = await confirmPayment(deps, owner(), await completed(), {});

@@ -11,12 +11,14 @@ const MEMBERSHIP_TYPES = new Set(['core.membership.activated', 'core.membership.
 
 /**
  * Applies one event. Returns 'processed' | 'duplicate' | 'stale' for membership events and 'ignored' for any
- * other type. The payload is validated against the contract here, so callers may pass an unvalidated envelope.
+ * other type, and for OWNER memberships. The payload is validated against the contract here, so callers may pass an unvalidated envelope.
  */
 export async function handleEvent(prisma: PrismaClient, event: EventEnvelope): Promise<string> {
   if (!MEMBERSHIP_TYPES.has(event.type)) return 'ignored';
   const type = event.type as 'core.membership.activated' | 'core.membership.ended';
   const m = EVENT_PAYLOADS[type].parse(event.data);
+  // Owners are not part of the roster (T1106: announced so Notifications can find them).
+  if (m.role === 'OWNER') return 'ignored';
   const status = type === 'core.membership.activated' ? 'ACTIVE' : 'ENDED';
   const result: ConsumeResult = await consumeOnce(workforceEventsDb(prisma), event, async (tx) => {
     await tx.staffRef.upsert({

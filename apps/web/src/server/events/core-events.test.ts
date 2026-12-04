@@ -73,10 +73,21 @@ run('outbox → drain → bus (real Postgres)', () => {
     const db = coreEventsDb(t.prisma);
     await drainOutbox({ db, bus });
     await drainOutbox({ db, bus }); // second run must not re-publish
-    const delivered = bus.published.filter((e) => e.type === 'core.membership.activated');
+    // The owner created with the restaurant is announced too (T1106); this test is about the hire.
+    const delivered = bus.published.filter((e) => e.type === 'core.membership.activated' && e.aggregateId === m.id);
     expect(delivered).toHaveLength(1);
     expect(delivered[0]).toMatchObject({ aggregateId: m.id, tenantId: r, data: { userId: 'w', displayName: 'Worker W' } });
     expect((await t.prisma.outboxEvent.findFirstOrThrow({ where: { aggregateId: m.id } })).publishedAt).toBeInstanceOf(Date);
+  });
+
+  it('T1106 creating a restaurant announces its OWNER membership, so Notifications can find the owner', async () => {
+    state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
+    const created = await createRestaurant({ name: 'La Ceiba', townCode: 'PONCE', addressLine: 'Calle Real 1', tipPolicy: 'POOLED' });
+    if (!created.ok) throw new Error('create failed');
+    const owner = await t.prisma.membership.findFirstOrThrow({ where: { restaurantId: created.restaurantId, role: 'OWNER' } });
+    const rows = await t.prisma.outboxEvent.findMany({ where: { aggregateId: owner.id, type: 'core.membership.activated' } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.payload).toMatchObject({ membershipId: owner.id, userId: 'own', restaurantId: created.restaurantId, role: 'OWNER', displayName: 'Owner' });
   });
 
   it('create and update restaurant emit core.restaurant.updated with public fields only (no addressLine)', async () => {

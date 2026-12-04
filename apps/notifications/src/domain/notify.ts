@@ -7,6 +7,8 @@
 //   user's quiet hours get send_after = the end of the window.
 // Shift events also keep one pending reminder per shift, REMINDER_LEAD_MS before it starts (templates.ts).
 // core.user.phone_verified is the only phone input: it upserts SmsContact and is never echoed anywhere.
+// core.membership.* with role OWNER maintains restaurant_owner (no message). payments.charge.failed goes to the
+//   restaurant's active owners, read from that table when the event arrives; a redelivery is 'duplicate'.
 //
 // sendDue: the cron sender. Claims due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (send_after moves
 //   forward while a send is in flight), sends outside the transaction, then marks SENT, retries with backoff,
@@ -47,7 +49,22 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
     });
   }
 
-  const notifications = notificationsFor(event);
+  if (event.type === 'core.membership.activated' || event.type === 'core.membership.ended') {
+    const m = EVENT_PAYLOADS['core.membership.activated'].parse(event.data);
+    // An owner is recorded, never welcomed: the owner read model is all Notifications keeps for them (T1106).
+    if (m.role === 'OWNER') {
+      const active = event.type === 'core.membership.activated';
+      return consumeOnce(db, event, async (tx) => {
+        await tx.restaurantOwner.upsert({
+          where: { membershipId: m.membershipId },
+          create: { membershipId: m.membershipId, restaurantId: m.restaurantId, userId: m.userId, active },
+          update: { restaurantId: m.restaurantId, userId: m.userId, active },
+        });
+      });
+    }
+  }
+
+  const notifications = notificationsFor(event, await ownersOf(deps, event));
   const now = deps.now();
   const reminder = reminderPlan(event, now);
   if (notifications.length === 0 && !reminder) return 'ignored';
@@ -105,6 +122,14 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
       });
     }
   });
+}
+
+/** The restaurant's active owners, read only for `payments.charge.failed` (the one event that goes to owners). */
+async function ownersOf(deps: NotifyDeps, event: EventEnvelope): Promise<string[]> {
+  if (event.type !== 'payments.charge.failed') return [];
+  const { restaurantId } = EVENT_PAYLOADS['payments.charge.failed'].parse(event.data);
+  const rows = await deps.prisma.restaurantOwner.findMany({ where: { restaurantId, active: true }, select: { userId: true } });
+  return [...new Set(rows.map((r) => r.userId))];
 }
 
 interface Choice {

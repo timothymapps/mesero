@@ -1,7 +1,7 @@
 // Core event builders (T211). Payloads carry public fields only; the phone appears in exactly one event,
 // core.user.phone_verified, which is routed to Notifications only.
 import type { TownCode } from '@mesero/contracts';
-import type { Restaurant } from '../../generated/prisma/client';
+import type { Membership, Restaurant } from '../../generated/prisma/client';
 import type { outboxFor } from './outbox';
 
 type Emit = ReturnType<typeof outboxFor>;
@@ -26,6 +26,20 @@ export function emitRestaurantUpdated(emit: Emit, r: Restaurant) {
       isListed: r.isListed,
       version: r.version,
     },
+  });
+}
+
+/**
+ * `core.membership.activated` for the OWNER created with a restaurant (T1106). Hires go through hiring; this is the one
+ * membership that does not. Workforce ignores OWNER memberships; Notifications keeps the owner list from them.
+ */
+export function emitOwnerActivated(emit: Emit, m: Membership, displayName: string) {
+  return emit({
+    type: 'core.membership.activated',
+    tenantId: m.restaurantId,
+    aggregateId: m.id,
+    aggregateVersion: m.version,
+    data: { membershipId: m.id, userId: m.userId, restaurantId: m.restaurantId, engagement: m.engagement, displayName, role: 'OWNER' },
   });
 }
 

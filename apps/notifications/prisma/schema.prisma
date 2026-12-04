@@ -74,6 +74,19 @@ model Delivery {
   @@map("delivery")
 }
 
+/// Who owns each restaurant (T1106), from core.membership.activated/ended with role OWNER. Owner messages go to
+/// the active rows here; no call to Core at send time.
+model RestaurantOwner {
+  membershipId String   @id @map("membership_id") // ref: core.membership
+  restaurantId String   @map("restaurant_id") // ref: core.restaurant
+  userId       String   @map("user_id") // ref: core.user
+  active       Boolean  @default(true)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([restaurantId, active])
+  @@map("restaurant_owner")
+}
+
 /// The ONE sanctioned phone copy outside Core: set only from core.user.phone_verified, used only to send SMS,
 /// never returned by any route (T901 checks).
 model SmsContact {
