@@ -23,7 +23,8 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 - Phone sign-in codes are printed in `.demo/logs/web.log` (no SMS is sent):
   `grep -iE "otp|código|code" .demo/logs/web.log | grep -v "GET\|POST" | tail -1`
 - Sign out: "Cerrar sesión" in either header.
-- Stripe is not configured in the demo (see §5). Google sign-in uses your local OAuth client from `apps/web/.env.local`.
+- Stripe test mode: keys in `.demo/stripe.env` (§5). Google sign-in uses your local OAuth client from `apps/web/.env.local`.
+- Worker photos (Sofía, María, José): `apps/web/public/demo/faces/` (Unsplash, local only, excluded from git); set by `workers.mjs`.
 
 ## 2. Accounts (fake, from `apps/web/prisma/seed.ts`)
 
@@ -70,14 +71,16 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 14. ✅ Fill gaps `/fill-gaps/<id>` — ranked workers with reasons (needs `workers.mjs`).
 15. ⬜ Send an offer to a recommended worker from Fill gaps.
 16. ⬜ Find staff `/find-staff/<id>` — search by position/town/rate.
-17. ⛔ Payments `/payments/<id>` — needs Stripe test keys.
+17. ✅ Payments `/payments/<id>` — "Añadir tarjeta" (Stripe card form, test card 4242), "Horas por confirmar", Cargos.
 18. ⬜ Ratings `/ratings/<id>` — after a completed match.
 
 ### C. Worker: Sofía (gig worker)
 1. ✅ Sign in as Sofía.
 2. ✅ Profile `/me/profile` — bio, positions, towns on a clickable map of Puerto Rico (green = marked; list under
    "Ver lista de pueblos"), preferred days and hours, max hours, minimum rate, visible.
-3. ⛔ Apply to the gig — "Antes de aplicar, configura tus pagos." needs Stripe Connect payouts (`/me/payouts`).
+3. ✅ Payouts `/me/payouts` — "Configurar pagos" opens Stripe Connect onboarding (**you** fill Stripe's page with its test
+   values; Claude does not type identity or bank data); back in the app: "Tu cuenta de pago está activa."
+   Then apply to the gig: "Solicitud enviada."
 4. ⬜ For you `/for-you` — recommended gigs.
 5. ⬜ Availability `/me/availability` — weekly rules, share with a restaurant.
 6. ⬜ Calendar `/me/calendar` — subscribe URL (ICS feed); import a calendar.
@@ -89,9 +92,15 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 2. ⬜ Request time off; owner sees it.
 
 ### E. Match end to end (needs Stripe test mode)
-1. ⛔ Worker applies → owner accepts (or owner offers → worker accepts) → `match.confirmed`.
-2. ⛔ Shift assigned on the board; contact grant created; phone reveal allowed until N days after the shift.
-3. ⛔ Shift completes → charge (test card) → payout → ledger balances; ratings both ways.
+Recording plan: Claude posts a gig that starts a few minutes into the recording (completion opens only once the
+shift has started), Sofía applies, Carmen accepts; once it starts, Carmen marks it worked and confirms the hours.
+1. ✅ Worker applies → owner accepts (`/offers/<id>`) → `match.confirmed` reaches every service (relay log).
+   ⚠️ The owner sees the applicant only as "Trabajador" → M11 (name, rating, positions, photo).
+2. ⬜ Shift assigned on the board; contact grant created; "Ver teléfono" allowed until N days after the shift.
+3. ✅ "Marcar como trabajado" (`/ratings/<id>`) → "Horas por confirmar" on Pagos → "Confirmar horas" → charge
+   $16.00 on the test card → transfer to Sofía's connected account → Cargos shows "Pagado". Ledger balanced
+   (Stripe fee 76¢ borne by the platform: the platform fee is off).
+4. ⬜ Ratings both ways; Sofía's earnings `/earnings`.
 
 ### F. Behind the scenes (show in a terminal)
 1. ✅ `relay.log` — every event and which service accepted it.
@@ -103,7 +112,9 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 - **Weekly schedule look.** Recommendation: keep the in-house board but give it a week view like Google
   Calendar (seven day columns, shifts as labeled blocks, scroll for hours) instead of the 24-hour timeline
   squeezed into the page. Embedding Google Calendar is not a good fit (see the 2026-12-04 run notes).
-- **Stripe test keys** (§5).
+- ~~Stripe test keys~~ done 2026-12-04.
+- **Stripe public business name**: the card consent text shows the account's personal name; set it to MeseroPR
+  in the Stripe dashboard (Settings → Public details) before go-live.
 
 ## 5. Unblocking payments (Stripe test mode)
 
@@ -117,7 +128,8 @@ refused. You paste the values; they never go through chat.
 3. **Connect**: payouts use Express accounts, so Connect must be set up on the account in test mode
    (Connect → Get started; platform profile; in test mode no real business details are needed).
 4. **Webhooks** need the Stripe CLI (`winget install Stripe.StripeCLI`, then `stripe login`). Run, and keep running:
-   `stripe listen --forward-to localhost:3005/api/webhooks/stripe --forward-connect-to localhost:3005/api/webhooks/stripe-connect`
+   `stripe listen --all-snapshot --forward-to localhost:3005/api/webhooks/stripe --forward-connect-to localhost:3005/api/webhooks/stripe-connect`
+   (newer CLIs require an event filter; `--all-snapshot` forwards the classic events)
    It prints one `whsec_…` signing secret; it goes in **both** `STRIPE_WEBHOOK_SECRET` and
    `STRIPE_CONNECT_WEBHOOK_SECRET`. To write it without showing it:
    `stripe listen --print-secret` gives just the secret.
@@ -141,5 +153,16 @@ Done:
 Still to do for full coverage:
 - ~~M10~~ done (T1000–T1002 merged 2026-12-04).
 - Weekly schedule week view (decision in §4, then a card).
-- Stripe test keys (§5) → B17, C3, E1–E3.
+- ~~Stripe test keys~~ → B17, C3, E1, E3 done.
+- M11 (who's who: applicant name/rating/positions/photo, Google photo, logos, uploads).
 - Every ⬜ row above.
+
+### 2026-12-04 — Stripe dry run (no recording)
+- Keys in; `stripe listen --all-snapshot` forwarding both webhook routes (all 200).
+- Found and fixed: Stripe refused `type: 'express'` accounts (platform is not the losses collector) and
+  transfers-only accounts. Worker accounts now use controller properties (Express dashboard, Stripe-hosted
+  onboarding, Stripe liable for negative balances) with card_payments + transfers; go-live G6 item added.
+- Sofía onboarded in Stripe test mode; applied; Carmen accepted; Carmen saved test card 4242; a 3:45 PM test gig
+  was completed and charged $16.00; transfer to Sofía; ledger balanced.
+- Decisions (you): owners see applicant name, rating, positions and photo; "Usar mi foto de Google" opt-in;
+  restaurant logos on gig cards; uploads as a separate card → M11.
