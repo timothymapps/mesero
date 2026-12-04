@@ -1,16 +1,31 @@
 'use client';
 
-// Owner schedule board (T501). Holds the week's shifts in local state, renders the scheduler widget and calls the
-// Server Actions. On a failed change it shows the Spanish message in an alert AND rejects the handler's promise, so
-// the widget rolls back. The server is the source of truth: successful results replace the local shift.
+// Owner schedule board (T501, T1203). Holds the week's shifts in local state, renders one of three views and calls
+// the Server Actions:
+//   - "Semana" (default): team-by-day week grid (scheduler-ui WeekGrid); cards and add buttons open the shift editor.
+//   - "Vista por horas": the 24-hour timeline (scheduler-ui Scheduler) with its drag and keyboard interactions.
+//   - below 768 px: the agenda, with the same cards and status pills.
+// The view choice is remembered per browser (localStorage). On a failed timeline change the Spanish message shows in
+// an alert AND the handler's promise rejects, so the widget rolls back. The server is the source of truth:
+// successful results replace the local shift.
 import '@mesero/scheduler-ui/styles.css';
-import { ResponsiveScheduler, type SchedulerShift } from '@mesero/scheduler-ui';
+import {
+  Agenda,
+  filterByRole,
+  MOBILE_QUERY,
+  Scheduler,
+  useMediaQuery,
+  WeekGrid,
+  type SchedulerShift,
+  type WeekStatus,
+} from '@mesero/scheduler-ui';
 import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { pillStatusForShift } from 'components/common/StatusPill';
 import { toSchedulerResources, toSchedulerShift, type MoveInput, type ResizeInput } from 'components/schedule/adapter';
-import { formatTime, RESTAURANT_TZ, weekBounds } from 'components/schedule/gaps/zone';
+import { localClock, localDayKey, mondayOf, RESTAURANT_TZ, weekBounds } from 'components/schedule/gaps/zone';
 import {
   cancelShift,
   copyPreviousWeek,
@@ -20,10 +35,15 @@ import {
   resizeShift,
   type CopyResult,
 } from './actions';
+import { suggestTimes, valuesFromShift, type EditorValues } from './editor';
 import { dayTotals, defaultPositionId, deriveGroups, resourceTotals, upsertShift } from './model';
 import type { ActionFailure, ActionResult } from './result';
+import { ShiftEditor } from './ShiftEditor';
+import { ScheduleToolbar, type ScheduleView } from './ScheduleToolbar';
 
 const copy = esPR.owner.schedule;
+/** localStorage key of the remembered view. Only 'week' | 'hours' is ever stored; nothing personal. */
+export const VIEW_STORAGE_KEY = 'mesero.schedule.view';
 
 export interface ScheduleBoardProps {
   restaurantId: string;
@@ -34,17 +54,21 @@ export interface ScheduleBoardProps {
   positions: PositionDto[];
   /** Where to create positions when there are none (the positions screen). Adds a link to the no-positions alert. */
   positionsHref?: string;
+  /** Today in Puerto Rico, 'YYYY-MM-DD' (from the server, so both renders agree). Defaults to now. */
+  today?: string;
+  /** Path of this page without the query string (week links). Defaults to /schedule/{restaurantId}. */
+  basePath?: string;
 }
 
-interface PendingCreate {
-  id: number;
-  resourceId: string | null;
-  start: string;
-  end: string;
-  defaultPositionId: string;
+/** A drag-create on the timeline waits for the editor; its promise settles when the editor does. */
+interface PendingDrag {
   resolve: () => void;
   reject: (error: Error) => void;
 }
+
+type EditorState =
+  | { mode: 'create'; key: number; values: EditorValues; drag?: PendingDrag }
+  | { mode: 'edit'; key: number; id: string };
 
 /** Turns a failed result into the error the handler rejects with, after showing its message. */
 function failureError(result: ActionFailure, show: (message: string) => void, apply: (dto: ShiftDto) => void): Error {
@@ -53,16 +77,55 @@ function failureError(result: ActionFailure, show: (message: string) => void, ap
   return new Error(result.message);
 }
 
-export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, positions, positionsHref }: ScheduleBoardProps) {
+function readStoredView(): ScheduleView | null {
+  try {
+    const v = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    return v === 'week' || v === 'hours' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function ScheduleBoard({
+  restaurantId,
+  weekStart,
+  initialShifts,
+  staff,
+  positions,
+  positionsHref,
+  today: todayProp,
+  basePath,
+}: ScheduleBoardProps) {
   const [shifts, setShifts] = useState<ShiftDto[]>(initialShifts);
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [report, setReport] = useState<CopyResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pending, setPending] = useState<PendingCreate | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [view, setView] = useState<ScheduleView>('week');
+  const [role, setRole] = useState<string | null>(null);
+  const mobile = useMediaQuery(MOBILE_QUERY);
 
+  // The remembered view is read after mount, so the server markup (always "Semana") never depends on the browser.
+  useEffect(() => {
+    const stored = readStoredView();
+    if (stored) setView(stored);
+  }, []);
+  const chooseView = (next: ScheduleView) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Storage may be blocked (private mode): the choice then lasts for this page only.
+    }
+  };
+
+  const today = useMemo(() => todayProp ?? localDayKey(new Date()), [todayProp]);
   const days = useMemo(() => weekBounds(weekStart).days, [weekStart]);
+  const activeStaff = useMemo(() => staff.filter((s) => s.status === 'ACTIVE'), [staff]);
   const staffIds = useMemo(() => staff.map((s) => s.staffId), [staff]);
   const groups = useMemo(() => deriveGroups(shifts, staffIds, copy.noPosition), [shifts, staffIds]);
   const resources = useMemo(
@@ -73,40 +136,99 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
     [staff, positions, groups],
   );
   const schedulerShifts = useMemo<SchedulerShift[]>(() => shifts.map((s) => toSchedulerShift(s)), [shifts]);
+  const byId = useMemo(() => new Map(shifts.map((s) => [s.id, s] as const)), [shifts]);
+  const roles = useMemo(() => {
+    const labels = new Set(positions.map((p) => POSITION_LABELS[p.code]));
+    for (const g of groups.values()) if (g !== copy.noPosition) labels.add(g);
+    return [...labels].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [positions, groups]);
+  const filtered = useMemo(() => {
+    const kept = filterByRole(resources, schedulerShifts, role);
+    if (role === null) return kept;
+    // People with no shift this week ("Sin puesto") stay under every role, so they can still be scheduled.
+    const extra = resources.filter((r) => r.group === copy.noPosition && !kept.resources.includes(r));
+    return { resources: [...kept.resources, ...extra], shifts: kept.shifts };
+  }, [resources, schedulerShifts, role]);
   const totalsByDay = useMemo(() => dayTotals(shifts, days), [shifts, days]);
   const totalsByPerson = useMemo(() => resourceTotals(shifts), [shifts]);
-  const selected = shifts.find((s) => s.id === selectedId) ?? null;
+
+  const statusOf = (s: SchedulerShift): WeekStatus | null => {
+    const dto = byId.get(s.id);
+    if (!dto) return null;
+    const pill = pillStatusForShift(dto.status, dto.staffId !== null);
+    return pill
+      ? { kind: pill, label: esPR.common.shiftStatus[pill] }
+      : { kind: 'neutral', label: SHIFT_STATUS_LABELS[dto.status] };
+  };
 
   const applyShifts = (list: readonly ShiftDto[]) => setShifts((prev) => list.reduce(upsertShift, prev));
   const applyShift = (dto: ShiftDto) => applyShifts([dto]);
   const fail = (result: ActionFailure) => failureError(result, setAlert, applyShift);
-
-  const handleMove = async (input: MoveInput) => {
+  const clearMessages = () => {
     setAlert(null);
     setStatus(null);
+  };
+
+  /** Default position for a new shift: the filtered role's, else what the person usually works, else the first. */
+  const positionFor = (resourceId: string | null) =>
+    (role ? positions.find((p) => POSITION_LABELS[p.code] === role)?.id : undefined) ??
+    (resourceId ? defaultPositionId(shifts, resourceId) : null) ??
+    positions[0]?.id ??
+    '';
+
+  /** Week view add button, the toolbar's "Nuevo turno": opens the editor prefilled for that person and day. */
+  const openCreate = (input: { resourceId: string | null; date: string }) => {
+    clearMessages();
+    if (positions.length === 0) {
+      setAlert(copy.noPositions);
+      return;
+    }
+    setEditorError(null);
+    const times = suggestTimes(shifts, input.resourceId);
+    setEditor({
+      mode: 'create',
+      key: Date.now(),
+      values: { date: input.date, ...times, positionId: positionFor(input.resourceId), resourceId: input.resourceId },
+    });
+  };
+
+  const openEdit = (id: string) => {
+    setSelectedId(id);
+    setEditorError(null);
+    setEditor({ mode: 'edit', key: Date.now(), id });
+  };
+
+  const closeEditor = () => {
+    if (editor?.mode === 'create') editor.drag?.reject(new Error('create discarded'));
+    setEditor(null);
+    setEditorError(null);
+  };
+
+  // ---- Timeline handlers (contract unchanged: reject so the widget rolls back) ----
+
+  const handleMove = async (input: MoveInput) => {
+    clearMessages();
     const result = await moveShift({ restaurantId, ...input });
     if (!result.ok) throw fail(result);
     applyShift(result.data);
   };
 
   const handleResize = async (input: ResizeInput) => {
-    setAlert(null);
-    setStatus(null);
+    clearMessages();
     const result = await resizeShift({ restaurantId, ...input });
     if (!result.ok) throw fail(result);
     applyShift(result.data);
   };
 
   const handleCancel = async (id: string) => {
-    setAlert(null);
-    setStatus(null);
+    clearMessages();
     const result = await cancelShift({ restaurantId, id });
     if (!result.ok) throw fail(result);
     applyShift(result.data);
     setStatus(copy.cancelled);
   };
 
-  // Creating needs a position, so the widget's promise waits for the position dialog to finish.
+  // A drag-create needs a position, so the widget's promise waits for the editor to finish.
   const handleCreate = (input: { resourceId: string | null; start: string; end: string }) =>
     new Promise<void>((resolve, reject) => {
       if (positions.length === 0) {
@@ -114,46 +236,91 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
         reject(new Error(copy.noPositions));
         return;
       }
-      setAlert(null);
-      setStatus(null);
-      const suggested = input.resourceId ? defaultPositionId(shifts, input.resourceId) : null;
-      setPending({
-        id: Date.now(),
-        resourceId: input.resourceId,
-        start: input.start,
-        end: input.end,
-        defaultPositionId: suggested ?? positions[0]?.id ?? '',
-        resolve,
-        reject,
+      clearMessages();
+      setEditorError(null);
+      setEditor({
+        mode: 'create',
+        key: Date.now(),
+        values: {
+          date: localDayKey(input.start),
+          start: localClock(input.start),
+          end: localClock(input.end),
+          positionId: positionFor(input.resourceId),
+          resourceId: input.resourceId,
+        },
+        drag: { resolve, reject },
       });
     });
 
-  const confirmCreate = async (request: PendingCreate, positionId: string) => {
-    setPending(null);
-    const result = await createShift({
-      restaurantId,
-      resourceId: request.resourceId,
-      positionId,
-      start: request.start,
-      end: request.end,
-    });
+  // ---- Editor ----
+
+  const submitEditor = async (values: EditorValues, range: { start: string; end: string }) => {
+    if (!editor) return;
+    setSaving(true);
+    setEditorError(null);
+    try {
+      if (editor.mode === 'create') {
+        const result = await createShift({ restaurantId, resourceId: values.resourceId, positionId: values.positionId, ...range });
+        if (!result.ok) {
+          if (editor.drag) {
+            // Timeline: the dragged draft goes away and the message shows on the page, as before T1203.
+            setEditor(null);
+            setAlert(result.message);
+            editor.drag.reject(new Error(result.message));
+          } else {
+            setEditorError(result.message);
+          }
+          return;
+        }
+        applyShift(result.data);
+        setEditor(null);
+        editor.drag?.resolve();
+        setSelectedId(result.data.id);
+        setStatus(copy.created);
+        return;
+      }
+      const current = byId.get(editor.id);
+      if (!current) return;
+      const result = await moveShift({
+        restaurantId,
+        id: current.id,
+        version: current.version,
+        resourceId: values.resourceId,
+        positionId: values.positionId,
+        ...range,
+      });
+      if (!result.ok) {
+        if (result.shift) applyShift(result.shift);
+        setEditorError(result.message);
+        return;
+      }
+      applyShift(result.data);
+      setEditor(null);
+      setStatus(copy.saved);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelFromEditor = async (id: string) => {
+    setSaving(true);
+    setEditorError(null);
+    const result = await cancelShift({ restaurantId, id });
+    setSaving(false);
     if (!result.ok) {
-      setAlert(result.message);
-      request.reject(new Error(result.message));
+      if (result.shift) applyShift(result.shift);
+      setEditorError(result.message);
       return;
     }
     applyShift(result.data);
-    request.resolve();
+    setEditor(null);
+    setStatus(copy.cancelled);
   };
 
-  const discardCreate = (request: PendingCreate) => {
-    setPending(null);
-    request.reject(new Error('create discarded'));
-  };
+  // ---- Week actions ----
 
   const runBulk = async <T,>(call: () => Promise<ActionResult<T>>, onOk: (data: T) => void) => {
-    setAlert(null);
-    setStatus(null);
+    clearMessages();
     setReport(null);
     setBusy(true);
     const result = await call();
@@ -184,41 +351,43 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
       },
     );
 
+  const editing = editor?.mode === 'edit' ? byId.get(editor.id) : undefined;
+  const editorInitial: EditorValues | null =
+    editor?.mode === 'create' ? editor.values : editing ? valuesFromShift(editing) : null;
+  const newShiftDate = days.includes(today) ? today : weekStart;
+
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => void handlePublish()}
-          disabled={busy}
-          className="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
-        >
-          {busy ? copy.publishing : copy.publishWeek}
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          disabled={busy}
-          className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-50"
-        >
-          {busy ? copy.copying : copy.copyPreviousWeek}
-        </button>
-      </div>
+      <ScheduleToolbar
+        basePath={basePath ?? `/schedule/${restaurantId}`}
+        weekStart={weekStart}
+        currentWeekStart={mondayOf(today)}
+        roles={roles}
+        role={role}
+        onRole={setRole}
+        view={view}
+        onView={chooseView}
+        showViewToggle={!mobile}
+        busy={busy}
+        onNew={() => openCreate({ resourceId: null, date: newShiftDate })}
+        onPublish={() => void handlePublish()}
+        onCopy={() => void handleCopy()}
+      />
 
       {alert ? (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="rounded-control border border-destructive bg-status-cancelled px-4 py-3 text-sm text-status-cancelled-foreground">
           {alert}
           {alert === copy.noPositions && positionsHref ? (
             <>
               {' '}
-              <Link href={positionsHref} className="font-medium underline">
-                {esPR.owner.schedule.createPositions}
+              <Link href={positionsHref} className="font-semibold underline">
+                {copy.createPositions}
               </Link>
             </>
           ) : null}
         </p>
       ) : null}
-      <div role="status" className="text-sm text-gray-700">
+      <div role="status" className="text-sm text-muted-foreground">
         {status}
         {report ? (
           <ul className="mt-1 list-disc pl-5">
@@ -236,14 +405,48 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
         ) : null}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_16rem]">
-        <div className="min-w-0">
-          <ResponsiveScheduler
+      <div className="min-w-0">
+        {mobile ? (
+          <Agenda
             timezone={RESTAURANT_TZ}
             view="week"
             date={weekStart}
-            resources={resources}
-            shifts={schedulerShifts}
+            resources={filtered.resources}
+            shifts={filtered.shifts}
+            dayStartHour={6}
+            dayEndHour={26}
+            busy={busy}
+            dayTotals={totalsByDay}
+            statusOf={statusOf}
+            selectedId={selectedId}
+            onCreate={handleCreate}
+            onMove={handleMove}
+            onResize={handleResize}
+            onSelect={openEdit}
+            locale="es-PR"
+          />
+        ) : view === 'week' ? (
+          <WeekGrid
+            timezone={RESTAURANT_TZ}
+            date={weekStart}
+            today={today}
+            resources={filtered.resources}
+            shifts={filtered.shifts}
+            statusOf={statusOf}
+            selectedId={selectedId}
+            busy={busy}
+            dayTotals={totalsByDay}
+            resourceTotals={totalsByPerson}
+            onSelect={openEdit}
+            onCreate={openCreate}
+          />
+        ) : (
+          <Scheduler
+            timezone={RESTAURANT_TZ}
+            view="week"
+            date={weekStart}
+            resources={filtered.resources}
+            shifts={filtered.shifts}
             snapMinutes={15}
             dayStartHour={6}
             dayEndHour={26}
@@ -253,107 +456,29 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
             onCreate={handleCreate}
             onMove={handleMove}
             onResize={handleResize}
-            onSelect={setSelectedId}
+            onSelect={openEdit}
             onDelete={handleCancel}
             locale="es-PR"
           />
-        </div>
-
-        {selected ? (
-          <aside aria-labelledby="shift-details-title" className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 text-sm">
-            <h2 id="shift-details-title" className="font-semibold text-gray-900">
-              {copy.detailsTitle}
-            </h2>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <dt className="text-gray-600">{copy.positionLabel}</dt>
-              <dd className="text-gray-900">{POSITION_LABELS[selected.positionCode]}</dd>
-              <dt className="text-gray-600">{copy.staffColumn}</dt>
-              <dd className="text-gray-900">{selected.staffName ?? copy.openShift}</dd>
-              <dt className="text-gray-600">{copy.timeLabel}</dt>
-              <dd className="text-gray-900">
-                {formatTime(selected.startAt)} – {formatTime(selected.endAt)}
-              </dd>
-              <dt className="text-gray-600">{copy.statusLabel}</dt>
-              <dd className="text-gray-900">{SHIFT_STATUS_LABELS[selected.status]}</dd>
-            </dl>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={selected.status === 'CANCELLED' || busy}
-                onClick={() => void handleCancel(selected.id).catch(() => undefined)}
-                className="rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                {copy.cancelShift}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedId(null)}
-                className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
-              >
-                {copy.closeDetails}
-              </button>
-            </div>
-          </aside>
-        ) : null}
+        )}
       </div>
 
-      {pending ? (
-        <PositionDialog
-          key={pending.id}
+      {editor && editorInitial ? (
+        <ShiftEditor
+          key={editor.key}
+          shift={editing}
+          initial={editorInitial}
           positions={positions}
-          initialPositionId={pending.defaultPositionId}
-          onConfirm={(positionId) => void confirmCreate(pending, positionId)}
-          onDiscard={() => discardCreate(pending)}
+          staff={activeStaff}
+          minDate={days[0]!}
+          maxDate={days[days.length - 1]!}
+          busy={busy || saving}
+          error={editorError}
+          onSubmit={(values, range) => void submitEditor(values, range)}
+          onCancelShift={editing ? () => void cancelFromEditor(editing.id) : undefined}
+          onClose={closeEditor}
         />
       ) : null}
     </section>
-  );
-}
-
-interface PositionDialogProps {
-  positions: readonly PositionDto[];
-  initialPositionId: string;
-  onConfirm: (positionId: string) => void;
-  onDiscard: () => void;
-}
-
-function PositionDialog({ positions, initialPositionId, onConfirm, onDiscard }: PositionDialogProps) {
-  const [positionId, setPositionId] = useState(initialPositionId);
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="position-dialog-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          onConfirm(positionId);
-        }}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-lg bg-white p-6 shadow-lg"
-      >
-        <h2 id="position-dialog-title" className="text-lg font-semibold text-gray-900">
-          {copy.positionDialogTitle}
-        </h2>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
-          {copy.positionLabel}
-          <select
-            value={positionId}
-            onChange={(event) => setPositionId(event.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-gray-900"
-          >
-            {positions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onDiscard} className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
-            {copy.discardCreate}
-          </button>
-          <button type="submit" className="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white">
-            {copy.createShift}
-          </button>
-        </div>
-      </form>
-    </div>
   );
 }

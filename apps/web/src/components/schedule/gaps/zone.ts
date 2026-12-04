@@ -125,3 +125,32 @@ export function formatLongDate(key: string, locale = 'es-PR'): string {
 export function formatTime(iso: string, locale = 'es-PR'): string {
   return new Intl.DateTimeFormat(locale, { timeZone: RESTAURANT_TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
+
+/** Restaurant-local wall clock of an instant, 'HH:mm' (24 h, for <input type="time">). */
+export function localClock(iso: string): string {
+  const w = wallParts(new Date(iso));
+  return `${pad(w.h)}:${pad(w.min)}`;
+}
+
+/** UTC ISO instant of restaurant-local `key` at `clock` ('HH:mm'). */
+export function zonedIso(key: string, clock: string): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(clock);
+  if (!match) throw new Error(`not a clock: ${clock}`);
+  const { y, m, d } = parseKey(key);
+  const guess = Date.UTC(y, m - 1, d, Number(match[1]), Number(match[2]));
+  const first = guess - offsetMinutes(new Date(guess)) * MINUTE_MS;
+  const second = guess - offsetMinutes(new Date(first)) * MINUTE_MS;
+  return new Date(second).toISOString();
+}
+
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+
+/** Compact week range for the toolbar: "7–13 dic 2026", "28 dic 2026 – 3 ene 2027", "30 nov – 6 dic 2026". */
+export function formatWeekRange(weekStart: string): string {
+  const a = parseKey(weekStart);
+  const b = parseKey(addDays(weekStart, 6));
+  const mon = (p: { m: number }) => SHORT_MONTHS[p.m - 1];
+  if (a.y !== b.y) return `${a.d} ${mon(a)} ${a.y} – ${b.d} ${mon(b)} ${b.y}`;
+  if (a.m !== b.m) return `${a.d} ${mon(a)} – ${b.d} ${mon(b)} ${b.y}`;
+  return `${a.d}–${b.d} ${mon(b)} ${b.y}`;
+}

@@ -11,8 +11,10 @@ import { actionMessage } from './result';
 
 // The widget is replaced by a stub that records the props, so the handlers can be called directly.
 const captured = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
-vi.mock('@mesero/scheduler-ui', () => ({
-  ResponsiveScheduler: (props: Record<string, unknown>) => {
+// The timeline ("Vista por horas", remembered in localStorage) is the view these tests drive.
+vi.mock('@mesero/scheduler-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mesero/scheduler-ui')>()),
+  Scheduler: (props: Record<string, unknown>) => {
     captured.props = props;
     return null;
   },
@@ -66,6 +68,7 @@ function handler(name: string): (...args: unknown[]) => Promise<unknown> {
 
 describe('ScheduleBoard', () => {
   beforeEach(() => {
+    window.localStorage.setItem('mesero.schedule.view', 'hours');
     vi.clearAllMocks();
     captured.props = null;
   });
@@ -120,7 +123,7 @@ describe('ScheduleBoard', () => {
       ) as Promise<string>;
     });
 
-    const dialog = await screen.findByRole('dialog', { name: copy.positionDialogTitle });
+    const dialog = await screen.findByRole('dialog', { name: copy.newShiftTitle });
     expect(dialog).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: copy.createShift }));
 

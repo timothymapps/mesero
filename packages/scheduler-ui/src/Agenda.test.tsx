@@ -72,9 +72,9 @@ describe('Agenda', () => {
 
   it('groups by local day and lists an overnight shift once, under the day it starts', () => {
     render(<Agenda {...base} />);
-    expect(screen.getAllByText('18:00–02:00')).toHaveLength(1); // Fri overnight, listed once
-    expect(within(dayRegion('lun 1')).getByText('18:00–22:00')).toBeInTheDocument();
-    expect(within(dayRegion('sáb 6')).queryByText('18:00–02:00')).toBeNull();
+    expect(screen.getAllByText('6 p. m.–2 a. m.')).toHaveLength(1); // Fri overnight, listed once
+    expect(within(dayRegion('lun 1')).getByText('6–10 p. m.')).toBeInTheDocument();
+    expect(within(dayRegion('sáb 6')).queryByText('6 p. m.–2 a. m.')).toBeNull();
     const fri = within(dayRegion('vie 5 24 h')).getAllByRole('listitem');
     expect(fri.map((li) => li.textContent)).toEqual([
       expect.stringContaining('Anfitrión'),
@@ -87,15 +87,33 @@ describe('Agenda', () => {
     expect(screen.queryByText('Se superpone')).toBeNull();
   });
 
-  it('orders shifts by start time and shows the time range', () => {
+  it('orders shifts by start time and shows the short es-PR time range (T1203)', () => {
     render(<Agenda {...base} />);
     const fri = within(dayRegion('vie 5 24 h')).getAllByRole('listitem');
-    expect(fri.map((li) => li.querySelector('.msu-agenda-time')?.textContent)).toEqual([
-      '08:00–12:00',
-      '12:00–16:00',
-      '14:00–18:00',
-      '18:00–02:00',
+    const nbsp = String.fromCharCode(160);
+    expect(fri.map((li) => li.querySelector('.msu-agenda-time')?.textContent?.replaceAll(nbsp, ' '))).toEqual([
+      '8 a. m.–12 p. m.',
+      '12–4 p. m.',
+      '2–6 p. m.',
+      '6 p. m.–2 a. m.',
     ]);
+  });
+
+  it('with statusOf, shows the same text status pills as the week view and marks the selected shift (T1203)', () => {
+    render(
+      <Agenda
+        {...base}
+        statusOf={(s) => (s.tone === 'open' ? { kind: 'open', label: 'Abierto' } : { kind: 'confirmed', label: 'Confirmado' })}
+        selectedId="open"
+      />,
+    );
+    const fri = within(dayRegion('vie 5 24 h'));
+    expect(fri.getByText('Abierto')).toHaveClass('msu-pill', 'msu-pill-open');
+    expect(fri.queryByText('abierto')).toBeNull(); // the tone tag gives way to the pill
+    expect(fri.getByText('conflicto')).toBeInTheDocument(); // a conflict keeps its text label
+    const open = screen.getByRole('button', { name: /Barra.*Abierto/ });
+    expect(open).toHaveAttribute('aria-current', 'true');
+    expect(open).toHaveClass('msu-wcard-selected');
   });
 
   it('shows the day total from dayTotals in the heading', () => {

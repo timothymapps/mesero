@@ -48,6 +48,8 @@ export interface MoveShiftInput {
   resourceId: string | null;
   start: string;
   end: string;
+  /** New position (shift editor, T1203). Omitted or unchanged: the position is left as it is. */
+  positionId?: string;
 }
 
 export interface ResizeShiftInput {
@@ -180,14 +182,23 @@ export async function moveShift(input: MoveShiftInput): Promise<ActionResult<Shi
   const id = Id.safeParse(input.id);
   const resourceId = Id.nullable().safeParse(input.resourceId);
   const times = PatchShiftBody.safeParse({ version: input.version, startAt: input.start, endAt: input.end });
-  if (!id.success || !resourceId.success || !times.success) return failure('INVALID');
+  const positionId = input.positionId === undefined ? undefined : Id.safeParse(input.positionId);
+  if (!id.success || !resourceId.success || !times.success || positionId?.success === false) return failure('INVALID');
   const shiftId = id.data;
-  const move: MoveInput = { id: shiftId, version: input.version, resourceId: resourceId.data, start: input.start, end: input.end };
+  const newPosition = positionId?.data;
 
   return shiftChange(scope, shiftId, async (current) => {
-    const plan = moveToPatch(move, current);
-    if (plan === null) return current;
     const ctx = scope.ctx;
+    // A position change is its own patch first; the move then uses the version that patch returned.
+    let base = current;
+    let version = input.version;
+    if (newPosition !== undefined && newPosition !== current.positionId) {
+      base = await workforce().updateShift(ctx, shiftId, { version, positionId: newPosition }, crypto.randomUUID());
+      version = base.version;
+    }
+    const move: MoveInput = { id: shiftId, version, resourceId: resourceId.data, start: input.start, end: input.end };
+    const plan = moveToPatch(move, base);
+    if (plan === null) return base;
     if (plan.kind === 'patch') {
       return workforce().updateShift(ctx, shiftId, plan.body, crypto.randomUUID());
     }

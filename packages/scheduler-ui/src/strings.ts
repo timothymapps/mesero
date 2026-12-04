@@ -53,3 +53,26 @@ export const AGENDA_STRINGS = {
   timeRange: (from: string, to: string) => `${from}–${to}`,
   dayHeading: (weekday: string, day: number) => `${weekday} ${day}`,
 } as const;
+
+// Team-by-day week view (T1203). Status labels match the app's StatusPill (es-PR common.shiftStatus).
+export const WEEK_STRINGS = {
+  gridLabel: 'Horario semanal por empleado',
+  resource: 'Empleado',
+  unassigned: 'Sin asignar',
+  today: 'hoy',
+  weekdays: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+  conflict: 'Conflicto',
+  keysHelp:
+    'Flechas izquierda y derecha cambian de día; arriba y abajo recorren los turnos de la celda y luego la fila anterior o siguiente. ' +
+    'Inicio y Fin van al primer y último día de la fila; Control más Inicio o Fin, al principio o al final del horario. ' +
+    'Intro en un turno lo abre para editarlo; Intro en el botón de agregar crea un turno para esa persona y ese día.',
+  addLabel: (who: string, day: string) => `Nuevo turno: ${who}, ${day}`,
+  cardLabel: (parts: readonly string[]) => parts.filter(Boolean).join(', '),
+  status: {
+    open: 'Abierto',
+    confirmed: 'Confirmado',
+    pending: 'Pendiente',
+    cancelled: 'Cancelado',
+    neutral: '',
+  },
+} as const;
