@@ -12,8 +12,10 @@
 // Events: staffing a shift (assign, create with a person) → workforce.shift.assigned; publish → .published;
 // cancel → .cancelled; every other change (create without a person, update, unassign) → .changed.
 import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   AssignShiftBody,
+  BookGigShiftBody,
   CreateShiftBody,
   PatchShiftBody,
   PublishShiftsBody,
@@ -463,6 +465,92 @@ export async function assignShift(
       );
     }
     return { status: 200, body: assigned.dto };
+  });
+}
+
+/** Staff status of a marketplace booking: never ACTIVE, so never schedulable or listed as staff. */
+export const BOOKING_STATUS = 'BOOKING';
+
+/** One BOOKING staff_ref per (restaurant, worker); UUID-shaped and stable, never a real membership id. */
+export function bookingStaffId(restaurantId: string, userId: string): string {
+  const h = createHash('sha256').update(`gig-booking:${restaurantId}:${userId}`).digest('hex');
+  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * Marketplace booking (T609): puts a marketplace worker on an open GIG shift with the same reserve → update →
+ * commit saga as assign. The route only accepts Marketplace-issued tokens. The worker gets (or reuses) a BOOKING
+ * staff_ref, which is not ACTIVE, so they can never be assigned to anything else or show in the staff list.
+ * Calendar conflicts → 409 OCCUPIED; shift taken/closed → 409 CONFLICT. Status becomes ASSIGNED (the booking is
+ * the publication to that worker).
+ */
+export async function bookGigShift(
+  deps: ShiftDeps,
+  actor: Actor,
+  shiftId: string,
+  input: unknown,
+  idempotencyKey?: string,
+): Promise<Result<ShiftDto>> {
+  const body = parse(BookGigShiftBody, input);
+  if (!idempotencyKey) throw new WorkforceError('VALIDATION', 'Idempotency-Key header is required', { 'idempotency-key': 'required' });
+  const op = 'shift.book';
+  const request = { shiftId, ...body };
+  return idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request }, async (remember) => {
+    const before = await loadShift(deps.prisma, actor, shiftId);
+    if (before.source !== 'GIG') throw new WorkforceError('UNPROCESSABLE', 'only GIG shifts can be booked');
+    if (before.status !== 'DRAFT' && before.status !== 'PUBLISHED') throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
+    if (before.staffId) throw new WorkforceError('CONFLICT', 'shift already has a person');
+    const staffId = bookingStaffId(before.restaurantId, body.userId);
+    const existing = await deps.prisma.staffRef.findUnique({ where: { membershipId: staffId } });
+    if (!existing) {
+      await deps.prisma.staffRef.create({
+        data: {
+          membershipId: staffId,
+          userId: body.userId,
+          restaurantId: before.restaurantId,
+          displayName: body.displayName,
+          status: BOOKING_STATUS,
+          engagement: 'GIG',
+        },
+      });
+    } else if (existing.displayName !== body.displayName) {
+      await deps.prisma.staffRef.update({ where: { membershipId: staffId }, data: { displayName: body.displayName } });
+    }
+
+    const reservation = await reserve(deps, {
+      userId: body.userId,
+      restaurantId: before.restaurantId,
+      startAt: before.startAt,
+      endAt: before.endAt,
+    });
+    let booked: { row: ShiftRow; dto: ShiftDto };
+    try {
+      booked = await inTx(deps.prisma, async (tx) => {
+        const row = await guardedUpdate(tx, shiftId, before.version, {
+          staffId,
+          reservationId: reservation.reservationId,
+          status: 'ASSIGNED',
+        });
+        const dto = await toDto(tx, row);
+        await emit(tx, 'workforce.shift.assigned', dto);
+        await remember(tx, { status: 200, body: dto });
+        return { row, dto };
+      });
+    } catch (e) {
+      await safeRelease(deps, reservation.reservationId);
+      throw e;
+    }
+    if (!(await commitReservation(deps, reservation.reservationId, shiftId))) {
+      await revert(
+        deps,
+        booked.row,
+        { staffId: null, reservationId: null, status: before.status },
+        idemScopedOf(actor, idempotencyKey, op, request),
+        reservation.reservationId,
+      );
+    }
+    return { status: 200, body: booked.dto };
   });
 }
 

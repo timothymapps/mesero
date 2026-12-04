@@ -26,7 +26,15 @@ export interface WorkforceGateway {
   createGigShift(input: GigShiftInput, idempotencyKey: string): Promise<{ shiftId: string }>;
   /** Cancels the shift; already-cancelled is success. */
   cancelShift(shiftId: string): Promise<void>;
+  /**
+   * T609: puts the booked worker on the open GIG shift (key = match id). `booked` on success; a definite refusal
+   * is `WORKER_BUSY` (Calendar says the person is occupied) or `SHIFT_UNAVAILABLE` (taken, cancelled, gone).
+   * Anything uncertain throws UNAVAILABLE and the caller retries with the same key.
+   */
+  bookShift(shiftId: string, worker: { userId: string; displayName: string }, matchId: string): Promise<BookOutcome>;
 }
+
+export type BookOutcome = { ok: true } | { ok: false; reason: 'WORKER_BUSY' | 'SHIFT_UNAVAILABLE' };
 
 export interface HttpWorkforceOptions {
   baseUrl: string;
@@ -55,14 +63,20 @@ export class HttpWorkforce implements WorkforceGateway {
     this.doFetch = opts.fetch ?? fetch;
   }
 
-  private async call(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<Response> {
+  private async call(
+    method: string,
+    path: string,
+    body?: unknown,
+    extra: Record<string, string> = {},
+    scope: string[] = ['shifts:read', 'shifts:write'],
+  ): Promise<Response> {
     const token = await signServiceToken({
       privateKeyPem: this.opts.privateKeyPem,
       iss: 'marketplace',
       aud: 'workforce',
       sub: this.opts.actorUserId,
       tenant: this.opts.tenantId,
-      scope: ['shifts:read', 'shifts:write'],
+      scope,
       ttlSeconds: 60,
     });
     try {
@@ -143,5 +157,26 @@ export class HttpWorkforce implements WorkforceGateway {
     const res = await this.call('DELETE', `/shifts/${encodeURIComponent(shiftId)}`);
     if (res.status === 200 || res.status === 404) return; // 404: never existed for this tenant; nothing to cancel
     return this.fail(res);
+  }
+
+  async bookShift(shiftId: string, worker: { userId: string; displayName: string }, matchId: string): Promise<BookOutcome> {
+    const res = await this.call(
+      'POST',
+      `/shifts/${encodeURIComponent(shiftId)}/book`,
+      { userId: worker.userId, displayName: worker.displayName },
+      { 'idempotency-key': matchId },
+      ['shifts:book'],
+    );
+    if (res.status === 200) {
+      const shift = ShiftDto.safeParse(await res.json());
+      if (shift.success && shift.data.id === shiftId && shift.data.userId === worker.userId) return { ok: true };
+      throw new MarketplaceError('UNAVAILABLE');
+    }
+    const problem = (await res.json().catch(() => null)) as { code?: unknown } | null;
+    if (res.status === 409 && problem?.code === 'OCCUPIED') return { ok: false, reason: 'WORKER_BUSY' };
+    if ((res.status === 409 && problem?.code === 'CONFLICT') || res.status === 404 || (res.status === 422 && problem?.code === 'UNPROCESSABLE')) {
+      return { ok: false, reason: 'SHIFT_UNAVAILABLE' };
+    }
+    throw new MarketplaceError('UNAVAILABLE');
   }
 }

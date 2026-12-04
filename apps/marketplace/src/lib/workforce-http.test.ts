@@ -117,4 +117,31 @@ describe('HttpWorkforce', async () => {
     expect(shiftKeyFor('a')).not.toBe(shiftKeyFor('b'));
     expect(shiftKeyFor('a')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
+
+  it('bookShift: shifts:book token, key = match id; OCCUPIED → WORKER_BUSY; CONFLICT/404/422 → SHIFT_UNAVAILABLE; 5xx → throws', async () => {
+    const W = '00000000-0000-4000-8000-0000000000e9';
+    const booked = { ...SHIFT, staffId: '00000000-0000-4000-8000-0000000000b9', userId: W, staffName: 'Ana R.', status: 'ASSIGNED' };
+    const { wf, seen } = gateway(() => Response.json(booked));
+    await expect(wf.bookShift(SHIFT.id, { userId: W, displayName: 'Ana R.' }, 'match-key')).resolves.toEqual({ ok: true });
+    expect(new URL(seen[0]!.url).pathname).toBe(`/api/v1/shifts/${SHIFT.id}/book`);
+    expect(seen[0]!.headers.get('idempotency-key')).toBe('match-key');
+    const claims = await verifyServiceToken(seen[0]!.headers.get('authorization')!.replace('Bearer ', ''), {
+      audience: 'workforce',
+      trustedKeys: { marketplace: keys.pub },
+    });
+    expect(claims.scopes).toEqual(['shifts:book']);
+    for (const [res, want] of [
+      [problem(409, 'OCCUPIED'), { ok: false, reason: 'WORKER_BUSY' }],
+      [problem(409, 'CONFLICT'), { ok: false, reason: 'SHIFT_UNAVAILABLE' }],
+      [problem(404, 'NOT_FOUND'), { ok: false, reason: 'SHIFT_UNAVAILABLE' }],
+      [problem(422, 'UNPROCESSABLE'), { ok: false, reason: 'SHIFT_UNAVAILABLE' }],
+    ] as const) {
+      const g = gateway(() => res.clone());
+      await expect(g.wf.bookShift(SHIFT.id, { userId: W, displayName: 'A' }, 'k')).resolves.toEqual(want);
+    }
+    for (const res of [problem(503, 'UNAVAILABLE'), problem(403, 'FORBIDDEN'), Response.json({ ...booked, userId: SHIFT.id })]) {
+      const g = gateway(() => res.clone());
+      await expect(g.wf.bookShift(SHIFT.id, { userId: W, displayName: 'A' }, 'k')).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    }
+  });
 });

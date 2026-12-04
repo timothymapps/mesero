@@ -1,0 +1,249 @@
+// T609 on real Postgres with a fake Workforce: E15 (one side only → nothing), E16 (both → assigned, exactly one
+// match.confirmed), E17 (two accepts at once → one CONFIRMED, one FAILED), both acceptance orders, double accept,
+// worker busy elsewhere → FAILED, Workforce outage → RESERVING then retry, expiry, payouts gate, permissions.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { BookOutcome, GigShiftInput, WorkforceGateway } from '../../lib/workforce-http';
+import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { MarketplaceError } from '../../server/errors';
+import {
+  createApplication,
+  createOffer,
+  expireOffers,
+  listMatches,
+  listOffers,
+  respondToOffer,
+  retryReserving,
+  type OfferActor,
+  type OfferDeps,
+} from './offers';
+
+const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
+
+const R = '00000000-0000-4000-8000-0000000000a1';
+const OWNER = '00000000-0000-4000-8000-0000000000d1';
+const W1 = '00000000-0000-4000-8000-0000000000e1';
+const W2 = '00000000-0000-4000-8000-0000000000e2';
+const NOW = new Date('2027-03-01T12:00:00.000Z');
+const owner: OfferActor = { userId: OWNER, tenantId: R, scopes: ['postings:read', 'postings:write', 'offers:write', 'offers:read'] };
+const worker = (userId: string): OfferActor => ({ userId, tenantId: undefined, scopes: ['offers:write', 'offers:read', 'matches:read'] });
+
+class FakeWorkforce implements WorkforceGateway {
+  booked = new Map<string, { userId: string; key: string }>();
+  busy = new Set<string>();
+  down = false;
+  calls: { shiftId: string; userId: string; key: string; sub: string }[] = [];
+  constructor(private readonly sub: string) {}
+  createGigShift(_i: GigShiftInput, _k: string): Promise<{ shiftId: string }> {
+    return Promise.reject(new Error('not used'));
+  }
+  cancelShift(): Promise<void> {
+    return Promise.resolve();
+  }
+  bookShift(shiftId: string, w: { userId: string; displayName: string }, key: string): Promise<BookOutcome> {
+    this.calls.push({ shiftId, userId: w.userId, key, sub: this.sub });
+    if (this.down) return Promise.reject(new MarketplaceError('UNAVAILABLE'));
+    const prior = this.booked.get(shiftId);
+    if (prior) return Promise.resolve(prior.key === key ? { ok: true } : { ok: false, reason: 'SHIFT_UNAVAILABLE' });
+    if (this.busy.has(w.userId)) return Promise.resolve({ ok: false, reason: 'WORKER_BUSY' });
+    this.booked.set(shiftId, { userId: w.userId, key });
+    return Promise.resolve({ ok: true });
+  }
+}
+
+run('offers and matches (real Postgres)', () => {
+  let t: MarketplaceTestDb;
+  let shared: { booked: FakeWorkforce['booked']; busy: Set<string>; down: boolean; calls: FakeWorkforce['calls'] };
+  let deps: OfferDeps;
+  let payoutsOk: boolean;
+  let postingId: string;
+  let shiftId: string;
+
+  const events = async (type: string) =>
+    ((await t.query(`SELECT count(*)::int AS n FROM outbox_event WHERE type = $1`, [type])).rows[0] as { n: number }).n;
+
+  beforeAll(async () => {
+    t = await createMarketplaceTestDb();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+  beforeEach(async () => {
+    await t.query(
+      'DELETE FROM match; DELETE FROM offer; DELETE FROM posting; DELETE FROM restaurant_public; DELETE FROM worker_profile; DELETE FROM block; DELETE FROM outbox_event',
+    );
+    await t.query(
+      `INSERT INTO restaurant_public (restaurant_id, name, slug, town_code, tip_policy, is_listed, version, updated_at)
+       VALUES ($1, 'La Placita', 'la-placita', 'SAN_JUAN', 'POOLED', true, 1, now())`,
+      [R],
+    );
+    for (const [id, name] of [
+      [W1, 'Ana'],
+      [W2, 'Beto'],
+    ] as const) {
+      await t.query(
+        `INSERT INTO worker_profile (user_id, first_name, last_initial, positions, town_codes, preferred_days, preferred_bands, discoverable, updated_at)
+         VALUES ($1, $2, 'R', '{SERVER}', '{SAN_JUAN}', '{}', '{}', true, now())`,
+        [id, name],
+      );
+    }
+    postingId = randomUUID();
+    shiftId = randomUUID();
+    await t.query(
+      `INSERT INTO posting (id, restaurant_id, shift_id, position_code, start_at, end_at, hourly_rate_cents, tip_policy)
+       VALUES ($1, $2, $3, 'SERVER', '2027-03-05T22:00:00Z', '2027-03-06T03:00:00Z', 1500, 'POOLED')`,
+      [postingId, R, shiftId],
+    );
+    shared = { booked: new Map(), busy: new Set(), down: false, calls: [] };
+    payoutsOk = true;
+    deps = {
+      prisma: t.prisma,
+      workforce: ({ userId }) => {
+        const f = new FakeWorkforce(userId);
+        f.booked = shared.booked;
+        f.busy = shared.busy;
+        f.calls = shared.calls;
+        Object.defineProperty(f, 'down', { get: () => shared.down });
+        return f;
+      },
+      payouts: { payoutsEnabled: () => Promise.resolve(payoutsOk) },
+      offerTtlHours: 24,
+      now: () => NOW,
+    };
+  });
+
+  const offerTo = (w: string) => createOffer(deps, owner, { postingId, workerUserId: w });
+  const applyAs = (w: string) => createApplication(deps, worker(w), { postingId });
+
+  it('E15: one side only (offer sent, application made) → no booking, no match, no confirmation', async () => {
+    const o = await offerTo(W1);
+    const a = await applyAs(W2);
+    expect(o).toMatchObject({ kind: 'OFFER', status: 'OFFERED', hourlyRateCents: 1500, tipPolicy: 'POOLED', expiresAt: '2027-03-02T12:00:00.000Z' });
+    expect(a).toMatchObject({ kind: 'APPLICATION', status: 'APPLIED' });
+    expect(shared.calls).toEqual([]);
+    expect((await t.query('SELECT count(*)::int AS n FROM match')).rows[0]).toEqual({ n: 0 });
+    expect(await events('marketplace.match.confirmed')).toBe(0);
+    expect(await events('marketplace.offer.created')).toBe(2);
+  });
+
+  it('E16 (offer → worker accepts): booked with key = match id, CONFIRMED, posting FILLED, others EXPIRED, one match.confirmed', async () => {
+    const o = await offerTo(W1);
+    const other = await applyAs(W2);
+    const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    expect(res.offer.status).toBe('ACCEPTED_BY_WORKER');
+    expect(res.match).toMatchObject({ status: 'CONFIRMED', shiftId, workerUserId: W1, hourlyRateCents: 1500, postingId });
+    expect(shared.calls).toEqual([{ shiftId, userId: W1, key: res.match!.id, sub: W1 }]);
+    expect((await t.query('SELECT status FROM posting')).rows).toEqual([{ status: 'FILLED' }]);
+    expect((await t.query('SELECT status FROM offer WHERE id = $1', [other.id])).rows).toEqual([{ status: 'EXPIRED' }]);
+    expect(await events('marketplace.match.confirmed')).toBe(1);
+    expect(await events('marketplace.posting.filled')).toBe(1);
+    const payload = (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.match.confirmed'`)).rows[0].payload;
+    expect(JSON.stringify(payload)).toContain('2027-03-06T03:00:00.000Z');
+  });
+
+  it('E16 (application → owner accepts): ACCEPTED_BY_RESTAURANT and CONFIRMED', async () => {
+    const a = await applyAs(W1);
+    const res = await respondToOffer(deps, owner, a.id, { action: 'ACCEPT' });
+    expect(res.offer.status).toBe('ACCEPTED_BY_RESTAURANT');
+    expect(res.match?.status).toBe('CONFIRMED');
+  });
+
+  it('E17: two accepts on the same gap at once → one CONFIRMED, one FAILED, one booking', async () => {
+    const a1 = await applyAs(W1);
+    const a2 = await applyAs(W2);
+    const results = await Promise.allSettled([
+      respondToOffer(deps, owner, a1.id, { action: 'ACCEPT' }),
+      respondToOffer(deps, owner, a2.id, { action: 'ACCEPT' }),
+    ]);
+    const statuses = (await t.query('SELECT status FROM match ORDER BY status')).rows.map((r: { status: string }) => r.status);
+    // The second accept either finds the posting FILLED (CONFLICT, no match) or a live match (FAILED match).
+    expect(statuses.filter((s: string) => s === 'CONFIRMED')).toHaveLength(1);
+    expect(shared.booked.size).toBe(1);
+    expect(await events('marketplace.match.confirmed')).toBe(1);
+    const rejected = results.filter((r) => r.status === 'rejected');
+    for (const r of rejected) expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'CONFLICT' });
+    expect(rejected.length + statuses.filter((s: string) => s === 'FAILED').length).toBe(1);
+  });
+
+  it('double accept of the same offer: the second is CONFLICT and nothing is booked twice', async () => {
+    const o = await offerTo(W1);
+    await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    await expect(respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(shared.calls).toHaveLength(1);
+  });
+
+  it('worker booked elsewhere → FAILED (WORKER_BUSY), match.failed, posting stays OPEN, no confirmation', async () => {
+    shared.busy.add(W1);
+    const o = await offerTo(W1);
+    const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    expect(res.match?.status).toBe('FAILED');
+    expect((await t.query('SELECT failure_reason FROM match')).rows).toEqual([{ failure_reason: 'WORKER_BUSY' }]);
+    expect(await events('marketplace.match.failed')).toBe(1);
+    expect(await events('marketplace.match.confirmed')).toBe(0);
+    expect((await t.query('SELECT status FROM posting')).rows).toEqual([{ status: 'OPEN' }]);
+    // The posting can still be filled by someone else.
+    const a = await applyAs(W2);
+    expect((await respondToOffer(deps, owner, a.id, { action: 'ACCEPT' })).match?.status).toBe('CONFIRMED');
+  });
+
+  it('Workforce outage → RESERVING; the retry cron confirms with the same key', async () => {
+    const o = await offerTo(W1);
+    shared.down = true;
+    const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    expect(res.match?.status).toBe('RESERVING');
+    expect(await events('marketplace.match.confirmed')).toBe(0);
+    expect(await retryReserving(deps)).toEqual({ settled: 0, pending: 1 });
+    shared.down = false;
+    expect(await retryReserving(deps)).toEqual({ settled: 1, pending: 0 });
+    expect(new Set(shared.calls.map((c) => c.key))).toEqual(new Set([res.match!.id]));
+    expect((await listMatches(t.prisma, worker(W1), { role: 'worker' }))[0]?.status).toBe('CONFIRMED');
+  });
+
+  it('decline: only the answering side; DECLINED with an event; then it is final', async () => {
+    const o = await offerTo(W1);
+    await expect(respondToOffer(deps, owner, o.id, { action: 'DECLINE' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(respondToOffer(deps, worker(W2), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const res = await respondToOffer(deps, worker(W1), o.id, { action: 'DECLINE' });
+    expect(res).toMatchObject({ offer: { status: 'DECLINED' }, match: null });
+    expect(await events('marketplace.offer.declined')).toBe(1);
+    await expect(respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('a STAFF-like token of the restaurant (no postings:write) cannot act for it', async () => {
+    const staff: OfferActor = { userId: W2, tenantId: R, scopes: ['offers:write'] };
+    await expect(createOffer(deps, staff, { postingId, workerUserId: W1 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const a = await applyAs(W1);
+    await expect(respondToOffer(deps, staff, a.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(listOffers(t.prisma, staff, { role: 'restaurant' })).rejects.toMatchObject({ code: 'FORBIDDEN_TENANT' });
+  });
+
+  it('expiry: past expiresAt is refused at respond time and swept by the cron', async () => {
+    const o = await offerTo(W1);
+    await applyAs(W2);
+    const later = { ...deps, now: () => new Date('2027-03-02T12:00:01.000Z') };
+    await expect(respondToOffer(later, worker(W1), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await expireOffers(t.prisma, new Date('2027-03-02T12:00:01.000Z'))).toBe(1);
+    expect((await t.query(`SELECT status FROM offer ORDER BY status`)).rows).toEqual([{ status: 'EXPIRED' }, { status: 'EXPIRED' }]);
+    expect(await events('marketplace.offer.expired')).toBe(2);
+  });
+
+  it('payouts gate: application and worker accept need payouts enabled', async () => {
+    const o = await offerTo(W1);
+    payoutsOk = false;
+    await expect(applyAs(W2)).rejects.toMatchObject({ code: 'PAYOUTS_NOT_ENABLED' });
+    await expect(respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'PAYOUTS_NOT_ENABLED' });
+    expect(shared.calls).toEqual([]);
+  });
+
+  it('create rules: duplicates CONFLICT, blocked/hidden worker NOT_FOUND, unlisted restaurant NOT_FOUND, no profile UNPROCESSABLE', async () => {
+    await offerTo(W1);
+    await expect(offerTo(W1)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await t.query(`INSERT INTO block (user_id, restaurant_id, blocked_by) VALUES ($1, $2, 'WORKER')`, [W2, R]);
+    await expect(offerTo(W2)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(applyAs(W2)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(createApplication(deps, worker(randomUUID()), { postingId })).rejects.toMatchObject({ code: 'UNPROCESSABLE' });
+    await t.query(`UPDATE restaurant_public SET is_listed = false`);
+    await t.query(`DELETE FROM block`);
+    await expect(applyAs(W2)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

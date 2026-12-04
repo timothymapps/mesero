@@ -66,6 +66,7 @@ Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 40
 | `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }` |
 | `GET/POST /swaps`, `POST /swaps/{id}/decision` | `shifts:*` | |
 | `POST /api/internal/events`, `/outbox/drain` | event/cron | |
+| `POST /shifts/{id}/book` | `shifts:book`, issuer `marketplace` only | T609. `{ userId, displayName }`, Idempotency-Key = match id. Open GIG shifts only; the worker gets a non-ACTIVE `BOOKING` staff ref. 409 `OCCUPIED` / `CONFLICT`. |
 
 ---
 
@@ -127,6 +128,7 @@ PostingDto = {
 | `GET /matches?role&status?` | `matches:read` | |
 | `POST /matches/{id}/complete` | `matches:write` | Restaurant marks the shift as worked; triggers Payments. Body `{ confirmedMinutes?, adjustmentReason? }`. |
 | `POST /ratings` | `ratings:write` | `{ matchId, stars, comment? }` |
+| `POST /api/internal/events`, `/outbox/drain`, `/offers/expire`, `/postings/expire`, `/matches/retry` | event/cron | T607/T609. `/offers/expire` also expires past postings. |
 | `POST /reports` | `profile:write` | |
 
 ---

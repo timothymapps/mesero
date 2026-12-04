@@ -6,7 +6,7 @@ export type RestaurantRole = 'OWNER' | 'MANAGER' | 'STAFF';
 
 const STAFF_SCOPES = ['shifts:read', 'staff:read'] as const;
 // search:read and postings:* (Marketplace) are owner/manager only: Marketplace cannot see memberships and trusts it.
-const MANAGER_SCOPES = ['shifts:read', 'shifts:write', 'staff:read', 'hours:read', 'availability:read', 'search:read', 'postings:read', 'postings:write'] as const;
+const MANAGER_SCOPES = ['shifts:read', 'shifts:write', 'staff:read', 'hours:read', 'availability:read', 'search:read', 'postings:read', 'postings:write', 'offers:read', 'offers:write', 'matches:read'] as const;
 
 /** Scopes for acting inside a restaurant with an ACTIVE membership of `role`. */
 export function restaurantScopes(role: RestaurantRole): readonly string[] {
@@ -30,7 +30,7 @@ export function restaurantContext(
 export function workerContext(userId: string, requestId?: string): CallContext {
   return {
     userId,
-    scopes: ['availability:read', 'availability:write', 'imports:write', 'profile:read', 'profile:write'],
+    scopes: ['availability:read', 'availability:write', 'imports:write', 'profile:read', 'profile:write', 'offers:read', 'offers:write', 'matches:read'],
     ...(requestId ? { requestId } : {}),
   };
 }

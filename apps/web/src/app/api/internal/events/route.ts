@@ -1,7 +1,9 @@
 // Inbound events from QStash (T211). Signature verified (current + next key, subject = this URL); fails closed.
-// Core subscribes to no other service's events yet; deliveries are acknowledged and ignored.
+// marketplace.match.confirmed creates the BOOKING contact grant (T609); other types are acknowledged and ignored.
 import { eventsIngestRoute, verifyQStashSignature } from '@mesero/events';
+import { db } from 'lib/db';
 import { env } from 'lib/env';
+import { handleCoreEvent } from '../../../../server/events/consumer';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,5 +19,5 @@ export const POST = eventsIngestRoute({
       url: `${cfg.APP_URL.replace(/\/$/, '')}/api/internal/events`,
     });
   },
-  handle: async () => 'ignored',
+  handle: (event) => handleCoreEvent(db(), event, { grantAfterShiftDays: env().CONTACT_GRANT_AFTER_SHIFT_DAYS }),
 });
