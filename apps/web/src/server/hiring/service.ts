@@ -54,6 +54,7 @@ async function membershipEvent(
       restaurantId: m.restaurantId,
       engagement: m.engagement,
       displayName: user.name,
+      role: m.role,
     },
   });
 }

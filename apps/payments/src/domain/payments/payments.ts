@@ -278,7 +278,14 @@ async function fail(deps: PaymentDeps, paymentId: string, intentId: string | nul
       aggregateId: p.id,
       aggregateVersion: p.version,
       tenantId: p.restaurantId,
-      data: { matchId: p.matchId, restaurantId: p.restaurantId, cents: p.totalChargeCents ?? 0 },
+      // cents is the whole charge (pay + fee); autoPaid and shiftEndAt let Notifications word the owner message (T1106).
+      data: {
+        matchId: p.matchId,
+        restaurantId: p.restaurantId,
+        cents: p.totalChargeCents ?? 0,
+        autoPaid: p.autoPaid,
+        shiftEndAt: p.shiftEndAt.toISOString(),
+      },
     });
   });
 }

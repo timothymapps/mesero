@@ -129,3 +129,51 @@ describe('notificationsFor', () => {
     expect(text).not.toMatch(/\+1\d{10}/);
   });
 });
+
+describe('payments.charge.failed (T1106)', () => {
+  const PAID_SHIFT_END = '2026-12-05T03:00:00.000Z'; // Friday 4 Dec, 11:00 p. m. in Puerto Rico
+  const O1 = '00000000-0000-4000-8000-0000000000f1';
+  const O2 = '00000000-0000-4000-8000-0000000000f2';
+  const failed = (over: Record<string, unknown> = {}) =>
+    ev('payments.charge.failed', { matchId: randomUUID(), restaurantId: R, cents: 1600, autoPaid: true, shiftEndAt: PAID_SHIFT_END, ...over });
+
+  it('an automatic charge says so, with the amount, the shift day and where to fix the card', () => {
+    const [n] = notificationsFor(failed(), [O1]);
+    expect(n!.userId).toBe(O1);
+    expect(n!.message).toEqual({
+      template: 'payment.auto_charge_failed',
+      title: 'No cobramos el pago automático',
+      body: 'No pudimos cobrar el pago automático de $16.00 (turno del viernes, 4 de diciembre). Revisa tu tarjeta en Pagos.',
+      url: `/payments/${R}`,
+      urgent: true,
+    });
+  });
+
+  it('a charge that was not automatic uses the plain wording', () => {
+    const [n] = notificationsFor(failed({ autoPaid: false }), [O1]);
+    expect(n!.message.template).toBe('payment.charge_failed');
+    expect(n!.message.body).toBe('No pudimos cobrar $16.00 (turno del viernes, 4 de diciembre). Revisa tu tarjeta en Pagos.');
+  });
+
+  it('an older event without autoPaid or shiftEndAt still reads (plain wording, no shift day)', () => {
+    const [n] = notificationsFor(ev('payments.charge.failed', { matchId: randomUUID(), restaurantId: R, cents: 900 }), [O1]);
+    expect(n!.message.body).toBe('No pudimos cobrar $9.00. Revisa tu tarjeta en Pagos.');
+  });
+
+  it('goes to every owner given and to nobody else; no owners means no message', () => {
+    expect(notificationsFor(failed(), [O1, O2]).map((n) => n.userId)).toEqual([O1, O2]);
+    expect(notificationsFor(failed(), [])).toEqual([]);
+    expect(notificationsFor(failed())).toEqual([]);
+  });
+
+  it('the message names no worker, phone or card', () => {
+    // Title and body only: the link carries the restaurant id, which has digits of its own.
+    const text = notificationsFor(failed({ autoPaid: true }), [O1])
+      .map((n) => `${n.message.title} ${n.message.body}`)
+      .join(' ');
+    expect(text).not.toContain(W);
+    expect(text).not.toMatch(/\+\d/);
+    expect(text).not.toMatch(/\d{4}/); // no card digits, no phone digits
+    expect(text).not.toMatch(/\bcard\b|\bvisa\b|mastercard|\bpm_/i); // "tarjeta" is the word we use for the card in the copy
+  });
+});

@@ -121,7 +121,11 @@ A card dispute (chargeback, `charge.dispute.created`) raises `CHARGEBACK` for ma
   concurrent change (CONFLICT) leave it PENDING for the owner; any other error answers 500 so QStash redelivers, and
   the idempotency key `mesero:charge:<id>:<attempt>` keeps a retry from charging twice.
 - A declined card or a missing card takes the normal FAILED path (§2: the worker is still paid; the restaurant is
-  held). Known gap: the owner is not notified of a failed charge yet (Notifications only handles payouts).
+  held). Notifications then tells every active OWNER of the restaurant (T1106, `payments.charge.failed` with
+  `autoPaid: true`): "No pudimos cobrar el pago automático de $16.00 (turno del viernes, 4 de diciembre). Revisa tu
+  tarjeta en Pagos.", linking to `/payments/<restaurantId>`. A charge that was not automatic gets the same message
+  without "el pago automático". Recipients come from Notifications' `restaurant_owner` table, fed by
+  `core.membership.activated/ended` with `role: OWNER`; the message names no worker, phone or card.
 - Disputes are unchanged (§5.3): the window is measured from the shift's end (`shiftEndAt`), so an auto-paid
   payment can still be disputed by either side within it; a dispute records and alerts, it moves no money.
 - The owner's worker checklist is built from the restaurant's last 200 charges and matches.
@@ -189,7 +193,8 @@ Failed charge (default policy): L1, then L4 (worker paid from platform cash). `R
 
 Consumed: `marketplace.match.completed` (P1).
 Emitted (outbox): `payments.charge.succeeded`, `payments.charge.failed` (Marketplace: posting suspension;
-Notifications: the restaurant), `payments.payout.created` (Notifications: the worker; Marketplace: match `PAID`).
+Notifications: the restaurant's owners; payload `cents`, `autoPaid`, `shiftEndAt` (T1106)),
+`payments.payout.created` (Notifications: the worker; Marketplace: match `PAID`).
 
 ## 10. Additions to schema §5
 

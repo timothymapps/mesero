@@ -1,12 +1,12 @@
 // Who is told about an event, and what they are told (T700). Pure: no I/O.
 //
-// Recipients are the people named in the payload. Restaurant-side recipients (an owner told that a worker
-// applied or accepted) need a membership-role read model that Notifications does not have yet, so those
-// events have no recipient for now (MIGRATION_STATE follow-up). `marketplace.posting.*` ("matching workers")
-// also waits: choosing workers is Marketplace's recommendation job, not something to recompute here.
+// Recipients are the people named in the payload, except `payments.charge.failed`, which goes to the restaurant's
+// owners (the `restaurant_owner` read model, passed in by the caller). Other restaurant-side events (an owner told
+// that a worker applied or accepted) still have no recipient (MIGRATION_STATE follow-up). `marketplace.posting.*`
+// ("matching workers") also waits: choosing workers is Marketplace's recommendation job, not something to recompute.
 //
-// Messages carry no personal data: no names, no phone numbers, no amounts beyond the hourly rate the worker
-// was offered. Every message links to the page where the person can act.
+// Messages carry no personal data: no names, no phone numbers, no card details. Money messages show the amount
+// of the charge, nothing more. Every message links to the page where the person can act.
 import { EVENT_PAYLOADS, type EventEnvelope, type EventType } from '@mesero/contracts';
 
 export interface Message {
@@ -43,6 +43,18 @@ function rate(cents: number): string {
   return `$${(cents / 100).toFixed(2)}/h`;
 }
 
+function money(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/** "viernes, 4 de diciembre" in Puerto Rico time: the day of the shift a charge was for. */
+const SHIFT_DAY = new Intl.DateTimeFormat('es-PR', {
+  timeZone: 'America/Puerto_Rico',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
 type Payload<T extends EventType> = ReturnType<(typeof EVENT_PAYLOADS)[T]['parse']>;
 
 function parse<T extends EventType>(type: T, data: unknown): Payload<T> {
@@ -53,8 +65,37 @@ function one(userId: string | null | undefined, message: Message): Notification[
   return userId ? [{ userId, message }] : [];
 }
 
-/** The notifications an event produces; empty for types Notifications does not tell anyone about. */
-export function notificationsFor(event: EventEnvelope): Notification[] {
+/**
+ * A failed restaurant charge (T1105, T1106). Names no worker, phone or card: the amount, the day of the shift when
+ * known, and where to fix the card. Automatic charges say so, because the owner never confirmed those hours.
+ */
+export function chargeFailedMessage(c: Payload<'payments.charge.failed'>): Message {
+  const amount = money(c.cents);
+  const shift = c.shiftEndAt ? ` (turno del ${SHIFT_DAY.format(new Date(c.shiftEndAt))})` : '';
+  const url = `/payments/${c.restaurantId}`;
+  if (c.autoPaid) {
+    return {
+      template: 'payment.auto_charge_failed',
+      title: 'No cobramos el pago automático',
+      body: `No pudimos cobrar el pago automático de ${amount}${shift}. Revisa tu tarjeta en Pagos.`,
+      url,
+      urgent: true,
+    };
+  }
+  return {
+    template: 'payment.charge_failed',
+    title: 'No pudimos cobrar un pago',
+    body: `No pudimos cobrar ${amount}${shift}. Revisa tu tarjeta en Pagos.`,
+    url,
+    urgent: true,
+  };
+}
+
+/**
+ * The notifications an event produces; empty for types Notifications does not tell anyone about.
+ * `ownerIds` are the restaurant's active owners; only `payments.charge.failed` reads them.
+ */
+export function notificationsFor(event: EventEnvelope, ownerIds: readonly string[] = []): Notification[] {
   switch (event.type) {
     case 'core.membership.activated': {
       const m = parse(event.type, event.data);
@@ -193,6 +234,11 @@ export function notificationsFor(event: EventEnvelope): Notification[] {
         url: '/applications',
         urgent: false,
       });
+    }
+    case 'payments.charge.failed': {
+      const c = parse(event.type, event.data);
+      const message = chargeFailedMessage(c);
+      return ownerIds.map((userId) => ({ userId, message }));
     }
     default:
       return [];

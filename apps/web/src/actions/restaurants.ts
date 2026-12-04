@@ -16,7 +16,7 @@ import {
   updateRestaurantInputSchema,
 } from '../components/Forms/restaurantSchemas';
 import { AuthzError, requireOwner } from '../server/authz';
-import { emitRestaurantUpdated } from '../server/events/core-events';
+import { emitOwnerActivated, emitRestaurantUpdated } from '../server/events/core-events';
 import { outboxFor } from '../server/events/outbox';
 import { INVITE_TTL_DAYS, invitePath, newInviteToken } from '../server/invites/token';
 import { uploadDeps } from '../server/uploads';
@@ -106,7 +106,7 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
             isListed: false,
           },
         });
-        await tx.membership.create({
+        const owner = await tx.membership.create({
           data: {
             userId: user.id,
             restaurantId: created.id,
@@ -116,6 +116,7 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
           },
         });
         await emitRestaurantUpdated(outboxFor(prisma, tx), created);
+        await emitOwnerActivated(outboxFor(prisma, tx), owner, user.name);
         return created;
       });
       return { ok: true, restaurantId: restaurant.id, slug: restaurant.slug };

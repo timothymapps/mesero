@@ -66,6 +66,12 @@ run('membership consumer (real Postgres)', () => {
     expect(await status()).toMatchObject({ status: 'ENDED' });
   });
 
+  it('T1106 an OWNER membership is announced for Notifications but never becomes a StaffRef', async () => {
+    const owner = { membershipId: MEMBERSHIP, userId: USER, restaurantId: R, engagement: 'PERMANENT', displayName: 'Ana Ruiz', role: 'OWNER' };
+    expect(await handleEvent(t.prisma, envelope('core.membership.activated', 1, owner))).toBe('ignored');
+    expect(await status()).toBeUndefined();
+  });
+
   it('an unrelated event type is ignored', async () => {
     expect(await handleEvent(t.prisma, envelope('workforce.shift.changed', 1, { anything: true }))).toBe('ignored');
     expect(await status()).toBeUndefined();

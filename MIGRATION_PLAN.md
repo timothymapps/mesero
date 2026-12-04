@@ -758,6 +758,20 @@ offered) a restaurant's gig shares the worker card with that restaurant even whe
   11. `docs/payments.md`: decision row, P1 sets `autoPaid`, the automatic P2 path, interaction with disputes (dispute window unchanged; dispute on an auto-paid payment records and alerts, moves no money).
 - **Verify:** payments tests with the Stripe fake: OFF → PENDING, no Stripe call; ALL → one charge (key `:0`), SUCCEEDED, ledger balanced, one transfer, redelivered event (same and new event id) charges nothing more; SELECTED → listed worker auto-paid, unlisted not; setting changed after completion leaves existing payments alone; enabling without a card → 422, nothing saved; declined card → FAILED + `payments.charge.failed` + worker transfer still created; MANAGER token → 403 on PUT, tenant mismatch → `FORBIDDEN_TENANT`. Web: card hidden for MANAGER/STAFF, action refuses MANAGER. `prisma migrate diff` empty; matrix row **E36** green; payments + web + contracts green.
 
+### T1106 · HAIKU · Notify the owner when a charge fails
+- **Depends on:** T1105 (`payment.auto_paid`, the automatic P2 path)
+- **Files:** `packages/contracts/src/events.ts`, `apps/web/src/actions/restaurants.ts`, `apps/web/src/server/events/core-events.ts`, `apps/web/src/server/hiring/service.ts`, `apps/workforce/src/server/events/consumer.ts`, `apps/payments/src/domain/payments/payments.ts`, `apps/notifications/prisma/{schema.prisma,migrations/20261207000000_restaurant_owner/**}`, `apps/notifications/src/domain/{templates.ts,notify.ts}`, `apps/notifications/src/acceptance/E37.test.ts`, `docs/payments.md`
+- **Decision (owner, 2026-12-04):** when a restaurant's charge fails, every active OWNER is told on their enabled channels (push, then SMS, as the preference system allows). Automatic charges say so. No worker, phone or card in the text.
+- **Steps:**
+  1. Contracts (additive): `Membership` payload gets optional `role`; `payments.charge.failed` gets `autoPaid` (default false) and optional `shiftEndAt`. Old events still parse.
+  2. Core: the owner created with a restaurant emits `core.membership.activated` with `role: 'OWNER'` (`emitOwnerActivated`; it did not emit before). Hiring's membership events carry `role`.
+  3. Workforce ignores OWNER memberships: owners are not on the roster, so its behaviour does not change.
+  4. Payments `fail()` puts `autoPaid` and `shiftEndAt` on `payments.charge.failed` (`cents` is already the whole charge).
+  5. Notifications: additive table `restaurant_owner` (membership, restaurant, user, active), written from `core.membership.activated/ended` with role OWNER (no message to the owner). `payments.charge.failed` goes to the restaurant's active owners, read from that table when the event arrives: template `payment.auto_charge_failed` or `payment.charge_failed`, urgent, link `/payments/<restaurantId>`, es-PR copy in `templates.ts`.
+  6. Dedupe: `consumeOnce` by event id (a redelivery is `duplicate`), and the `(eventId, userId, channel)` unique key.
+  7. `docs/payments.md` §5.3a: the known-gap sentence is replaced; §9 names the owners as the recipients.
+- **Verify:** notifications: automatic vs plain wording, owner-only recipients, no phone or card digits in text, redelivery sends once, a deactivated owner is not told (matrix row **E37**); payments: `charge.failed` carries `cents`, `autoPaid`, `shiftEndAt`; `prisma migrate diff` for notifications empty; contracts, payments, notifications, workforce and web green. **Not covered:** owners of restaurants created before this card have no `restaurant_owner` row until a backfill, so they are not told.
+
 **Done when:** an owner can see who is applying (name, rating, positions, photo) and gig cards show the restaurant's logo; workers choose their own photo; an owner can turn on Pago automático.
 
 ---

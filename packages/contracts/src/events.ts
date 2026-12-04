@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Cents, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
-import { Engagement, GrantReason, OfferKind, PositionCode, TipPolicy } from './enums';
+import { Engagement, GrantReason, OfferKind, PositionCode, Role, TipPolicy } from './enums';
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
 export const EventEnvelope = z.object({
@@ -33,6 +33,8 @@ const Membership = z.object({
   restaurantId: Id,
   engagement: Engagement,
   displayName: z.string(),
+  /** Optional so events emitted before T1106 still parse. OWNER memberships are announced so Notifications can find owners. */
+  role: Role.optional(),
 });
 const ContactGrant = z.object({ grantId: Id, restaurantId: Id, workerUserId: Id, reason: GrantReason });
 const Shift = z.object({
@@ -121,7 +123,11 @@ export const EVENT_PAYLOADS = {
   }),
   'marketplace.rating.created': z.object({ matchId: Id, stars: z.number().int().min(1).max(5) }),
   'payments.charge.succeeded': Charge,
-  'payments.charge.failed': Charge,
+  /** autoPaid and shiftEndAt are additive (T1106): older producers omit them, so the defaults keep them valid. */
+  'payments.charge.failed': Charge.extend({
+    autoPaid: z.boolean().default(false),
+    shiftEndAt: IsoDateTime.optional(),
+  }),
   'payments.payout.created': z.object({ matchId: Id, workerUserId: Id, cents: Cents }),
   /** Something needs a person (T805): ledger/Stripe mismatch, a dispute, a chargeback. Ids only, no personal data. */
   'payments.alert.raised': z.object({
