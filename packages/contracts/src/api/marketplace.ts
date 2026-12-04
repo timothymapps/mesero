@@ -143,6 +143,8 @@ export const MatchDto = z.object({
   workerUserId: Id,
   shiftId: Id.nullable(),
   status: MatchStatus,
+  /** FAILED only: WORKER_BUSY | SHIFT_UNAVAILABLE | SHIFT_TAKEN. */
+  failureReason: z.string().max(200).nullable().optional(),
   startAt: IsoDateTime,
   endAt: IsoDateTime,
   hourlyRateCents: RateCents,

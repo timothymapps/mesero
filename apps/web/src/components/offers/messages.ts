@@ -1,0 +1,86 @@
+// Spanish copy for offer, application and posting actions (T610). Pure: safe to import from client components.
+// Actions return codes only; raw service text is never shown.
+import type { MatchStatus } from '@mesero/contracts';
+import { esPR } from '@mesero/ui/i18n';
+
+export type ResultKey = 'posted' | 'cancelled' | 'accepted' | 'declined' | 'applied' | 'offered';
+export type ErrorScope = 'posting' | 'cancel' | 'ownerResponse' | 'workerResponse' | 'apply' | 'offer';
+
+/** What a server action returned to its form. `matchStatus` is set when an accept created a match. */
+export type ActionResult = { ok: true; key: ResultKey; matchStatus?: MatchStatus | null; matchReason?: string } | { ok: false; scope: ErrorScope; code: string } | null;
+
+const T = esPR.offers;
+
+/** Copy for a match after an accept. `matchReason` is only WORKER_BUSY when the service says so; otherwise the generic failure. */
+export function matchMessage(status: MatchStatus, matchReason?: string): string | null {
+  if (status === 'CONFIRMED') return T.match.CONFIRMED;
+  if (status === 'RESERVING') return T.match.RESERVING;
+  if (status === 'FAILED') return matchReason === 'WORKER_BUSY' ? T.match.FAILED_BUSY : T.match.FAILED;
+  return null;
+}
+
+export function postingErrorMessage(code: string): string {
+  const copy = T.errors.posting;
+  if (code === 'RATE_BELOW_MINIMUM') return copy.RATE_BELOW_MINIMUM;
+  if (code === 'UNPROCESSABLE') return copy.UNPROCESSABLE;
+  if (code === 'VALIDATION') return copy.VALIDATION;
+  if (code === 'FORBIDDEN' || code === 'NOT_FOUND') return T.errors.forbidden;
+  return copy.UNAVAILABLE;
+}
+
+export function cancelErrorMessage(code: string): string {
+  return code === 'CONFLICT' ? T.errors.cancel.CONFLICT : T.errors.unavailable;
+}
+
+export function ownerResponseErrorMessage(code: string): string {
+  if (code === 'CONFLICT') return T.errors.ownerResponse.CONFLICT;
+  if (code === 'FORBIDDEN' || code === 'NOT_FOUND') return T.errors.forbidden;
+  return T.errors.unavailable;
+}
+
+export function workerResponseErrorMessage(code: string): string {
+  if (code === 'PAYOUTS_NOT_ENABLED') return T.errors.workerResponse.PAYOUTS_NOT_ENABLED;
+  if (code === 'CONFLICT') return T.errors.workerResponse.CONFLICT;
+  return T.errors.unavailable;
+}
+
+export function applyErrorMessage(code: string): string {
+  const copy = T.errors.apply;
+  if (code === 'CONFLICT') return copy.CONFLICT;
+  if (code === 'UNPROCESSABLE') return copy.UNPROCESSABLE;
+  if (code === 'NOT_FOUND') return copy.NOT_FOUND;
+  if (code === 'PAYOUTS_NOT_ENABLED') return copy.PAYOUTS_NOT_ENABLED;
+  return T.errors.unavailable;
+}
+
+export function offerErrorMessage(code: string): string {
+  if (code === 'CONFLICT') return T.errors.offer.CONFLICT;
+  if (code === 'NOT_FOUND') return T.errors.offer.NOT_FOUND;
+  return T.errors.unavailable;
+}
+
+/** The line shown under a form after its action ran. Null before the first submit. */
+export function resultMessage(result: ActionResult): string | null {
+  if (!result) return null;
+  if (!result.ok) {
+    switch (result.scope) {
+      case 'posting':
+        return postingErrorMessage(result.code);
+      case 'cancel':
+        return cancelErrorMessage(result.code);
+      case 'ownerResponse':
+        return ownerResponseErrorMessage(result.code);
+      case 'workerResponse':
+        return workerResponseErrorMessage(result.code);
+      case 'apply':
+        return applyErrorMessage(result.code);
+      case 'offer':
+        return offerErrorMessage(result.code);
+    }
+  }
+  if (result.matchStatus) {
+    const m = matchMessage(result.matchStatus, result.matchReason);
+    if (m) return m;
+  }
+  return T.results[result.key === 'accepted' || result.key === 'declined' ? 'saved' : result.key];
+}

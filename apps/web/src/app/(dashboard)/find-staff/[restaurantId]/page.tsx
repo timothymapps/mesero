@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { WorkerCardDto } from '@mesero/contracts';
+import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { formatWindow } from 'components/gigs/format';
 import { findStaffErrorMessage } from 'components/find-staff/errors';
 import { FindStaffFilters } from 'components/find-staff/FindStaffFilters';
 import { hrefWithCursor, parseFilters, readFilterValues, type SearchParamsLike } from 'components/find-staff/query';
 import { WorkerCard } from 'components/find-staff/WorkerCard';
+import type { OpenPostingOption } from 'components/offers/OfferWorkerControl';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError } from 'server/clients';
@@ -58,6 +60,18 @@ export default async function FindStaffPage({ params, searchParams }: FindStaffP
     }
   }
 
+  // Open postings for the "Ofrecer turno" control. A failed lookup hides the control instead of showing an empty list.
+  let offerPostings: OpenPostingOption[] | null = null;
+  try {
+    const open = await marketplace().listPostings(restaurantContext({ userId: user.id, restaurantId, role: membership.role }), {
+      restaurantId,
+      status: 'OPEN',
+    });
+    offerPostings = open.map((p) => ({ id: p.id, label: `${POSITION_LABELS[p.positionCode]} · ${formatWindow(p.startAt, p.endAt)}` }));
+  } catch (error) {
+    if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
+  }
+
   return (
     <section className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
@@ -79,7 +93,7 @@ export default async function FindStaffPage({ params, searchParams }: FindStaffP
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((worker) => (
             <li key={worker.userId}>
-              <WorkerCard worker={worker} />
+              <WorkerCard worker={worker} offer={offerPostings ? { restaurantId, postings: offerPostings } : undefined} />
             </li>
           ))}
         </ul>

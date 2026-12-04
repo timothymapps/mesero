@@ -23,6 +23,7 @@ vi.mock('next/headers', () => ({
 }));
 
 vi.mock('lib/session', () => ({ getSession: async () => state.user }));
+vi.mock('components/offers/ApplyButton', () => ({ ApplyButton: ({ postingId }: { postingId: string }) => <button type="button">{`apply:${postingId}`}</button> }));
 
 vi.mock('../../../../server/clients/gigs', async (importOriginal) => ({ visitorIpOf: (await importOriginal<typeof import('../../../../server/clients/gigs')>()).visitorIpOf, getGig }));
 
@@ -72,10 +73,11 @@ describe('/gigs/[id] page', () => {
     expect(screen.getByText('Las propinas se manejan fuera de la app.')).toBeInTheDocument();
   });
 
-  it('links Aplicar to the gig when signed in', async () => {
+  it('shows the apply button instead of a link when signed in', async () => {
     state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
     render(await GigPage({ params: params('g1') }));
-    expect(screen.getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/gigs/g1');
+    expect(screen.getByRole('button', { name: 'apply:g1' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Aplicar' })).toBeNull();
   });
 
   it('shows the rate-limit message without a not-found page', async () => {
