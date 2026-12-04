@@ -1,0 +1,147 @@
+// Marketplace → Workforce (T607): the open GIG shift behind every posting. One gateway per request, bound to the
+// acting owner/manager and the restaurant; every call mints a short-lived ES256 token (iss marketplace,
+// aud workforce, sub = acting user, tenant = restaurant). Workforce decides from scopes alone, so Marketplace only
+// calls it for callers that already hold postings:write for that tenant (Core gives that to OWNER/MANAGER only).
+// Anything that is not the expected success is UNAVAILABLE to the caller, except Workforce's own client errors
+// (4xx problem codes), which are passed through so the owner sees the real reason.
+import { createHash } from 'node:crypto';
+import { POSITION_LABELS, PositionList, ShiftDto, type PositionCode } from '@mesero/contracts';
+import { signServiceToken } from '@mesero/service-auth';
+import { MarketplaceError } from '../server/errors';
+
+export const WORKFORCE_TIMEOUT_MS = 5_000;
+
+export interface GigShiftInput {
+  restaurantId: string;
+  positionCode: PositionCode;
+  startAt: string;
+  endAt: string;
+  hourlyRateCents: number;
+  note?: string;
+}
+
+/** What postings need from Workforce. */
+export interface WorkforceGateway {
+  /** Creates (or, for a repeated key, returns) the open GIG shift. */
+  createGigShift(input: GigShiftInput, idempotencyKey: string): Promise<{ shiftId: string }>;
+  /** Cancels the shift; already-cancelled is success. */
+  cancelShift(shiftId: string): Promise<void>;
+}
+
+export interface HttpWorkforceOptions {
+  baseUrl: string;
+  privateKeyPem: string;
+  actorUserId: string;
+  tenantId: string;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/** Workforce shift idempotency key derived from the posting request's key (UUID shaped, deterministic). */
+export function shiftKeyFor(postingKey: string): string {
+  const h = createHash('sha256').update(`posting-shift:${postingKey}`).digest('hex');
+  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+const PASS_THROUGH = new Set(['VALIDATION', 'FORBIDDEN', 'FORBIDDEN_TENANT', 'IDEMPOTENCY_CONFLICT', 'CONFLICT', 'NOT_FOUND', 'UNPROCESSABLE']);
+
+export class HttpWorkforce implements WorkforceGateway {
+  private readonly base: string;
+  private readonly doFetch: typeof fetch;
+
+  constructor(private readonly opts: HttpWorkforceOptions) {
+    this.base = `${opts.baseUrl.replace(/\/+$/, '')}/api/v1`;
+    this.doFetch = opts.fetch ?? fetch;
+  }
+
+  private async call(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<Response> {
+    const token = await signServiceToken({
+      privateKeyPem: this.opts.privateKeyPem,
+      iss: 'marketplace',
+      aud: 'workforce',
+      sub: this.opts.actorUserId,
+      tenant: this.opts.tenantId,
+      scope: ['shifts:read', 'shifts:write'],
+      ttlSeconds: 60,
+    });
+    try {
+      return await this.doFetch(`${this.base}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+          ...extra,
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(this.opts.timeoutMs ?? WORKFORCE_TIMEOUT_MS),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new MarketplaceError('UNAVAILABLE');
+    }
+  }
+
+  /** Maps a non-success response: Workforce client errors keep their code (no detail), the rest is UNAVAILABLE. */
+  private async fail(res: Response): Promise<never> {
+    if (res.status >= 400 && res.status < 500) {
+      const problem = (await res.json().catch(() => null)) as { code?: unknown } | null;
+      if (typeof problem?.code === 'string' && PASS_THROUGH.has(problem.code)) {
+        throw new MarketplaceError(problem.code as 'VALIDATION');
+      }
+    }
+    throw new MarketplaceError('UNAVAILABLE');
+  }
+
+  private async positionId(restaurantId: string, code: PositionCode): Promise<string> {
+    const find = async () => {
+      const res = await this.call('GET', `/positions?restaurantId=${encodeURIComponent(restaurantId)}`);
+      if (res.status !== 200) return this.fail(res);
+      const list = PositionList.safeParse(await res.json());
+      if (!list.success) throw new MarketplaceError('UNAVAILABLE');
+      return list.data.items.find((p) => p.code === code)?.id;
+    };
+    const existing = await find();
+    if (existing) return existing;
+    const res = await this.call('POST', '/positions', { restaurantId, code, name: POSITION_LABELS[code] });
+    if (res.status === 201) {
+      const body = (await res.json().catch(() => null)) as { id?: unknown } | null;
+      if (typeof body?.id === 'string') return body.id;
+      throw new MarketplaceError('UNAVAILABLE');
+    }
+    // Another request created it first.
+    if (res.status === 409) {
+      const again = await find();
+      if (again) return again;
+    }
+    return this.fail(res);
+  }
+
+  async createGigShift(input: GigShiftInput, idempotencyKey: string): Promise<{ shiftId: string }> {
+    const positionId = await this.positionId(input.restaurantId, input.positionCode);
+    const res = await this.call(
+      'POST',
+      '/shifts',
+      {
+        restaurantId: input.restaurantId,
+        positionId,
+        startAt: input.startAt,
+        endAt: input.endAt,
+        source: 'GIG',
+        hourlyRateCents: input.hourlyRateCents,
+        ...(input.note ? { note: input.note } : {}),
+      },
+      { 'idempotency-key': idempotencyKey },
+    );
+    if (res.status !== 201 && res.status !== 200) return this.fail(res);
+    const shift = ShiftDto.safeParse(await res.json());
+    if (!shift.success || shift.data.restaurantId !== input.restaurantId) throw new MarketplaceError('UNAVAILABLE');
+    return { shiftId: shift.data.id };
+  }
+
+  async cancelShift(shiftId: string): Promise<void> {
+    const res = await this.call('DELETE', `/shifts/${encodeURIComponent(shiftId)}`);
+    if (res.status === 200 || res.status === 404) return; // 404: never existed for this tenant; nothing to cancel
+    return this.fail(res);
+  }
+}

@@ -26,6 +26,11 @@ run('marketplace constraints (real Postgres)', () => {
     await t.query(
       'DELETE FROM rating; DELETE FROM match; DELETE FROM offer; DELETE FROM posting; DELETE FROM worker_profile; DELETE FROM report; DELETE FROM block; DELETE FROM recommendation',
     );
+    await t.query(
+      `INSERT INTO restaurant_public (restaurant_id, name, slug, town_code, tip_policy, is_listed, version, updated_at)
+       VALUES ($1, 'La Placita', 'la-placita', 'SAN_JUAN', 'POOLED', true, 1, now()) ON CONFLICT DO NOTHING`,
+      [R],
+    );
   });
 
   /** Runs SQL expecting a failure; returns { code, constraint }. */
@@ -80,6 +85,15 @@ run('marketplace constraints (real Postgres)', () => {
   }
 
   describe('posting', () => {
+    it('needs the restaurant in the local read model (FK)', async () => {
+      expect(
+        await fails(
+          `INSERT INTO posting (id, restaurant_id, shift_id, position_code, start_at, end_at, hourly_rate_cents, tip_policy)
+           VALUES ($1, '00000000-0000-4000-8000-0000000000ff', $2, 'SERVER', $3, $4, 1500, 'POOLED')`,
+          [randomUUID(), randomUUID(), START, END],
+        ),
+      ).toEqual({ code: '23503', constraint: 'posting_restaurant_id_fkey' });
+    });
     it('accepts a valid posting', async () => {
       await expect(posting()).resolves.toBeTypeOf('string');
     });
