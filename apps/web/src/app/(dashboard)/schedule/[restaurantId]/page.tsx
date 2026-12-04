@@ -39,6 +39,7 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
   const { from, to } = weekBounds(weekStart);
   const ctx = restaurantContext({ userId: user.id, restaurantId, role: membership.role });
   const copy = esPR.owner.schedule;
+  const positionsHref = `/restaurants/${restaurantId}/positions`;
 
   try {
     const [shifts, staff, positions] = await Promise.all([
@@ -68,6 +69,14 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
             {esPR.owner.findStaff.navLink}
           </Link>
         </nav>
+        {positions.items.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-gray-900">
+            <p>{copy.noPositionsBanner}</p>
+            <Link href={positionsHref} className="font-medium underline">
+              {copy.createPositions}
+            </Link>
+          </div>
+        ) : null}
         <ScheduleBoard
           key={weekStart}
           restaurantId={restaurantId}
@@ -75,6 +84,7 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
           initialShifts={shifts}
           staff={staff.items}
           positions={positions.items}
+          positionsHref={positionsHref}
         />
       </section>
     );

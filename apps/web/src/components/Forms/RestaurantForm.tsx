@@ -73,7 +73,7 @@ export function RestaurantForm(props: RestaurantFormProps) {
         setServerError(result.error);
         return;
       }
-      router.push(`/restaurants/${result.restaurantId}/settings`);
+      router.push(`/restaurants/${result.restaurantId}/positions?nuevo=1`);
       return;
     }
     const result = await updateRestaurant(props.restaurantId, values);
