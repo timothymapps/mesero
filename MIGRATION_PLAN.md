@@ -737,7 +737,25 @@ offered) a restaurant's gig shares the worker card with that restaurant even whe
   4. Rate limit uploads per user; document in the security review.
 - **Verify:** upload tests with a fake Blob client (type, size, membership, old blob deleted); matrix row **E35 · Owner uploads a logo; it shows on the gig board** and its test; demo walk-through. Needs the user to create the Blob store (G-item in `docs/go-live.md`).
 
-**Done when:** an owner can see who is applying (name, rating, positions, photo) and gig cards show the restaurant's logo; workers choose their own photo.
+### T1105 · HAIKU · Pago automático (automatic payment per worker)
+- **Depends on:** T1100 (`worker` summary on `MatchDto`), T1101 (`Avatar`)
+- **Files:** `apps/payments/prisma/{schema.prisma,migrations/20261211000000_auto_pay/**}`, `packages/contracts/src/api/payments.ts`, `apps/payments/src/domain/payments/{payments.ts,auto-pay.ts,reads.ts}`, `apps/payments/src/server/events/consumer.ts`, `apps/payments/src/app/api/v1/auto-pay/route.ts`, `apps/web/src/server/clients/{actor.ts,payments.ts}`, `apps/web/src/components/payments/{actions.ts,AutoPayCard.tsx}`, `apps/web/src/app/(dashboard)/payments/[restaurantId]/page.tsx`, `packages/ui/src/i18n/es-PR.ts`, `docs/payments.md`
+- **Decision (owner, 2026-12-04):** the restaurant OWNER picks Apagado (default) / Todos los trabajadores / Trabajadores seleccionados on Pagos. When it applies to the worker of a completed match, the proposed hours are confirmed and charged right away through the **same** confirm-and-charge path as "Confirmar horas" (no second charging path). It applies only to matches completed after it is turned on.
+- **Steps:**
+  1. Additive migration: `auto_pay_setting` (`restaurant_id` PK, `mode` enum `OFF | ALL | SELECTED`, `updated_by`, `updated_at`; no row = OFF), `auto_pay_worker` (`restaurant_id`, `worker_user_id`, composite PK, `added_at`), `payment.auto_paid boolean not null default false`.
+  2. Contracts: `AutoPayMode`; `AutoPaySettingDto = { mode, workerUserIds, hasPaymentMethod, updatedAt }`; `PutAutoPayBody = { mode, workerUserIds? }` (SELECTED needs 1–500 ids, OFF/ALL forbid ids); `ChargesDto.items[].autoPaid` (default false). No new event.
+  3. `auto-pay.ts`: get (`payments:read`, tenant = restaurantId else `FORBIDDEN_TENANT`); put (new scope `payments:autopay`, tenant check; ALL/SELECTED refused with 422 `fields.paymentMethod='required'` when the restaurant has no saved card; SELECTED ids must have a Payment row at that restaurant); upsert setting + replace worker rows in one `paymentsTx`; never touches existing payments.
+  4. `createFromMatch`: set `autoPaid` on create only (upsert keeps `update: {}`), from the setting and worker rows, inside the consumer transaction.
+  5. Extract `confirmAndCharge(deps, p, minutes?, reason?)` = `confirmWith` + `charge` (the pair `confirmPayment` runs) and use it from `confirmPayment`, `autoConfirm` and the new path.
+  6. Consumer: after `consumeOnce` returns processed or duplicate, `autoPayCompleted(deps, matchId)` runs only when `autoPaid && status=PENDING && confirmedAt=null && disputedAt=null`; VALIDATION/CONFLICT leave it PENDING for the owner (same rule as auto-confirm); other errors rethrow so QStash redelivers (verify the ingest route returns 5xx on throw). Stripe is called after the transaction commits; idempotency key `mesero:charge:<id>:<attempt>` as today.
+  7. Failure keeps the existing FAILED path (`payments.charge.failed` → Marketplace PaymentHold; the worker is still paid per T3). No new failure path. **Known gap (follow-up card, not here):** no owner notification on charge failure exists yet (Notifications templates only cover payouts).
+  8. Web: `restaurantScopes('OWNER')` adds `payments:autopay` (MANAGER/STAFF do not); client `autoPay` / `setAutoPay`; Server Action `setAutoPayAction` re-checks `requireUser` + `requireMembership(OWNER)`, validates ids against the worker list read from Payments.
+  9. Worker checklist: distinct workers from the restaurant's charges joined to the `worker` summary from marketplace matches (`role=restaurant`); Avatar, name, "Trabajó N turnos". Both lists are capped at 200 today: note it in the UI code and docs.
+  10. `AutoPayCard` on Pagos for OWNER only; disabled with a link to add a card when none; charged rows with `autoPaid` show a "Pago automático" badge. Copy in `es-PR.ts`.
+  11. `docs/payments.md`: decision row, P1 sets `autoPaid`, the automatic P2 path, interaction with disputes (dispute window unchanged; dispute on an auto-paid payment records and alerts, moves no money).
+- **Verify:** payments tests with the Stripe fake: OFF → PENDING, no Stripe call; ALL → one charge (key `:0`), SUCCEEDED, ledger balanced, one transfer, redelivered event (same and new event id) charges nothing more; SELECTED → listed worker auto-paid, unlisted not; setting changed after completion leaves existing payments alone; enabling without a card → 422, nothing saved; declined card → FAILED + `payments.charge.failed` + worker transfer still created; MANAGER token → 403 on PUT, tenant mismatch → `FORBIDDEN_TENANT`. Web: card hidden for MANAGER/STAFF, action refuses MANAGER. `prisma migrate diff` empty; matrix row **E36** green; payments + web + contracts green.
+
+**Done when:** an owner can see who is applying (name, rating, positions, photo) and gig cards show the restaurant's logo; workers choose their own photo; an owner can turn on Pago automático.
 
 ---
 
@@ -813,6 +831,7 @@ See `docs/plan/api.md` (authoritative).
 | E33 | New restaurant | owner adds positions on the positions screen, then creates a shift (T1002) |
 | E34 | Owner reviews an applicant | name, rating, positions and photo shown; never the phone (T1101) |
 | E35 | Owner uploads a logo | it shows on the gig board (T1104) |
+| E36 | Owner turns on Pago automático for a worker | their completed shift is charged and paid without confirming hours (T1105) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.
