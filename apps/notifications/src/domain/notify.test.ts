@@ -114,7 +114,9 @@ run('notification pipeline (real Postgres)', () => {
     now = LATE;
     await bus.publish(shiftEvent('workforce.shift.assigned', W));
     await bus.publish(shiftEvent('workforce.shift.cancelled', W));
-    const [normal, urgent] = await deliveries();
+    const rows = await deliveries();
+    const normal = rows.find((r) => r.template === 'shift.assigned');
+    const urgent = rows.find((r) => r.template === 'shift.cancelled');
     expect(normal!.sendAfter.toISOString()).toBe('2027-03-07T11:00:00.000Z');
     expect(urgent!.sendAfter.toISOString()).toBe(LATE.toISOString());
 
