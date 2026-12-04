@@ -1,0 +1,148 @@
+// Payments service schema (`payments`). Spec: docs/plan/schemas.md §5; design: docs/payments.md.
+// Connection URLs live in prisma.config.ts (migrations) and src/lib/db.ts (runtime).
+// Cross-service references are plain string columns with no foreign key (marked `ref:`).
+// Manual SQL in the init migration: the ledger_entry sign CHECK and the deferred balance trigger.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PaymentStatus {
+  PENDING
+  REQUIRES_ACTION
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum LedgerAccount {
+  RESTAURANT_RECEIVABLE
+  WORKER_PAYABLE
+  PLATFORM_FEE
+  STRIPE_FEES
+  PLATFORM_CASH
+  PLATFORM_LOSS // additive to §5: write-offs (refunds the platform absorbs, unpaid restaurant charges)
+}
+
+/// A worker's Stripe Express account.
+model ConnectedAccount {
+  userId           String   @id @map("user_id") // ref: core.user
+  stripeAccountId  String   @unique @map("stripe_account_id")
+  detailsSubmitted Boolean  @default(false) @map("details_submitted")
+  chargesEnabled   Boolean  @default(false) @map("charges_enabled")
+  payoutsEnabled   Boolean  @default(false) @map("payouts_enabled")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("connected_account")
+}
+
+/// A restaurant's Stripe customer and saved payment method (no card data is ever stored here).
+model CustomerRef {
+  restaurantId           String  @id @map("restaurant_id") // ref: core.restaurant
+  stripeCustomerId       String  @unique @map("stripe_customer_id")
+  defaultPaymentMethodId String? @map("default_payment_method_id")
+
+  @@map("customer_ref")
+}
+
+model Payment {
+  id                    String        @id @default(uuid())
+  matchId               String        @unique @map("match_id") // ref: marketplace.match
+  restaurantId          String        @map("restaurant_id") // ref: core.restaurant
+  workerUserId          String        @map("worker_user_id") // ref: core.user
+  hourlyRateCents       Int           @map("hourly_rate_cents") // frozen on the offer
+  scheduledMinutes      Int           @map("scheduled_minutes")
+  confirmedMinutes      Int?          @map("confirmed_minutes") // set at confirmation; defaults to scheduled
+  adjustmentReason      String?       @map("adjustment_reason")
+  payCents              Int?          @map("pay_cents") // rate * confirmedMinutes / 60 (packages/pricing)
+  feeCents              Int?          @map("fee_cents") // 0 while PLATFORM_FEE_ENABLED is off
+  totalChargeCents      Int?          @map("total_charge_cents") // payCents + feeCents
+  status                PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?       @unique @map("stripe_payment_intent_id")
+  stripeTransferId      String?       @unique @map("stripe_transfer_id")
+  failureCode           String?       @map("failure_code")
+  autoConfirmAt         DateTime?     @map("auto_confirm_at") @db.Timestamptz(3)
+  confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  disputedAt            DateTime?     @map("disputed_at") @db.Timestamptz(3)
+  version               Int           @default(0)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  entries               LedgerEntry[]
+
+  @@index([restaurantId, status])
+  @@index([workerUserId, status])
+  @@index([status, autoConfirmAt])
+  @@map("payment")
+}
+
+/// Double entry: for each paymentId the sum of debits equals the sum of credits (deferred trigger).
+model LedgerEntry {
+  id        String        @id @default(uuid())
+  paymentId String        @map("payment_id")
+  account   LedgerAccount
+  debit     Int           @default(0)
+  credit    Int           @default(0)
+  memo      String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  payment   Payment       @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@map("ledger_entry")
+}
+
+/// Stripe webhook events already applied (dedupe by Stripe's event id).
+model StripeEvent {
+  id          String   @id
+  type        String
+  source      String // PLATFORM | CONNECT
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@map("stripe_event")
+}
+
+// ── Shared tables (docs/plan/schemas.md "Shared tables") ──
+
+model OutboxEvent {
+  id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())
+  type             String
+  schemaVersion    Int       @default(1) @map("schema_version")
+  tenantId         String?   @map("tenant_id")
+  aggregateId      String    @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  payload          Json
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+
+  @@index([publishedAt, seq])
+  @@index([aggregateId, aggregateVersion])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId          String   @id @map("event_id")
+  aggregateId      String   @map("aggregate_id")
+  aggregateVersion Int      @map("aggregate_version")
+  processedAt      DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@index([aggregateId])
+  @@map("processed_event")
+}
+
+model IdempotencyKey {
+  key         String   @id
+  requestHash String   @map("request_hash")
+  status      Int
+  response    Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("idempotency_key")
+}
