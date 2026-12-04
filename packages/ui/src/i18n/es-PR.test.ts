@@ -21,7 +21,7 @@ describe('esPR dictionary', () => {
 
   it('exposes the top-level sections the public shell uses', () => {
     expect(Object.keys(esPR).sort()).toEqual(
-      ['about', 'auth', 'billing', 'common', 'errors', 'footer', 'gigs', 'home', 'legal', 'me', 'nav', 'owner', 'publicRestaurant', 'team'].sort(),
+      ['about', 'auth', 'billing', 'common', 'errors', 'footer', 'gigs', 'home', 'legal', 'me', 'nav', 'offers', 'owner', 'publicRestaurant', 'team'].sort(),
     );
   });
 });
