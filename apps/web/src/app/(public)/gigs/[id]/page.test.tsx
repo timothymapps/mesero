@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { PostingDto } from '@mesero/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  user: null as null | { id: string; name: string; phoneVerified: boolean; isPlatformAdmin: boolean },
+  result: null as null | { ok: true; data: PostingDto } | { ok: false; code: string },
+}));
+
+const getGig = vi.hoisted(() => vi.fn(async (_id: string, _opts?: unknown) => state.result));
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/navigation', () => ({
+  notFound: vi.fn(() => {
+    throw new Error('NEXT_NOT_FOUND');
+  }),
+}));
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+}));
+
+vi.mock('lib/session', () => ({ getSession: async () => state.user }));
+
+vi.mock('../../../../server/clients/gigs', async (importOriginal) => ({ visitorIpOf: (await importOriginal<typeof import('../../../../server/clients/gigs')>()).visitorIpOf, getGig }));
+
+import { notFound } from 'next/navigation';
+import GigPage, { generateMetadata } from './page';
+
+const gig: PostingDto = {
+  id: 'g1',
+  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'INDIVIDUAL', tipNote: null },
+  positionCode: 'COOK',
+  startAt: '2027-03-05T17:00:00.000Z',
+  endAt: '2027-03-05T21:00:00.000Z',
+  hourlyRateCents: 1800,
+  estimatedPayCents: 7200,
+  tipPolicy: 'INDIVIDUAL',
+  tipNote: null,
+  note: null,
+  status: 'OPEN',
+};
+
+const params = (id: string) => Promise.resolve({ id });
+
+describe('/gigs/[id] page', () => {
+  beforeEach(() => {
+    state.user = null;
+    state.result = { ok: true, data: gig };
+  });
+  afterEach(() => cleanup());
+
+  it('calls notFound for a gig Marketplace does not show publicly', async () => {
+    state.result = { ok: false, code: 'NOT_FOUND' };
+    await expect(GigPage({ params: params('oculto') })).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(notFound).toHaveBeenCalled();
+    const meta = await generateMetadata({ params: params('oculto') });
+    expect(meta.robots).toEqual({ index: false });
+  });
+
+  it('sets metadata from the restaurant and the position', async () => {
+    const meta = await generateMetadata({ params: params('g1') });
+    expect(meta.title).toBe('Cocinero/a en La Fonda');
+    expect(String(meta.description)).toContain('La Fonda');
+  });
+
+  it('links Aplicar to sign-in that returns to the gig when signed out', async () => {
+    render(await GigPage({ params: params('g1') }));
+    expect(screen.getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/login?next=/gigs/g1');
+    expect(screen.getByText('Las propinas se manejan fuera de la app.')).toBeInTheDocument();
+  });
+
+  it('links Aplicar to the gig when signed in', async () => {
+    state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
+    render(await GigPage({ params: params('g1') }));
+    expect(screen.getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/gigs/g1');
+  });
+
+  it('shows the rate-limit message without a not-found page', async () => {
+    state.result = { ok: false, code: 'RATE_LIMITED' };
+    render(await GigPage({ params: params('g1') }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Demasiadas búsquedas. Espera un minuto.');
+  });
+});

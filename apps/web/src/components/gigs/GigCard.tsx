@@ -1,0 +1,55 @@
+import Link from 'next/link';
+import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
+import { esPR } from '@mesero/ui/i18n';
+import { formatMoney, formatWindow } from './format';
+import { TipBadge } from './TipBadge';
+
+/** The Apply target: the detail page when signed in, otherwise sign-in that returns to the gig. */
+export function applyHref(gigId: string, signedIn: boolean): string {
+  return signedIn ? `/gigs/${gigId}` : `/login?next=/gigs/${gigId}`;
+}
+
+/** One gig on the board. Shows public fields only: never a street address or a phone number. */
+export function GigCard({ gig, signedIn }: { gig: PostingDto; signedIn: boolean }) {
+  const copy = esPR.gigs;
+  const town = townName(gig.restaurant.townCode) ?? gig.restaurant.townCode;
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+      <header className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold text-gray-900">{POSITION_LABELS[gig.positionCode]}</h2>
+        <p className="text-sm text-gray-700">
+          <Link href={`/r/${gig.restaurant.slug}`} className="font-medium underline">
+            {gig.restaurant.name}
+          </Link>
+          {` · ${town}`}
+        </p>
+      </header>
+      <p className="text-sm text-gray-800">{formatWindow(gig.startAt, gig.endAt)}</p>
+      <p className="text-sm text-gray-900">
+        <span className="font-semibold">{`${formatMoney(gig.hourlyRateCents)}${copy.perHour}`}</span>
+        {` · ${copy.estimatedPay}: ${formatMoney(gig.estimatedPayCents)}`}
+      </p>
+      <div>
+        <TipBadge policy={gig.tipPolicy} />
+      </div>
+      {gig.tipNote ? (
+        <p className="text-sm text-gray-700">
+          {copy.tipNote}: {gig.tipNote}
+        </p>
+      ) : null}
+      {gig.note ? (
+        <p className="text-sm text-gray-700">
+          {copy.note}: {gig.note}
+        </p>
+      ) : null}
+      <div>
+        <Link
+          href={applyHref(gig.id, signedIn)}
+          className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
+        >
+          {copy.apply}
+        </Link>
+      </div>
+    </article>
+  );
+}
