@@ -1,0 +1,25 @@
+{
+  "name": "@mesero/deploy-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/schedules.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mesero/env": "workspace:*",
+    "@mesero/eslint-config": "workspace:*",
+    "@mesero/tsconfig": "workspace:*",
+    "@mesero/vitest-config": "workspace:*",
+    "@types/node": "^22",
+    "@vercel/config": "^0.15.2",
+    "eslint": "^9",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

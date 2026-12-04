@@ -1,0 +1,67 @@
+# Release step (T903): apply database migrations with `prisma migrate deploy`, one job per service.
+# Migrations never run during the Vercel build. Each service uses its own migration role (DIRECT_URL, unpooled)
+# stored as a GitHub Environment secret; a service whose secret is not set yet is skipped, not failed.
+# Migrations must be backward compatible (expand, deploy, then contract) because Vercel deploys the apps
+# independently of this workflow. See docs/deploy.md.
+name: Release migrations
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub Environment to migrate
+        type: choice
+        options: [production, preview]
+        default: production
+
+concurrency:
+  group: release-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: migrate ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment || 'production' }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        app: [web, workforce, calendar, marketplace, payments, notifications]
+    env:
+      # e.g. MIGRATE_URL_MARKETPLACE: the marketplace migration role on the unpooled Neon host.
+      DIRECT_URL: ${{ secrets[format('MIGRATE_URL_{0}', matrix.app)] }}
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - name: Skip when the secret is not configured
+        id: gate
+        run: |
+          if [ -z "$DIRECT_URL" ]; then
+            echo "MIGRATE_URL_${{ matrix.app }} is not set for this environment; skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile --filter "@mesero/${{ matrix.app }}..."
+
+      - name: prisma migrate deploy
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm --filter "@mesero/${{ matrix.app }}" exec prisma migrate deploy

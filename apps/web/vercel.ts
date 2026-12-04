@@ -1,7 +1,5 @@
-// Vercel project config, evaluated at build time (replaces vercel.json so the drain schedule can come from env).
-import type { VercelConfig } from '@vercel/config/v1';
-import { crons } from './src/config/cron';
+// Vercel project config (T903): region, schedules. Shared across apps in packages/deploy-config; see docs/deploy.md.
+// Relative import on purpose: vercel.ts is evaluated at build time, outside the app bundle.
+import { vercelConfig } from '../../packages/deploy-config/src/schedules.ts';
 
-export const config: VercelConfig = {
-  crons: crons(process.env),
-};
+export const config = vercelConfig('web', process.env);
