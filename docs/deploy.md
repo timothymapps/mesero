@@ -37,6 +37,10 @@ variables each project needs: `docs/env.md` (generated, checked in CI).
    logos are dropped as "not allowed" and initials are shown. In development the web origin is
    `http://localhost:3000`, already allowed when `NODE_ENV=development`. Without the token, "Subir foto" and
    "Subir logo" are disabled with a message; nothing else changes.
+   **Set 2026-12-04** on the Vercel project `mesero` (production + preview):
+   `IMAGE_URL_HOSTS=lh3.googleusercontent.com,mesero-seven.vercel.app`. When the marketplace project exists, give it
+   the **same value**; when a custom domain is added, append it to both. Preview deployments get their own
+   `*.vercel.app` host (exact match only), so uploaded images show initials on previews unless that host is added.
 
 ## Schedules
 
