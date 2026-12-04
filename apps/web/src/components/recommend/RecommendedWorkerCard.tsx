@@ -1,5 +1,6 @@
 import { POSITION_LABELS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Avatar } from 'components/common/Avatar';
 import { formatRating, workerName } from 'components/find-staff/format';
 import { ReasonChips } from './ReasonChips';
 import type { RankedWorkerDto } from './types';
@@ -10,7 +11,10 @@ export function RecommendedWorkerCard({ worker }: { worker: RankedWorkerDto }) {
   const positions = worker.positions.map((code) => POSITION_LABELS[code] ?? code);
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
-      <h2 className="text-base font-semibold text-gray-900">{workerName(worker)}</h2>
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar src={worker.photoUrl} name={workerName(worker)} />
+        <h2 className="text-base font-semibold text-gray-900">{workerName(worker)}</h2>
+      </div>
       <p className="text-sm text-gray-700">
         <span className="font-medium">{owner.ratingLabel}: </span>
         {worker.ratingAvg === null ? owner.ratingNone : `${formatRating(worker.ratingAvg)} (${worker.ratingCount})`}
