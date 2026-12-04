@@ -114,6 +114,12 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
 
+## Gate M6 — PASSED on automated checks (2026-12-03, user decision)
+On migration/main after the T611 merge: lint+test+typecheck 42/42, web build includes /gigs, /gigs/[id], /offers/[restaurantId], /applications, /fill-gaps/[restaurantId], /for-you, /ratings, /ratings/[restaurantId]. The gate chain is covered by tests with fake services: posting → public board → application → accept (FOR UPDATE on the posting; Workforce book saga with Calendar reserve/commit) → match.confirmed → Core BOOKING contact grant → reveal; double-booking rejected (WORKER_BUSY via Calendar exclusion).
+**Deferred by user ("we can test for realsies later"):** the live end-to-end run on `dev` (needs G3 deployment and real sign-in). **G5 must be decided before real users.**
+Deviations/follow-ups: contact grant created by event, not a sync call; match cancel + grant revoke, offer withdraw, restaurant-side notification recipients, BOOKING staff in the schedule UI, weekly-hours cap in recommendations (needs scheduled minutes), restaurant ratings page N+1. Rate-limit purge bug fixed in T611 review.
+Deploy notes: Workforce trusts issuer `marketplace`; Marketplace trusts `web`; Marketplace needs CORE_URL, WORKFORCE_URL, CALENDAR_URL, SERVICE_JWT_PRIVATE_KEY, CRON_SECRET (offers/expire, matches/retry, recommendations/refresh, outbox/drain).
+
 ## Gate M5 — PASSED on automated checks (2026-12-03, user decision)
 On migration/main: lint+test+typecheck 36/36, build 3/3, Playwright scheduler suite 10/10 (web 434, scheduler-ui 147, calendar 141, workforce 130 tests). Scheduler acceptance 1–12 covered by unit + Playwright tests; owner schedule, worker shifts/ICS upload/hours, gaps and hours views covered by tests with fake services. No Mobiscroll in code (docs only).
 **Deferred by user ("we can test for realsies later"):** live end-to-end run with web + workforce + calendar and real sign-in as owner and worker; print CSS (acceptance 10) and contrast in a real browser. Re-run together with G1/G3 at the end.
