@@ -1,0 +1,68 @@
+// Inbound events (T601). Every delivery runs through consumeOnce: a redelivered event id is 'duplicate', and an
+// event not newer than one already applied for the same aggregate is 'stale' and changes nothing.
+//
+// core.restaurant.updated → RestaurantPublic (aggregate = restaurant). Only the public face: name, slug, town,
+//   description, logo, tip policy + note, listed flag. Ratings are Marketplace's own and are never overwritten.
+// calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
+//   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
+//   shared are deleted, so search never sees availability that was withdrawn.
+import { consumeOnce, type ConsumeResult } from '@mesero/events';
+import { EVENT_PAYLOADS, type EventEnvelope } from '@mesero/contracts';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { marketplaceEventsDb } from '../../lib/events';
+
+type Tx = Prisma.TransactionClient;
+
+/** Applies one event: 'processed' | 'duplicate' | 'stale', or 'ignored' for types Marketplace does not consume. */
+export async function handleEvent(prisma: PrismaClient, event: EventEnvelope): Promise<ConsumeResult | 'ignored'> {
+  if (event.type === 'core.restaurant.updated') {
+    const r = EVENT_PAYLOADS['core.restaurant.updated'].parse(event.data);
+    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, r));
+  }
+  if (event.type === 'calendar.availability.updated') {
+    const a = EVENT_PAYLOADS['calendar.availability.updated'].parse(event.data);
+    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => replaceAvailability(tx, a, event.aggregateVersion));
+  }
+  return 'ignored';
+}
+
+type RestaurantUpdated = ReturnType<(typeof EVENT_PAYLOADS)['core.restaurant.updated']['parse']>;
+type AvailabilityUpdated = ReturnType<(typeof EVENT_PAYLOADS)['calendar.availability.updated']['parse']>;
+
+async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
+  const fields = {
+    name: r.name,
+    slug: r.slug,
+    townCode: r.townCode,
+    description: r.description,
+    logoUrl: r.logoUrl,
+    tipPolicy: r.tipPolicy,
+    tipNote: r.tipNote,
+    isListed: r.isListed,
+    version: r.version,
+  };
+  // A slug freed by another restaurant's rename may still be held here if that rename has not arrived yet.
+  // Park the stale holder's slug on its own id (unique, never a real slug) so this upsert cannot fail forever;
+  // the holder's own update restores its real slug when it arrives.
+  // (Unqualified table: consumeOnce's transaction pins search_path to this client's schema.)
+  await tx.$executeRaw`UPDATE restaurant_public SET slug = '~' || restaurant_id || '~'
+    WHERE slug = ${r.slug} AND restaurant_id <> ${r.restaurantId}`;
+  await tx.restaurantPublic.upsert({
+    where: { restaurantId: r.restaurantId },
+    create: { restaurantId: r.restaurantId, ...fields },
+    update: fields,
+  });
+}
+
+async function replaceAvailability(tx: Tx, a: AvailabilityUpdated, version: number): Promise<void> {
+  const shared = [...new Set(a.sharedWith)];
+  await tx.workerAvailability.deleteMany({ where: { userId: a.userId, restaurantId: { notIn: shared } } });
+  const windows = a.windows.map((w) => ({ startAt: w.startAt, endAt: w.endAt }));
+  for (const restaurantId of shared) {
+    await tx.workerAvailability.upsert({
+      where: { userId_restaurantId: { userId: a.userId, restaurantId } },
+      create: { userId: a.userId, restaurantId, windows, version },
+      update: { windows, version },
+    });
+  }
+}
