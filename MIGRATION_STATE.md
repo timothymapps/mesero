@@ -118,6 +118,12 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
 
+## Gate M7 — PASSED on automated checks (2026-12-04)
+On migration/main: lint+test+typecheck 45/45; notifications and web builds include /api/v1/push-subscriptions, /api/internal/sms/inbound, /api/internal/deliveries/send, /me/notifications. E21 (Notifications side) in apps/notifications/src/acceptance/E21.test.ts: offer received, match confirmed, shift changed and shift reminder reach a worker exactly once by push, or by SMS as fallback, with Notifications down at publish, out-of-order and duplicate redelivery, and one transient push failure.
+**Not yet exercised live:** real Web Push (needs VAPID keys: notifications VAPID_*, web NEXT_PUBLIC_VAPID_PUBLIC_KEY) and real SMS (Twilio test credentials, FEATURE_SMS_NOTIFICATIONS=true, inbound webhook URL). Run with the other live checks at the end (G1/G3).
+Follow-ups: restaurant-side recipients (needs a membership-role read model), posting fan-out to matching workers, delete SmsContact on account deletion, Vercel schedule for deliveries/send (every minute), email addresses (EMAIL channel never reachable), SMS cap is approximate under concurrent sends.
+Deploy notes: Notifications trusts issuer `web` (SERVICE_PUBLIC_KEYS); needs CORE_URL for links, CRON_SECRET, QStash signing keys; Core/Workforce/Calendar/Marketplace need NOTIFICATIONS_URL to route events.
+
 ## Gate M6 — PASSED on automated checks (2026-12-03, user decision)
 On migration/main after the T611 merge: lint+test+typecheck 42/42, web build includes /gigs, /gigs/[id], /offers/[restaurantId], /applications, /fill-gaps/[restaurantId], /for-you, /ratings, /ratings/[restaurantId]. The gate chain is covered by tests with fake services: posting → public board → application → accept (FOR UPDATE on the posting; Workforce book saga with Calendar reserve/commit) → match.confirmed → Core BOOKING contact grant → reveal; double-booking rejected (WORKER_BUSY via Calendar exclusion).
 **Deferred by user ("we can test for realsies later"):** the live end-to-end run on `dev` (needs G3 deployment and real sign-in). **G5 must be decided before real users.**
