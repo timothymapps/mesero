@@ -715,7 +715,7 @@ export const esPR = {
       photoTitle: 'Foto de perfil',
       photoHelp: 'Es la foto que ven los restaurantes en tu perfil. Solo cambia cuando la cambias tú.',
       photoNone: 'Sin foto: los restaurantes ven tus iniciales.',
-      useGooglePhoto: 'Usar mi foto de Google',
+      applyGooglePhoto: 'Usar mi foto de Google',
       removePhoto: 'Quitar foto',
       photoWorking: 'Actualizando foto…',
       photoUpdated: 'Foto actualizada.',
