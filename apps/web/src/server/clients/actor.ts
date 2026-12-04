@@ -30,7 +30,7 @@ export function restaurantContext(
 export function workerContext(userId: string, requestId?: string): CallContext {
   return {
     userId,
-    scopes: ['availability:read', 'availability:write', 'imports:write', 'profile:read', 'profile:write', 'offers:read', 'offers:write', 'matches:read', 'ratings:write'],
+    scopes: ['availability:read', 'availability:write', 'imports:write', 'profile:read', 'profile:write', 'offers:read', 'offers:write', 'matches:read', 'ratings:write', 'notify:send'],
     ...(requestId ? { requestId } : {}),
   };
 }

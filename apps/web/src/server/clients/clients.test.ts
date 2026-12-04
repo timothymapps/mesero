@@ -7,6 +7,7 @@ import { restaurantContext, restaurantScopes, workerContext } from './actor';
 import { calendarClient } from './calendar';
 import { ServiceError, ServiceUnavailableError } from './http';
 import { marketplaceClient } from './marketplace';
+import { notificationsClient } from './notifications';
 import { workforceClient } from './workforce';
 
 const R = '00000000-0000-4000-8000-0000000000a1';
@@ -72,6 +73,9 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(restaurantScopes('MANAGER')).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
     expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:') || s.startsWith('ratings:'))).toBe(false);
     expect(workerContext(U).scopes).not.toContain('matches:write');
+    // Notification preferences are the user's own; restaurants never get notify:send.
+    expect(workerContext(U).scopes).toContain('notify:send');
+    expect(restaurantScopes('OWNER')).not.toContain('notify:send');
     // Only Marketplace may book a gig shift.
     expect([...restaurantScopes('OWNER'), ...workerContext(U).scopes]).not.toContain('shifts:book');
     expect(workerContext(U).scopes).not.toContain('search:read');
@@ -507,5 +511,46 @@ describe('marketplace recommendation client (T606)', () => {
     const s = fakeServer(() => Response.json([{ ...POSTING, reasons: [] }]));
     const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
     await expect(mp.recommendForMe(workerContext(U))).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+});
+
+describe('notifications client (M7)', () => {
+  const PREFS = { channels: { PUSH: true, SMS: false, EMAIL: true }, quietHours: { startMinute: 1320, endMinute: 420 }, smsOptedOut: false };
+
+  it('preferences: user-level token for notifications with notify:send, no tenant', async () => {
+    const s = fakeServer(() => Response.json(PREFS));
+    const n = notificationsClient({ baseUrl: 'https://nt.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    expect(await n.myPreferences(workerContext(U))).toEqual(PREFS);
+    const req = s.seen[0]!;
+    expect(req.method).toBe('GET');
+    expect(new URL(req.url).pathname).toBe('/api/v1/preferences/me');
+    const t = await claims(req, 'notifications');
+    expect(t.userId).toBe(U);
+    expect(t.tenantId ?? null).toBeNull();
+    expect(t.scopes).toContain('notify:send');
+  });
+
+  it('putMyPreferences sends the body; an answer carrying anything else is rejected by the contract', async () => {
+    const s = fakeServer(() => Response.json(PREFS));
+    const n = notificationsClient({ baseUrl: 'https://nt.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await n.putMyPreferences(workerContext(U), { channels: PREFS.channels, quietHours: PREFS.quietHours });
+    expect(s.seen[0]!.method).toBe('PUT');
+    expect(await s.seen[0]!.json()).toEqual({ channels: PREFS.channels, quietHours: PREFS.quietHours });
+
+    const bad = fakeServer(() => Response.json({ ...PREFS, smsOptedOut: 'no' }));
+    const n2 = notificationsClient({ baseUrl: 'https://nt.test', privateKeyPem: priv, fetch: bad.fetchImpl });
+    await expect(n2.myPreferences(workerContext(U))).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+
+  it('push subscribe/unsubscribe: POST and DELETE /push-subscriptions, 204', async () => {
+    const s = fakeServer(() => new Response(null, { status: 204 }));
+    const n = notificationsClient({ baseUrl: 'https://nt.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const sub = { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } };
+    expect(await n.subscribePush(workerContext(U), sub)).toBeUndefined();
+    expect(await n.unsubscribePush(workerContext(U), { endpoint: sub.endpoint })).toBeUndefined();
+    expect(s.seen.map((r) => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', '/api/v1/push-subscriptions'],
+      ['DELETE', '/api/v1/push-subscriptions'],
+    ]);
   });
 });
