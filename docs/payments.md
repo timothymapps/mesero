@@ -30,6 +30,7 @@ review, Stripe Connect enablement, merchant of record) must confirm or change th
 | Stripe processing fees while the platform fee is off | **The platform** bears them (`STRIPE_FEES`). |
 | Merchant of record | The platform (separate charges and transfers). |
 | Worker classification, tipped-wage rules, payout terms | Not decided here: T800 / G5. |
+| Pago automático (T1105, owner decision 2026-12-04) | Off by default. The OWNER may turn it on for all workers or chosen workers (a saved card is required). It applies only to matches completed after it is on. |
 
 ## 3. Stripe objects
 
@@ -109,6 +110,21 @@ mints `payments:admin` yet**: a platform-admin role in Core is a follow-up. Refu
 Dashboard (test mode) and applied by the `charge.refunded` webhook (P10), so "refunds by admin action only" holds.
 
 A card dispute (chargeback, `charge.dispute.created`) raises `CHARGEBACK` for manual handling.
+
+### 5.3a Pago automático (T1105)
+
+- **P1** (`createFromMatch`) records `autoPaid` from `auto_pay_setting` / `auto_pay_worker` at that moment; it is
+  never recomputed, so changing the setting leaves existing payments alone.
+- After the `match.completed` consumer transaction commits, an auto-paid payment that is still PENDING, unconfirmed
+  and not disputed goes through **P2** with the proposed minutes and is charged at once by `confirmAndCharge` — the
+  same function behind "Confirmar horas" and auto-confirm. Hours outside the allowed adjustment (VALIDATION) or a
+  concurrent change (CONFLICT) leave it PENDING for the owner; any other error answers 500 so QStash redelivers, and
+  the idempotency key `mesero:charge:<id>:<attempt>` keeps a retry from charging twice.
+- A declined card or a missing card takes the normal FAILED path (§2: the worker is still paid; the restaurant is
+  held). Known gap: the owner is not notified of a failed charge yet (Notifications only handles payouts).
+- Disputes are unchanged (§5.3): the window is measured from the shift's end (`shiftEndAt`), so an auto-paid
+  payment can still be disputed by either side within it; a dispute records and alerts, it moves no money.
+- The owner's worker checklist is built from the restaurant's last 200 charges and matches.
 
 ### 5.4 Alerts
 

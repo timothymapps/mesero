@@ -43,8 +43,14 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
     charges = loadedCharges;
     method = loadedMethod;
     if (isOwner) {
-      autoPay = await payments().autoPay(ctx, restaurantId);
-      autoPayWorkers = await autoPayWorkerRows(ctx, loadedCharges.items);
+      // The card is optional: if its setting or worker list cannot be read, hide the card and keep the page.
+      try {
+        autoPay = await payments().autoPay(ctx, restaurantId);
+        autoPayWorkers = await autoPayWorkerRows(ctx, loadedCharges.items);
+      } catch {
+        autoPay = null;
+        autoPayWorkers = [];
+      }
     }
   } catch (error) {
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
