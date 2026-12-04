@@ -54,6 +54,7 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   PaymentMethodDto: payments.PaymentMethodDto,
   EarningsDto: payments.EarningsDto,
   ChargesDto: payments.ChargesDto,
+  AutoPaySettingDto: payments.AutoPaySettingDto,
   QuoteDto: payments.QuoteDto,
   PaymentDto: payments.PaymentDto,
   NotificationPreferencesDto: notifications.NotificationPreferencesDto,

@@ -2,6 +2,7 @@
 // Worker calls use workerContext(userId): the token subject is the only user a call can act for.
 import {
   AccountStatusDto,
+  AutoPaySettingDto,
   ChargesDto,
   EarningsDto,
   OnboardingDto,
@@ -34,6 +35,12 @@ export function paymentsClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Confirm worked hours. Omit confirmedMinutes to accept the proposed hours; a different value needs a reason. */
     confirmPayment: (ctx: CallContext, matchId: string, body: { confirmedMinutes?: number; adjustmentReason?: string }) =>
       callService(c, ctx, { method: 'POST', path: `/payments/${encodeURIComponent(matchId)}/confirm`, json: body, schema: PaymentDto }),
+    /** Pago automático (T1105): the restaurant's setting (payments:read). OFF until one is saved. */
+    autoPay: (ctx: CallContext, restaurantId: string) =>
+      callService(c, ctx, { method: 'GET', path: '/auto-pay', query: { restaurantId }, schema: AutoPaySettingDto }),
+    /** Pago automático: replaces the setting (payments:autopay, OWNER only). 422 when ALL/SELECTED has no saved card. */
+    setAutoPay: (ctx: CallContext, restaurantId: string, body: { mode: 'OFF' | 'ALL' | 'SELECTED'; workerUserIds?: string[] }) =>
+      callService(c, ctx, { method: 'PUT', path: '/auto-pay', query: { restaurantId }, json: body, schema: AutoPaySettingDto }),
     quote: (ctx: CallContext, hourlyRateCents: number, minutes: number) =>
       callService(c, ctx, { method: 'GET', path: '/pricing/quote', query: { hourlyRateCents: String(hourlyRateCents), minutes: String(minutes) }, schema: QuoteDto }),
 

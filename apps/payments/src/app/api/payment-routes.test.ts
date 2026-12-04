@@ -30,7 +30,9 @@ vi.mock('../../lib/env', () => ({
   }),
 }));
 vi.mock('../../lib/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/db')>()), db: () => state.prisma }));
-vi.mock('../../lib/deps', () => ({ paymentFlowDeps: () => state.deps, consumerDeps: () => state.deps }));
+// The consumer also gets the Stripe-backed flow (Pago automático), built only for an auto-paid match.
+const consumer = () => ({ ...(state.deps as PaymentDeps), flow: () => state.deps as PaymentDeps });
+vi.mock('../../lib/deps', () => ({ paymentFlowDeps: () => state.deps, consumerDeps: () => consumer() }));
 
 const webhook = await import('./webhooks/stripe/route');
 const confirm = await import('./v1/payments/[matchId]/confirm/route');
@@ -103,9 +105,9 @@ run('payment routes (real Postgres, FakeStripe)', () => {
   it('match.completed creates one PENDING payment with the frozen rate; redelivery and a new event id change nothing', async () => {
     const matchId = randomUUID();
     const e = completedEvent(matchId);
-    expect(await handleEvent(state.deps as PaymentDeps, e)).toBe('processed');
-    expect(await handleEvent(state.deps as PaymentDeps, e)).toBe('duplicate');
-    await handleEvent(state.deps as PaymentDeps, { ...completedEvent(matchId, { hourlyRateCents: 5000 }), aggregateVersion: 4 } as EventEnvelope);
+    expect(await handleEvent(consumer(), e)).toBe('processed');
+    expect(await handleEvent(consumer(), e)).toBe('duplicate');
+    await handleEvent(consumer(), { ...completedEvent(matchId, { hourlyRateCents: 5000 }), aggregateVersion: 4 } as EventEnvelope);
     const rows = await t.prisma.payment.findMany({ where: { matchId } });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'PENDING', hourlyRateCents: 1800, scheduledMinutes: 300, proposedMinutes: 300, confirmedAt: null });
@@ -114,7 +116,7 @@ run('payment routes (real Postgres, FakeStripe)', () => {
 
   it('confirm: 401 without a token, 404 for another restaurant / staff scopes / a worker; 200 PaymentDto for the owner', async () => {
     const matchId = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completedEvent(matchId));
+    await handleEvent(consumer(), completedEvent(matchId));
     expect((await confirm.POST(apiRequest('POST', `/payments/${matchId}/confirm`, { body: {} }), { params: Promise.resolve({ matchId }) })).status).toBe(401);
     await expectProblem(await confirmReq(matchId, {}, OWNER, randomUUID()), 404, 'NOT_FOUND');
     await expectProblem(await confirmReq(matchId, {}, W, null), 404, 'NOT_FOUND');
@@ -138,7 +140,7 @@ run('payment routes (real Postgres, FakeStripe)', () => {
   it('webhook: requires_action → succeeded via payment_intent.succeeded (re-read), paid out once; duplicate and stale events ignored', async () => {
     stripe.nextCharge = 'requires_action';
     const matchId = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completedEvent(matchId));
+    await handleEvent(consumer(), completedEvent(matchId));
     expect(await (await confirmReq(matchId)).json()).toMatchObject({ status: 'REQUIRES_ACTION' });
     const p = await t.prisma.payment.findUniqueOrThrow({ where: { matchId } });
 
@@ -159,7 +161,7 @@ run('payment routes (real Postgres, FakeStripe)', () => {
 
   it('webhook: an intent created before a crash (id never stored) is adopted through metadata.paymentId', async () => {
     const matchId = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completedEvent(matchId));
+    await handleEvent(consumer(), completedEvent(matchId));
     stripe.nextCharge = 'unavailable';
     await confirmReq(matchId); // confirmed, but Stripe "down": no intent stored
     const p = await t.prisma.payment.findUniqueOrThrow({ where: { matchId } });
@@ -176,7 +178,7 @@ run('payment routes (real Postgres, FakeStripe)', () => {
 
   it('webhook: charge.refunded (full) → REFUNDED with a balanced ledger; unknown types are recorded', async () => {
     const matchId = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completedEvent(matchId));
+    await handleEvent(consumer(), completedEvent(matchId));
     await confirmReq(matchId);
     const p = await t.prisma.payment.findUniqueOrThrow({ where: { matchId } });
     expect((await webhook.POST(signedPost(evt('charge.refunded', { id: p.stripeChargeId, payment_intent: p.stripePaymentIntentId, amount_refunded: 9000 })))).status).toBe(200);

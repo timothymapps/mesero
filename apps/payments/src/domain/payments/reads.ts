@@ -65,6 +65,7 @@ export async function charges(
       autoConfirmAt: p.autoConfirmAt?.toISOString() ?? null,
       confirmedAt: p.confirmedAt?.toISOString() ?? null,
       disputed: p.disputedAt !== null,
+      autoPaid: p.autoPaid,
     })),
   };
 }
