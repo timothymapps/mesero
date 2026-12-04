@@ -5,7 +5,7 @@
 // fixed idempotency keys, so repeating one returns the same object. Stripe is called OUTSIDE database
 // transactions; its result is then applied by applyIntent(), which is also what webhooks and reconciliation use.
 import { enqueue, prismaTx } from '@mesero/events';
-import { ConfirmPaymentBody } from '@mesero/contracts';
+import { ConfirmPaymentBody, type PaymentDto } from '@mesero/contracts';
 import { quote, type FeeConfig } from '@mesero/pricing';
 import type { Payment, PrismaClient } from '../../generated/prisma/client';
 import { stripeIdempotencyKey } from '../../lib/stripe';
@@ -31,6 +31,21 @@ export interface PaymentActor {
 
 /** How long an off-session authentication may wait before the charge counts as failed (P5 → P6). */
 export const REQUIRES_ACTION_TIMEOUT_MS = 24 * 3_600_000;
+
+export function toPaymentDto(p: Payment): PaymentDto {
+  return {
+    matchId: p.matchId,
+    status: p.status,
+    hourlyRateCents: p.hourlyRateCents,
+    scheduledMinutes: p.scheduledMinutes,
+    confirmedMinutes: p.confirmedMinutes,
+    payCents: p.payCents,
+    feeCents: p.feeCents,
+    totalChargeCents: p.totalChargeCents,
+    failureCode: p.failureCode,
+    confirmedAt: p.confirmedAt?.toISOString() ?? null,
+  };
+}
 
 // ── P1: a completed match becomes a payment ─────────────────────────────────────────────────────────
 

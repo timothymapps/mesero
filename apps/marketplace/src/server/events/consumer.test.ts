@@ -196,4 +196,25 @@ run('marketplace consumer (real Postgres)', () => {
     expect(await apply({ ...restaurantEvent(R1, 1), type: 'workforce.shift.assigned' })).toBe('ignored');
     expect(await restaurants()).toEqual([]);
   });
+  it('payments: charge.failed holds the restaurant, a newer charge.succeeded releases it, a late failure is stale', async () => {
+    const paymentId = randomUUID();
+    const matchId = randomUUID();
+    const pay = (type: 'payments.charge.failed' | 'payments.charge.succeeded', version: number): EventEnvelope => ({
+      id: randomUUID(),
+      type,
+      schemaVersion: 1,
+      occurredAt: NOW,
+      tenantId: R1,
+      aggregateId: paymentId,
+      aggregateVersion: version,
+      data: { matchId, restaurantId: R1, cents: 9000 },
+    });
+    const holds = async () => (await t.query('SELECT match_id FROM payment_hold WHERE restaurant_id = $1', [R1])).rows.length;
+    expect(await apply(pay('payments.charge.failed', 2))).toBe('processed');
+    expect(await holds()).toBe(1);
+    expect(await apply(pay('payments.charge.succeeded', 4))).toBe('processed');
+    expect(await holds()).toBe(0);
+    expect(await apply(pay('payments.charge.failed', 3))).toBe('stale');
+    expect(await holds()).toBe(0);
+  });
 });

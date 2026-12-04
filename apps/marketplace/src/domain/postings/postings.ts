@@ -103,6 +103,10 @@ export async function createPosting(
   if (!idempotencyKey) throw new MarketplaceError('VALIDATION', 'Idempotency-Key header is required', { 'idempotency-key': 'required' });
   const floor = Math.max(1, deps.minHourlyRateCents);
   if (body.hourlyRateCents < floor) throw new MarketplaceError('RATE_BELOW_MINIMUM');
+  // A failed charge suspends posting until it is settled (T800 default, docs/payments.md §2).
+  if ((await deps.prisma.paymentHold.count({ where: { restaurantId: tenantId } })) > 0) {
+    throw new MarketplaceError('PAYMENT_REQUIRED', 'a previous charge failed; update the payment method');
+  }
   const startAt = new Date(body.startAt);
   const endAt = new Date(body.endAt);
   if (startAt.getTime() <= deps.now().getTime()) throw new MarketplaceError('VALIDATION', 'startAt must be in the future', { startAt: 'past' });
