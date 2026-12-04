@@ -13,6 +13,7 @@ import {
   type WorkerProfileDto,
 } from '@mesero/contracts';
 import { saveMyProfile } from './actions';
+import TownMap from './TownMap';
 
 const P = esPR.me.profile;
 const POSITIONS = Object.keys(POSITION_LABELS) as PositionCode[];
@@ -252,7 +253,10 @@ export function ProfileForm(props: ProfileFormProps) {
       <fieldset className="flex flex-col gap-2">
         <legend className="text-base font-semibold text-gray-900">{P.townsTitle}</legend>
         <p className="text-xs text-gray-500">{P.townsHelp}</p>
-        <div className="grid max-h-72 grid-cols-2 gap-x-6 gap-y-1 overflow-y-auto pr-2 sm:grid-cols-3">
+        <TownMap selected={draft.townCodes} onToggle={(code) => set('townCodes', toggle(draft.townCodes, code))} />
+        <details>
+          <summary className="cursor-pointer text-sm text-gray-700 underline">{P.townsList}</summary>
+        <div className="mt-2 grid max-h-72 grid-cols-2 gap-x-6 gap-y-1 overflow-y-auto pr-2 sm:grid-cols-3">
           {TOWNS.map((town) => (
             <label key={town.code} className="flex items-center gap-2 text-sm text-gray-700">
               <input
@@ -264,6 +268,7 @@ export function ProfileForm(props: ProfileFormProps) {
             </label>
           ))}
         </div>
+        </details>
       </fieldset>
 
       <section className="flex flex-col gap-4">
