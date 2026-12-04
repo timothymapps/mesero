@@ -257,6 +257,9 @@ importers:
       '@mesero/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@mesero/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       '@mesero/pricing':
         specifier: workspace:*
         version: link:../../packages/pricing

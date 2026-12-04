@@ -4,7 +4,10 @@
 // use a fake; lib/deps.ts wires the real client.
 import { PaymentsError, isUniqueViolation } from '../../server/errors';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { createLogger } from '@mesero/observability';
 import { stripeIdempotencyKey } from '../../lib/stripe';
+
+const log = createLogger({ service: 'payments' });
 
 /** The subset of Stripe's account API this module uses. */
 export interface StripeAccountSnapshot {
@@ -40,11 +43,16 @@ export interface AccountStatus {
   payoutsEnabled: boolean;
 }
 
-/** Any Stripe failure becomes UNAVAILABLE. The Stripe message is never kept or returned. */
-async function viaStripe<T>(call: () => Promise<T>): Promise<T> {
+/**
+ * Any Stripe failure becomes UNAVAILABLE. The Stripe message is never kept or returned; its type, code and request
+ * id are logged (no message, no params) so the cause can be looked up in the Stripe dashboard.
+ */
+async function viaStripe<T>(op: string, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
-  } catch {
+  } catch (e) {
+    const err = e as { type?: unknown; code?: unknown; requestId?: unknown; statusCode?: unknown };
+    log.warn({ op, stripeType: err.type, stripeCode: err.code, stripeRequestId: err.requestId, status: err.statusCode }, 'stripe call failed');
     throw new PaymentsError('UNAVAILABLE');
   }
 }
@@ -63,16 +71,26 @@ export async function startOnboarding(deps: AccountsDeps, userId: string): Promi
 
   let row = await prisma.connectedAccount.findUnique({ where: { userId } });
   if (!row) {
-    const account = await viaStripe(() =>
+    // Express-equivalent account described with controller properties (the legacy `type: 'express'` is refused
+    // when the platform is not the losses collector). Stripe hosts onboarding and the Express dashboard, Stripe
+    // collects requirements and is liable for unrecoverable negative balances on the worker's account; the platform
+    // pays Stripe fees. US platforms need Stripe's approval for transfers-only accounts, so card_payments is
+    // requested with transfers. Idempotency key v1: the parameters changed from the original `type` request.
+    const account = await viaStripe('accounts.create', () =>
       stripe.accounts.create(
         {
-          type: 'express',
           country: 'US',
           business_type: 'individual',
-          capabilities: { transfers: { requested: true } },
+          controller: {
+            stripe_dashboard: { type: 'express' },
+            fees: { payer: 'application' },
+            losses: { payments: 'stripe' },
+            requirement_collection: 'stripe',
+          },
+          capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
           metadata: { userId },
         },
-        { idempotencyKey: stripeIdempotencyKey('account', userId) },
+        { idempotencyKey: stripeIdempotencyKey('account', userId, 1) },
       ),
     );
     try {
@@ -87,7 +105,7 @@ export async function startOnboarding(deps: AccountsDeps, userId: string): Promi
     }
   }
 
-  const link = await viaStripe(() =>
+  const link = await viaStripe('accountLinks.create', () =>
     stripe.accountLinks.create({
       account: row.stripeAccountId,
       type: 'account_onboarding',
@@ -118,7 +136,7 @@ export async function applyAccountUpdated(
   const row = await deps.prisma.connectedAccount.findUnique({ where: { stripeAccountId } });
   if (!row) return 'ignored';
 
-  const fresh = await viaStripe(() => deps.stripe.accounts.retrieve(stripeAccountId));
+  const fresh = await viaStripe('accounts.retrieve', () => deps.stripe.accounts.retrieve(stripeAccountId));
   if (fresh.id !== stripeAccountId) return 'ignored';
 
   await deps.prisma.connectedAccount.update({ where: { userId: row.userId }, data: flags(fresh) });

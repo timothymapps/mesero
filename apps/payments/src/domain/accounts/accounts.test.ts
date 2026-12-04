@@ -41,11 +41,19 @@ run('worker payout accounts (real Postgres)', () => {
     const second = await startOnboarding(deps, userId);
 
     expect(stripe.createCalls).toHaveLength(1);
-    expect(stripe.createCalls[0]?.idempotencyKey).toBe(`mesero:account:${userId}`);
+    expect(stripe.createCalls[0]?.idempotencyKey).toBe(`mesero:account:${userId}:1`);
     const params = stripe.createCalls[0]?.params ?? {};
-    expect(params).toMatchObject({ type: 'express', country: 'US', business_type: 'individual', metadata: { userId } });
+    expect(params).toMatchObject({
+      country: 'US',
+      business_type: 'individual',
+      metadata: { userId },
+      // Express via controller properties; Stripe holds negative-balance liability and collects requirements.
+      controller: { stripe_dashboard: { type: 'express' }, fees: { payer: 'application' }, losses: { payments: 'stripe' }, requirement_collection: 'stripe' },
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+    });
+    expect(params).not.toHaveProperty('type');
     // Stripe collects the worker's details itself: none of them are sent by us.
-    expect(Object.keys(params).sort()).toEqual(['business_type', 'capabilities', 'country', 'metadata', 'type']);
+    expect(Object.keys(params).sort()).toEqual(['business_type', 'capabilities', 'controller', 'country', 'metadata']);
 
     expect(stripe.linkCalls).toHaveLength(2);
     expect(stripe.linkCalls[1]).toEqual({

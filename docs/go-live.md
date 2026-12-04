@@ -19,6 +19,11 @@ rewriting history is optional and needs a decision (it rewrites every commit has
       set `MIN_HOURLY_RATE_CENTS` (payments, marketplace).
 - [ ] G6: counsel + approval for payouts; confirm merchant of record; enable Stripe Connect (Express). Check that
       Express onboarding works for Puerto Rico workers with country `US`.
+- [ ] G6: confirm the Connect account model found in the 2026-12-04 test-mode run: worker accounts are created
+  with controller properties (Express dashboard, Stripe-hosted onboarding, `requirement_collection: stripe`),
+  **Stripe liable for unrecoverable negative balances** (`losses.payments: stripe`), platform pays Stripe fees, and
+  `card_payments` + `transfers` requested (transfers-only needs Stripe's approval). Check the live platform profile
+  allows the same, or ask Stripe for transfers-only (recipient) approval.
 - [ ] Counsel to confirm the defaults you approved (2026-12-03/04): failed charge → worker still paid, restaurant suspended from
       posting until settled; the platform absorbs Stripe processing fees while the platform fee is off.
 
