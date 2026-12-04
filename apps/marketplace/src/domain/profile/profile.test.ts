@@ -1,10 +1,11 @@
 // Worker profile domain (T602). E6 is pure and always runs; the storage tests run on real Postgres when
 // MARKETPLACE_TEST_DATABASE_URL is set.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PutProfileBody, WorkerCardDto, WorkerProfileDto } from '@mesero/contracts';
+import { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy, PutProfileBody, WorkerCardDto, WorkerProfileDto, WorkerSummaryDto } from '@mesero/contracts';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
-import { getMyProfile, putMyProfile, toProfileDto, toWorkerCard, type WorkerProfileRow } from './profile';
+import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
+import { getMyProfile, putMyProfile, toProfileDto, toWorkerCard, toWorkerSummary, type WorkerProfileRow } from './profile';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
 
@@ -53,6 +54,35 @@ function body(over: Partial<PutProfileBody> = {}): PutProfileBody {
   };
 }
 
+describe('photos follow the image URL rule (T1100)', () => {
+  it.each([
+    ['unknown host', 'https://tracker.example.com/pixel.gif'],
+    ['http', 'http://lh3.googleusercontent.com/a.png'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:image/gif;base64,R0lGODlhAQABAAAAACw='],
+    ['localhost outside development', 'http://localhost:3000/a.png'],
+  ])('a stored photo on %s is shown as null in every view', (_name, photoUrl) => {
+    const row = rowFixture({ photoUrl });
+    expect(toWorkerCard(row, TEST_IMAGES).photoUrl).toBeNull();
+    expect(toProfileDto(row, TEST_IMAGES).photoUrl).toBeNull();
+    expect(toWorkerSummary(row, TEST_IMAGES).photoUrl).toBeNull();
+  });
+
+  it('an allowed photo is kept; localhost is kept only under a development policy', () => {
+    expect(toWorkerSummary(rowFixture({ photoUrl: GOOGLE_PHOTO }), TEST_IMAGES).photoUrl).toBe(GOOGLE_PHOTO);
+    const local = rowFixture({ photoUrl: 'http://localhost:3000/a.png' });
+    expect(toWorkerCard(local, imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'development')).photoUrl).toBe('http://localhost:3000/a.png');
+  });
+
+  it('toWorkerSummary has exactly the summary keys (no phone, email, towns or verification flag)', () => {
+    const leaky = { ...rowFixture(), phone: '+17875550101', email: 'ana@example.com' } as WorkerProfileRow;
+    const summary = toWorkerSummary(leaky, TEST_IMAGES);
+    expect(Object.keys(summary).sort()).toEqual(['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(JSON.stringify(summary)).not.toContain('7875550101');
+    expect(WorkerSummaryDto.parse(summary)).toEqual(summary);
+  });
+});
+
 describe('E6_worker_card_has_no_phone_email_or_surname', () => {
   const leaky = {
     ...rowFixture(),
@@ -63,7 +93,7 @@ describe('E6_worker_card_has_no_phone_email_or_surname', () => {
   } as WorkerProfileRow;
 
   it('toWorkerCard output and its JSON carry no phone digits, no @ and no surname', () => {
-    const card = toWorkerCard(leaky);
+    const card = toWorkerCard(leaky, TEST_IMAGES);
     const json = JSON.stringify(card);
     expect(json).not.toContain('7875550101');
     expect(json).not.toContain('@');
@@ -73,7 +103,7 @@ describe('E6_worker_card_has_no_phone_email_or_surname', () => {
   });
 
   it('toProfileDto output and its JSON carry no phone digits, no @ and no surname', () => {
-    const dto = toProfileDto(leaky);
+    const dto = toProfileDto(leaky, TEST_IMAGES);
     const json = JSON.stringify(dto);
     expect(json).not.toContain('7875550101');
     expect(json).not.toContain('@');
@@ -83,9 +113,9 @@ describe('E6_worker_card_has_no_phone_email_or_surname', () => {
   });
 
   it('adds availability only when windows are passed', () => {
-    expect('availability' in toWorkerCard(leaky)).toBe(false);
+    expect('availability' in toWorkerCard(leaky, TEST_IMAGES)).toBe(false);
     const windows = [{ startAt: '2027-03-05T13:00:00.000Z', endAt: '2027-03-05T17:00:00.000Z' }];
-    expect(toWorkerCard(leaky, windows).availability).toEqual({ windows });
+    expect(toWorkerCard(leaky, TEST_IMAGES, windows).availability).toEqual({ windows });
   });
 });
 
@@ -100,22 +130,22 @@ run('worker profile storage (Postgres)', () => {
   });
 
   it('NOT_FOUND before the first PUT', async () => {
-    await expect(getMyProfile(t.prisma, U1)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    await expect(getMyProfile(t.prisma, U1, TEST_IMAGES)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
   });
 
   it('creates, reads back, and keeps phoneVerified and rating untouched on update', async () => {
-    const created = await putMyProfile(t.prisma, U1, body({ bio: '  Mesera con experiencia  ', photoUrl: 'https://example.com/a.jpg' }));
-    expect(created).toMatchObject({ userId: U1, firstName: 'Ana', bio: 'Mesera con experiencia', photoUrl: 'https://example.com/a.jpg', discoverable: false });
+    const created = await putMyProfile(t.prisma, U1, body({ bio: '  Mesera con experiencia  ', photoUrl: GOOGLE_PHOTO }), TEST_IMAGES);
+    expect(created).toMatchObject({ userId: U1, firstName: 'Ana', bio: 'Mesera con experiencia', photoUrl: GOOGLE_PHOTO, discoverable: false });
     expect(created.phoneVerified).toBe(false);
     expect(created.ratingAvg).toBeNull();
     expect(created.ratingCount).toBe(0);
 
     await t.query(`UPDATE worker_profile SET phone_verified = true, rating_avg = 4.8, rating_count = 5 WHERE user_id = $1`, [U1]);
-    const updated = await putMyProfile(t.prisma, U1, body({ firstName: 'Ana M', discoverable: true }));
+    const updated = await putMyProfile(t.prisma, U1, body({ firstName: 'Ana M', discoverable: true }), TEST_IMAGES);
     expect(updated).toMatchObject({ firstName: 'Ana M', discoverable: true, phoneVerified: true, ratingAvg: 4.8, ratingCount: 5 });
-    expect(updated.photoUrl).toBe('https://example.com/a.jpg');
+    expect(updated.photoUrl).toBe(GOOGLE_PHOTO);
 
-    const read = await getMyProfile(t.prisma, U1);
+    const read = await getMyProfile(t.prisma, U1, TEST_IMAGES);
     expect(read).toEqual(updated);
   });
 
@@ -135,6 +165,7 @@ run('worker profile storage (Postgres)', () => {
         maxShiftMinutes: 480,
         discoverable: true,
       }),
+      TEST_IMAGES,
     );
     expect(saved.positions).toEqual(['BUSSER', 'SERVER']);
     expect(saved.townCodes).toEqual(['CAROLINA', 'SAN_JUAN']);
@@ -144,8 +175,22 @@ run('worker profile storage (Postgres)', () => {
     expect(saved).toMatchObject({ maxHoursPerWeek: 40, minHourlyCents: 1250, minShiftMinutes: 240, maxShiftMinutes: 480, discoverable: true });
   });
 
+  it('refuses a photo outside the image policy with VALIDATION and keeps the stored one', async () => {
+    await putMyProfile(t.prisma, U2, body({ photoUrl: GOOGLE_PHOTO }), TEST_IMAGES);
+    for (const photoUrl of ['https://tracker.example.com/pixel.gif', 'http://localhost:3000/a.png']) {
+      const err = await putMyProfile(t.prisma, U2, body({ photoUrl }), TEST_IMAGES).catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: 'VALIDATION', fields: { photoUrl: 'image host is not allowed' } });
+    }
+    expect((await getMyProfile(t.prisma, U2, TEST_IMAGES)).photoUrl).toBe(GOOGLE_PHOTO);
+    const dev = imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'development');
+    expect((await putMyProfile(t.prisma, U2, body({ photoUrl: 'http://localhost:3000/a.png' }), dev)).photoUrl).toBe('http://localhost:3000/a.png');
+    // The same stored value read under a non-development policy is shown as null.
+    expect((await getMyProfile(t.prisma, U2, TEST_IMAGES)).photoUrl).toBeNull();
+    expect((await putMyProfile(t.prisma, U2, body({ photoUrl: null }), TEST_IMAGES)).photoUrl).toBeNull();
+  });
+
   it('rejects minShiftMinutes greater than maxShiftMinutes with VALIDATION', async () => {
-    const err = await putMyProfile(t.prisma, U2, body({ minShiftMinutes: 600, maxShiftMinutes: 300 })).catch((e: unknown) => e);
+    const err = await putMyProfile(t.prisma, U2, body({ minShiftMinutes: 600, maxShiftMinutes: 300 }), TEST_IMAGES).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MarketplaceError);
     expect(err).toMatchObject({ code: 'VALIDATION', message: 'minShiftMinutes must be <= maxShiftMinutes' });
   });

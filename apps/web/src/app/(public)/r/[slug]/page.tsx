@@ -5,11 +5,12 @@ import { townName } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { RestaurantPublicView } from 'components/public/RestaurantPublicView';
 import { db } from 'lib/db';
+import { imagePolicy } from 'lib/images';
 import { getPublicRestaurantBySlug } from '../../../../server/public/restaurants';
 
 type RestaurantPageProps = { params: Promise<{ slug: string }> };
 
-const loadRestaurant = cache((slug: string) => getPublicRestaurantBySlug(db(), slug));
+const loadRestaurant = cache((slug: string) => getPublicRestaurantBySlug(db(), slug, imagePolicy()));
 
 export async function generateMetadata({ params }: RestaurantPageProps): Promise<Metadata> {
   const { slug } = await params;

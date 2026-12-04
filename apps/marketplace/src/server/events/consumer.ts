@@ -3,22 +3,24 @@
 //
 // core.restaurant.updated → RestaurantPublic (aggregate = restaurant). Only the public face: name, slug, town,
 //   description, logo, tip policy + note, listed flag. Ratings are Marketplace's own and are never overwritten.
+//   The logo is stored only when it passes the image URL rule (T1100); otherwise null, so the gig board never
+//   renders an arbitrary third-party image.
 // payments.charge.failed / succeeded → PaymentHold (posting suspension); payments.payout.created → match PAID.
 // calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
 //   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
 //   shared are deleted, so search never sees availability that was withdrawn.
 import { consumeOnce, type ConsumeResult } from '@mesero/events';
-import { EVENT_PAYLOADS, type EventEnvelope } from '@mesero/contracts';
+import { EVENT_PAYLOADS, safeImageUrl, type EventEnvelope, type ImageUrlPolicy } from '@mesero/contracts';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { marketplaceEventsDb } from '../../lib/events';
 
 type Tx = Prisma.TransactionClient;
 
 /** Applies one event: 'processed' | 'duplicate' | 'stale', or 'ignored' for types Marketplace does not consume. */
-export async function handleEvent(prisma: PrismaClient, event: EventEnvelope): Promise<ConsumeResult | 'ignored'> {
+export async function handleEvent(prisma: PrismaClient, event: EventEnvelope, images: ImageUrlPolicy): Promise<ConsumeResult | 'ignored'> {
   if (event.type === 'core.restaurant.updated') {
     const r = EVENT_PAYLOADS['core.restaurant.updated'].parse(event.data);
-    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, r));
+    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, { ...r, logoUrl: safeImageUrl(r.logoUrl, images) }));
   }
   if (event.type === 'calendar.availability.updated') {
     const a = EVENT_PAYLOADS['calendar.availability.updated'].parse(event.data);

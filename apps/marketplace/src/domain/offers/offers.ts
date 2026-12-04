@@ -10,6 +10,9 @@
 // Rate and tip policy are frozen on the offer when it is created. Accepting needs the posting OPEN and in the
 // future; accepts on one posting are serialised by a row lock, and the partial unique index
 // match_one_confirmed_per_shift is the last line of defence (E17).
+//
+// Who's who (T1100): responses to the restaurant side carry `worker` (WorkerSummaryDto: name, photo, positions,
+// rating; never a phone or email), loaded in one query per response. The worker side always gets `worker: null`.
 import {
   CompleteMatchBody,
   CreateApplicationBody,
@@ -17,9 +20,11 @@ import {
   ListMatchesQuery,
   ListOffersQuery,
   RespondOfferBody,
+  type ImageUrlPolicy,
   type MatchDto,
   type OfferDto,
   type RespondOfferResult,
+  type WorkerSummaryDto,
 } from '@mesero/contracts';
 import { enqueue, prismaTx } from '@mesero/events';
 import type { Match, Offer, Posting, PrismaClient } from '../../generated/prisma/client';
@@ -27,6 +32,7 @@ import type { PayoutsGate } from '../../lib/payouts';
 import { marketplaceTx, type MarketplaceTx } from '../../lib/tx';
 import type { WorkforceGateway } from '../../lib/workforce-http';
 import { isUniqueViolation, MarketplaceError, parseInput } from '../../server/errors';
+import { toWorkerSummary, workerSummaries } from '../profile/profile';
 
 export interface OfferActor {
   userId: string;
@@ -41,6 +47,8 @@ export interface OfferDeps {
   payouts: PayoutsGate;
   offerTtlHours: number;
   now: () => Date;
+  /** Worker photos outside this policy are shown as null. */
+  images: ImageUrlPolicy;
 }
 
 const PENDING = ['OFFERED', 'APPLIED'] as const;
@@ -51,7 +59,8 @@ type MatchWithOffer = Match & { offer: Offer & { posting: Posting } };
 
 // ── DTOs and events ─────────────────────────────────────────────────────────────────────────────────
 
-export function toOfferDto(o: Offer): OfferDto {
+/** `worker` is for the restaurant side only; leave it null for the worker's own view. */
+export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null): OfferDto {
   return {
     id: o.id,
     postingId: o.postingId,
@@ -63,10 +72,12 @@ export function toOfferDto(o: Offer): OfferDto {
     tipPolicy: o.tipPolicy,
     message: o.message,
     expiresAt: o.expiresAt.toISOString(),
+    worker,
   };
 }
 
-export function toMatchDto(m: MatchWithOffer): MatchDto {
+/** `worker` is for the restaurant side only; leave it null for the worker's own view. */
+export function toMatchDto(m: MatchWithOffer, worker: WorkerSummaryDto | null = null): MatchDto {
   return {
     id: m.id,
     offerId: m.offerId,
@@ -79,6 +90,7 @@ export function toMatchDto(m: MatchWithOffer): MatchDto {
     startAt: m.offer.posting.startAt.toISOString(),
     endAt: m.offer.posting.endAt.toISOString(),
     hourlyRateCents: m.offer.hourlyRateCents,
+    worker,
   };
 }
 
@@ -132,6 +144,11 @@ async function blocked(prisma: PrismaClient, workerUserId: string, restaurantId:
   return (await prisma.block.count({ where: { userId: workerUserId, restaurantId } })) > 0;
 }
 
+/** One worker's summary for a single restaurant-side response; null when the worker has no profile. */
+async function summaryOf(deps: Pick<OfferDeps, 'prisma' | 'images'>, workerUserId: string): Promise<WorkerSummaryDto | null> {
+  return (await workerSummaries(deps.prisma, [workerUserId], deps.images)).get(workerUserId) ?? null;
+}
+
 async function requirePayouts(deps: OfferDeps, userId: string): Promise<void> {
   if (!(await deps.payouts.payoutsEnabled(userId))) throw new MarketplaceError('PAYOUTS_NOT_ENABLED');
 }
@@ -174,7 +191,7 @@ export async function createOffer(deps: OfferDeps, actor: OfferActor, input: unk
     message: body.message ?? null,
     expiresAt: expiryFor(deps, posting),
   });
-  return toOfferDto(o);
+  return toOfferDto(o, toWorkerSummary(profile, deps.images));
 }
 
 /** Worker → posting. Public postings only (open, future, listed restaurant); needs a profile and payouts. */
@@ -216,6 +233,8 @@ export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId
   if (!offer || (!isWorker && !isRestaurant)) throw new MarketplaceError('NOT_FOUND');
   const mover = offer.kind === 'OFFER' ? isWorker : isRestaurant;
   if (!mover) throw new MarketplaceError('FORBIDDEN', 'the other side has to answer this');
+  // The restaurant answers applications; only its response carries the worker card.
+  const worker = async () => (offer.kind === 'APPLICATION' ? summaryOf(deps, offer.workerUserId) : null);
   if (!(PENDING as readonly string[]).includes(offer.status)) throw new MarketplaceError('CONFLICT', `offer is ${offer.status}`);
   if (offer.expiresAt.getTime() <= deps.now().getTime()) {
     await expireOne(deps.prisma, offer);
@@ -230,7 +249,7 @@ export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId
       await offerEvent(tx, 'marketplace.offer.declined', o);
       return o;
     });
-    return { offer: toOfferDto(declined), match: null };
+    return { offer: toOfferDto(declined, await worker()), match: null };
   }
 
   if (offer.kind === 'OFFER') await requirePayouts(deps, offer.workerUserId);
@@ -264,7 +283,8 @@ export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId
   });
 
   const match = m.status === 'RESERVING' ? await settleMatch(deps, m.id) : await loadMatch(deps.prisma, m.id);
-  return { offer: toOfferDto(o), match: toMatchDto(match) };
+  const summary = await worker();
+  return { offer: toOfferDto(o, summary), match: toMatchDto(match, summary) };
 }
 
 // ── the booking step ────────────────────────────────────────────────────────────────────────────────
@@ -380,7 +400,7 @@ export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId:
   const body = parseInput(CompleteMatchBody, input ?? {});
   const m = await deps.prisma.match.findUnique({ where: { id: matchId }, include: { offer: { include: { posting: { include: { restaurant: { select: { name: true } } } } } } } });
   if (!m || !actsForRestaurant(actor, m.restaurantId)) throw new MarketplaceError('NOT_FOUND');
-  if (m.status === 'COMPLETED' || m.status === 'PAID') return toMatchDto(m);
+  if (m.status === 'COMPLETED' || m.status === 'PAID') return toMatchDto(m, await summaryOf(deps, m.workerUserId));
   if (m.status !== 'CONFIRMED') throw new MarketplaceError('CONFLICT', `match is ${m.status}`);
   const posting = m.offer.posting;
   if (posting.startAt.getTime() > deps.now().getTime()) throw new MarketplaceError('CONFLICT', 'the shift has not started');
@@ -412,7 +432,7 @@ export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId:
       },
     });
   });
-  return toMatchDto(await loadMatch(deps.prisma, m.id));
+  return toMatchDto(await loadMatch(deps.prisma, m.id), await summaryOf(deps, m.workerUserId));
 }
 
 // ── lists ───────────────────────────────────────────────────────────────────────────────────────────
@@ -423,17 +443,29 @@ function sideFilter(actor: OfferActor, role: 'restaurant' | 'worker') {
   return { restaurantId: actor.tenantId };
 }
 
-export async function listOffers(prisma: PrismaClient, actor: OfferActor, input: unknown): Promise<OfferDto[]> {
+/** Restaurant side: the workers of `rows` in one query. Worker side: no lookup (`worker` stays null). */
+async function summariesFor(
+  prisma: PrismaClient,
+  role: 'restaurant' | 'worker',
+  rows: readonly { workerUserId: string }[],
+  images: ImageUrlPolicy,
+): Promise<Map<string, WorkerSummaryDto>> {
+  if (role !== 'restaurant') return new Map();
+  return workerSummaries(prisma, rows.map((r) => r.workerUserId), images);
+}
+
+export async function listOffers(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<OfferDto[]> {
   const q = parseInput(ListOffersQuery, input);
   const rows = await prisma.offer.findMany({
     where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: 200,
   });
-  return rows.map(toOfferDto);
+  const workers = await summariesFor(prisma, q.role, rows, images);
+  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null));
 }
 
-export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown): Promise<MatchDto[]> {
+export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<MatchDto[]> {
   const q = parseInput(ListMatchesQuery, input);
   const rows = await prisma.match.findMany({
     where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
@@ -441,7 +473,8 @@ export async function listMatches(prisma: PrismaClient, actor: OfferActor, input
     orderBy: [{ id: 'asc' }],
     take: 200,
   });
+  const workers = await summariesFor(prisma, q.role, rows, images);
   return rows
-    .map(toMatchDto)
+    .map((m) => toMatchDto(m, workers.get(m.workerUserId) ?? null))
     .sort((a, b) => b.startAt.localeCompare(a.startAt));
 }

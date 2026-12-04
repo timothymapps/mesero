@@ -4,7 +4,7 @@
 // Candidates are pre-filtered with the cheap hard filters, then Calendar is asked once per request for the free/busy
 // of the pairs that survive. If Calendar cannot answer, nothing is claimed: the request fails with UNAVAILABLE.
 // The nightly refresh fills the `recommendation` cache for FILL_GAPS (one transaction per posting).
-import type { PostingDto, WorkerCardDto } from '@mesero/contracts';
+import type { ImageUrlPolicy, PostingDto, WorkerCardDto } from '@mesero/contracts';
 import {
   hardFilter,
   rank,
@@ -26,6 +26,8 @@ export interface RecommendDeps {
   prisma: PrismaClient;
   occupancy: OccupancyChecker;
   now: () => Date;
+  /** Worker photos outside this policy are shown as null (T1100). */
+  images: ImageUrlPolicy;
 }
 
 export interface RecommendActor {
@@ -196,7 +198,7 @@ export async function recommendForGap(deps: RecommendDeps, actor: RecommendActor
   }
   const ranked = await rankGapWorkers(deps, posting, actor.userId);
   return ranked.slice(0, GAP_RESULT_LIMIT).map((r) => ({
-    ...toWorkerCard(r.candidate.row, r.candidate.windows as WorkerCardWindows),
+    ...toWorkerCard(r.candidate.row, deps.images, r.candidate.windows as WorkerCardWindows),
     score: r.score,
     reasons: r.reasons,
   }));

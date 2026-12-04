@@ -7,6 +7,7 @@ import { HttpPayouts, payoutsNotRequiredYet, payoutsUnavailable, type PayoutsGat
 import { MarketplaceError } from '../server/errors';
 import { db } from './db';
 import { env } from './env';
+import { imagePolicy } from './images';
 import { HttpWorkforce, type WorkforceGateway } from './workforce-http';
 
 const notConfigured: WorkforceGateway = {
@@ -36,6 +37,7 @@ export function offerDeps(): OfferDeps {
     payouts: payoutsFor(cfg),
     offerTtlHours: cfg.OFFER_TTL_HOURS,
     now: () => new Date(),
+    images: imagePolicy(),
   };
 }
 

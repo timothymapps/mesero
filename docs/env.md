@@ -56,6 +56,7 @@ Preview separately; mark **Sensitive** ones as Sensitive in Vercel. `SERVICE_NAM
 | `SUBSCRIPTION_REQUIRED` | ● |  |  |  |  |  |  |  | `false` |
 | `CONTACT_GRANT_AFTER_SHIFT_DAYS` | ● |  |  |  |  |  |  |  | `7` |
 | `FEATURE_PUBLIC_GIG_BOARD` | ● |  |  | ● |  |  |  |  | `true` |
+| `IMAGE_URL_HOSTS` | ● |  |  | ● |  |  |  |  | `lh3.googleusercontent.com` |
 | `ICS_MAX_BYTES` |  |  | ● |  |  |  |  |  | `1048576` |
 | `ICS_MAX_OCCURRENCES` |  |  | ● |  |  |  |  |  | `5000` |
 | `ICS_WINDOW_PAST_DAYS` |  |  | ● |  |  |  |  |  | `7` |

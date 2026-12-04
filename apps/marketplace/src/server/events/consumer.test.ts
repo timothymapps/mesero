@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { EventEnvelope } from '@mesero/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
 import { handleEvent } from './consumer';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
@@ -60,7 +61,7 @@ function availabilityEvent(version: number, sharedWith: string[], windows: { sta
 
 run('marketplace consumer (real Postgres)', () => {
   let t: MarketplaceTestDb;
-  const apply = (e: EventEnvelope) => handleEvent(t.prisma, e);
+  const apply = (e: EventEnvelope) => handleEvent(t.prisma, e, TEST_IMAGES);
 
   beforeAll(async () => {
     t = await createMarketplaceTestDb();
@@ -83,6 +84,18 @@ run('marketplace consumer (real Postgres)', () => {
     }[];
 
   describe('core.restaurant.updated', () => {
+    it('stores the logo only when it passes the image URL rule (T1100)', async () => {
+      const withLogo = (version: number, logoUrl: string) => {
+        const e = restaurantEvent(R1, version);
+        return { ...e, data: { ...(e.data as object), logoUrl } };
+      };
+      const logo = async () => (await t.query('SELECT logo_url FROM restaurant_public WHERE restaurant_id = $1', [R1])).rows[0]?.logo_url;
+      expect(await apply(withLogo(1, GOOGLE_PHOTO))).toBe('processed');
+      expect(await logo()).toBe(GOOGLE_PHOTO);
+      expect(await apply(withLogo(2, 'https://tracker.example.com/pixel.gif'))).toBe('processed');
+      expect(await logo()).toBeNull();
+    });
+
     it('creates then updates the public face', async () => {
       expect(await apply(restaurantEvent(R1, 1))).toBe('processed');
       expect(await restaurants()).toEqual([

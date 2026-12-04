@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ImageUrl } from '../image-url';
 import { Id, IsoDateTime, TipNote, TownCode, Version } from '../common';
 import { Engagement, GrantReason, MembershipStatus, Role, TipPolicy } from '../enums';
 
@@ -56,6 +57,8 @@ export const UpdateRestaurantInput = z.object({
   tipPolicy: TipPolicy.optional(),
   tipNote: TipNote.nullable().optional(),
   isListed: z.boolean().optional(),
+  /** Shape only here; Core applies the host list (IMAGE_URL_HOSTS) before saving. */
+  logoUrl: ImageUrl.nullable().optional(),
 });
 export const CreateRestaurantInput = z.object({
   name: z.string().trim().min(1).max(120),

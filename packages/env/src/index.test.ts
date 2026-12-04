@@ -293,3 +293,29 @@ describe("service name", () => {
     expect(() => getEnv("web", withEnv({ SERVICE_NAME: "payments" }))).toThrow(EnvError);
   });
 });
+
+describe("IMAGE_URL_HOSTS", () => {
+  it("defaults to Google profile photos for marketplace and web", () => {
+    expect(getEnv("marketplace", withEnv({})).IMAGE_URL_HOSTS).toEqual(["lh3.googleusercontent.com"]);
+    expect(getEnv("web", withEnv({})).IMAGE_URL_HOSTS).toEqual(["lh3.googleusercontent.com"]);
+  });
+
+  it("parses a comma-separated list (trimmed, lower case, deduplicated)", () => {
+    const env = getEnv("marketplace", withEnv({ IMAGE_URL_HOSTS: " lh3.googleusercontent.com, ABC.public.blob.vercel-storage.com ,lh3.googleusercontent.com," }));
+    expect(env.IMAGE_URL_HOSTS).toEqual(["lh3.googleusercontent.com", "abc.public.blob.vercel-storage.com"]);
+  });
+
+  it.each(["https://lh3.googleusercontent.com", "*.example.com", "example.com:443", "localhost", ",", "a b.com"])(
+    "refuses %s by name only",
+    (value) => {
+      try {
+        getEnv("marketplace", withEnv({ IMAGE_URL_HOSTS: value }));
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(EnvError);
+        expect((e as EnvError).invalid).toEqual(["IMAGE_URL_HOSTS"]);
+        expect((e as Error).message).not.toContain(value === "," ? "\u0000" : value);
+      }
+    },
+  );
+});

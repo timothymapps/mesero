@@ -4,6 +4,7 @@
 import { eventsIngestRoute, verifyQStashSignature } from '@mesero/events';
 import { db } from '../../../../lib/db';
 import { env } from '../../../../lib/env';
+import { imagePolicy } from '../../../../lib/images';
 import { handleEvent } from '../../../../server/events/consumer';
 
 export const dynamic = 'force-dynamic';
@@ -20,5 +21,5 @@ export const POST = eventsIngestRoute({
       url: `${cfg.APP_URL.replace(/\/$/, '')}/api/internal/events`,
     });
   },
-  handle: (event) => handleEvent(db(), event),
+  handle: (event) => handleEvent(db(), event, imagePolicy()),
 });

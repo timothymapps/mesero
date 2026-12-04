@@ -1,7 +1,7 @@
 // Worker search for owners and managers (T604). Spec: docs/marketplace-search.md (§2 who can be found, §3 filters,
 // §4 ranking and cursor, §5 DTO). Raw SQL is parameterised; only the schema name from schemaOf() is interpolated.
 import { createHash } from 'node:crypto';
-import type { SearchWorkersQuery, WorkerCardDto } from '@mesero/contracts';
+import type { ImageUrlPolicy, SearchWorkersQuery, WorkerCardDto } from '@mesero/contracts';
 import type { PrismaClient, WorkerProfile } from '../../generated/prisma/client';
 import { schemaOf } from '../../lib/db';
 import { MarketplaceError } from '../../server/errors';
@@ -28,6 +28,8 @@ export interface SearchInput {
   actorUserId: string;
   query: SearchFilters;
   now: Date;
+  /** Photos outside this policy are shown as null (T1100). */
+  images: ImageUrlPolicy;
 }
 
 export interface SearchResult {
@@ -263,7 +265,7 @@ export async function searchWorkers(prisma: PrismaClient, input: SearchInput): P
   });
 
   const items = page.map((r) =>
-    toWorkerCard(toProfileRow(r), r.shared === 1 ? (windowsByUser.get(r.user_id) ?? []) : undefined),
+    toWorkerCard(toProfileRow(r), input.images, r.shared === 1 ? (windowsByUser.get(r.user_id) ?? []) : undefined),
   );
 
   const last = page[page.length - 1];

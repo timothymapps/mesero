@@ -55,6 +55,8 @@ export interface EnvVars {
   CONTACT_GRANT_AFTER_SHIFT_DAYS: number;
   FEATURE_PUBLIC_GIG_BOARD: boolean;
   FEATURE_SMS_NOTIFICATIONS: boolean;
+  /** Hosts allowed for worker photos and restaurant logos (https only). Comma-separated in env. */
+  IMAGE_URL_HOSTS: readonly string[];
 
   // Database
   DATABASE_URL: string;
@@ -158,6 +160,7 @@ const SERVICE_VARS = {
     "SUBSCRIPTION_REQUIRED",
     "CONTACT_GRANT_AFTER_SHIFT_DAYS",
     "FEATURE_PUBLIC_GIG_BOARD",
+    "IMAGE_URL_HOSTS",
   ],
   workforce: [...SHARED_VARS, ...DB_VARS],
   calendar: [
@@ -177,6 +180,7 @@ const SERVICE_VARS = {
     "MIN_HOURLY_RATE_CENTS",
     "OFFER_TTL_HOURS",
     "FEATURE_PUBLIC_GIG_BOARD",
+    "IMAGE_URL_HOSTS",
   ],
   payments: [
     ...SHARED_VARS,
@@ -321,6 +325,14 @@ const oneOf = (values: [string, ...string[]], def?: string, req?: Requirement): 
   req,
 });
 
+// Exact host names (lower case after parsing), no scheme, no port, no wildcard.
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const hostList = z
+  .string()
+  .transform((s) => s.split(",").map((h) => h.trim().toLowerCase()).filter((h) => h.length > 0))
+  .pipe(z.array(z.string().regex(HOST_NAME)).min(1))
+  .transform((hosts) => Object.freeze([...new Set(hosts)]));
+
 const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   NODE_ENV: oneOf(["development", "test", "production"], "development"),
   VERCEL_ENV: oneOf(["development", "preview", "production"]),
@@ -359,6 +371,11 @@ const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   CONTACT_GRANT_AFTER_SHIFT_DAYS: int(0, 7),
   FEATURE_PUBLIC_GIG_BOARD: bool("true"),
   FEATURE_SMS_NOTIFICATIONS: bool("true"),
+  IMAGE_URL_HOSTS: {
+    schema: hostList,
+    hint: "must be a comma-separated list of host names",
+    def: "lh3.googleusercontent.com",
+  },
 
   DATABASE_URL: dbUrl,
   DIRECT_URL: dbUrl,
