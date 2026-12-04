@@ -1,7 +1,13 @@
-// Runtime wiring. Web Push (T701) is configured when VAPID_PRIVATE_KEY is set to a real key; otherwise PUSH reports
-// itself unconfigured and deliveries fall through (SKIPPED, NO_CHANNEL). SMS arrives in T702.
+// Runtime wiring (T700; Web Push in T701; SMS and email in T702).
+// - PUSH is configured when VAPID_PRIVATE_KEY is a real key; otherwise it reports itself unconfigured.
+// - SMS is live only behind the kill switch FEATURE_SMS_NOTIFICATIONS (Twilio or the console sender).
+// - EMAIL is wired for the console and never reachable yet (no addresses).
+// Deliveries nobody can be reached for are recorded as SKIPPED (NO_CHANNEL).
 import { NotConfiguredChannel, type Channel, type ChannelName } from '../channels/channel';
+import { ConsoleEmailSender, EmailChannel } from '../channels/email/email';
 import { WebPushChannel, webPushSender } from '../channels/push/push';
+import { ConsoleSmsSender, TwilioSmsSender } from '../channels/sms/sender';
+import { SmsChannel } from '../channels/sms/sms';
 import type { NotifyDeps } from '../domain/notify';
 import { db } from './db';
 import { env } from './env';
@@ -21,7 +27,27 @@ function pushChannel(): Channel {
 }
 
 export function channels(): Partial<Record<ChannelName, Channel>> {
-  return { PUSH: pushChannel(), SMS: new NotConfiguredChannel('SMS') };
+  const cfg = env();
+  // Links in messages go to the web app (Core), never to this service's own APP_URL.
+  const sender =
+    cfg.SMS_PROVIDER === 'twilio'
+      ? new TwilioSmsSender({
+          accountSid: cfg.TWILIO_ACCOUNT_SID ?? '',
+          authToken: cfg.TWILIO_AUTH_TOKEN ?? '',
+          messagingServiceSid: cfg.TWILIO_MESSAGING_SERVICE_SID ?? '',
+        })
+      : new ConsoleSmsSender();
+  return {
+    PUSH: pushChannel(),
+    SMS: new SmsChannel({
+      prisma: db(),
+      sender,
+      enabled: cfg.FEATURE_SMS_NOTIFICATIONS === true,
+      dailyCapPerUser: cfg.SMS_DAILY_CAP_PER_USER,
+      appUrl: cfg.CORE_URL ?? '',
+    }),
+    EMAIL: new EmailChannel({ sender: new ConsoleEmailSender(), appUrl: cfg.CORE_URL ?? '' }),
+  };
 }
 
 export function notifyDeps(): NotifyDeps {
