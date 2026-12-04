@@ -115,6 +115,11 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
 
+## Paused 2026-12-03 (resume here)
+- Merged today: T606, T610, T611 (Gate M6 passed on automated checks), T700.
+- In flight, unmerged: plan/T701 (wt-T701; orchestrator prep 0b7e1c2 = web Notifications client + notify:send; Haiku building Web Push + /me/notifications), plan/T702 (wt-T702; Haiku building SMS/email channels + STOP/START webhook), plan/M7-reminders (wt-M7rem; orchestrator, done and green: one urgent pending reminder per shift 2 h before start).
+- Next: review T701/T702 diffs in full (security: no phone in logs/errors/responses, Twilio signature check, sw.js URL handling), resolve deps.ts overlap (T701 = PUSH line, T702 = SMS line), merge all three, then Gate M7 (E21) on automated checks.
+
 ## Gate M6 — PASSED on automated checks (2026-12-03, user decision)
 On migration/main after the T611 merge: lint+test+typecheck 42/42, web build includes /gigs, /gigs/[id], /offers/[restaurantId], /applications, /fill-gaps/[restaurantId], /for-you, /ratings, /ratings/[restaurantId]. The gate chain is covered by tests with fake services: posting → public board → application → accept (FOR UPDATE on the posting; Workforce book saga with Calendar reserve/commit) → match.confirmed → Core BOOKING contact grant → reveal; double-booking rejected (WORKER_BUSY via Calendar exclusion).
 **Deferred by user ("we can test for realsies later"):** the live end-to-end run on `dev` (needs G3 deployment and real sign-in). **G5 must be decided before real users.**
