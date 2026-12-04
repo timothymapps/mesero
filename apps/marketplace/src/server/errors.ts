@@ -9,6 +9,9 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   IDEMPOTENCY_CONFLICT: 409,
   SHIFT_OVERLAP: 409,
   OCCUPIED: 409,
+  RATE_LIMITED: 429,
+  RATE_BELOW_MINIMUM: 422,
+  PAYOUTS_NOT_ENABLED: 422,
   UNPROCESSABLE: 422,
   INTERNAL: 500,
   UNAVAILABLE: 503,
@@ -22,6 +25,8 @@ export class MarketplaceError extends Error {
     message: string = code,
     /** Per-field messages for VALIDATION (path → message); never contains input values. */
     readonly fields?: Record<string, string>,
+    /** RATE_LIMITED only: seconds for the Retry-After header. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'MarketplaceError';

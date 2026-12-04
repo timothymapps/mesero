@@ -5,7 +5,8 @@ import type { CallContext } from './http';
 export type RestaurantRole = 'OWNER' | 'MANAGER' | 'STAFF';
 
 const STAFF_SCOPES = ['shifts:read', 'staff:read'] as const;
-const MANAGER_SCOPES = ['shifts:read', 'shifts:write', 'staff:read', 'hours:read', 'availability:read'] as const;
+// search:read (Marketplace worker search) is owner/manager only: Marketplace cannot see memberships and trusts it.
+const MANAGER_SCOPES = ['shifts:read', 'shifts:write', 'staff:read', 'hours:read', 'availability:read', 'search:read'] as const;
 
 /** Scopes for acting inside a restaurant with an ACTIVE membership of `role`. */
 export function restaurantScopes(role: RestaurantRole): readonly string[] {

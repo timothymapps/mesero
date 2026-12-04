@@ -249,6 +249,18 @@ model Recommendation {
   @@map("recommendation")
 }
 
+/// Fixed-window request counters (search per user+restaurant, public gig board per hashed IP). Rows older than an
+/// hour are purged opportunistically; keys never contain a raw IP address.
+model RateLimitBucket {
+  key         String   @map("key")
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("rate_limit_bucket")
+}
+
 // ── Shared tables (docs/plan/schemas.md "Shared tables") ──
 
 model OutboxEvent {
