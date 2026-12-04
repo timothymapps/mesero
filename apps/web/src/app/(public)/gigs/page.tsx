@@ -5,7 +5,7 @@ import { GigCard } from 'components/gigs/GigCard';
 import { GigFilters } from 'components/gigs/GigFilters';
 import { parseGigFilters, type GigSearchParams } from 'components/gigs/query';
 import { getSession } from 'lib/session';
-import { listGigs } from '../../../server/clients/gigs';
+import { listGigs, visitorIpOf } from '../../../server/clients/gigs';
 
 // Indexable on purpose: no robots noindex here.
 export const metadata: Metadata = {
@@ -18,8 +18,8 @@ type GigsPageProps = { searchParams: Promise<GigSearchParams> };
 export default async function GigsPage({ searchParams }: GigsPageProps) {
   const parsed = parseGigFilters(await searchParams);
   const h = await headers();
-  const forwardedFor = h.get('x-forwarded-for') ?? undefined;
-  const [result, user] = await Promise.all([listGigs(parsed.query, { forwardedFor }), getSession()]);
+  const clientIp = visitorIpOf(h);
+  const [result, user] = await Promise.all([listGigs(parsed.query, { clientIp }), getSession()]);
   const copy = esPR.gigs;
 
   let body;

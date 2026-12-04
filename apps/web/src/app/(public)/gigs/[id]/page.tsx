@@ -7,14 +7,14 @@ import { POSITION_LABELS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { GigCard } from 'components/gigs/GigCard';
 import { getSession } from 'lib/session';
-import { getGig } from '../../../../server/clients/gigs';
+import { getGig, visitorIpOf } from '../../../../server/clients/gigs';
 
 type GigPageProps = { params: Promise<{ id: string }> };
 
 // One lookup per request, shared by generateMetadata and the page.
 const loadGig = cache(async (id: string) => {
   const h = await headers();
-  return getGig(id, { forwardedFor: h.get('x-forwarded-for') ?? undefined });
+  return getGig(id, { clientIp: visitorIpOf(h) });
 });
 
 export async function generateMetadata({ params }: GigPageProps): Promise<Metadata> {

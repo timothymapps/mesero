@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { gigsQueryString, getGig, listGigs } from './gigs';
+import { gigsQueryString, getGig, listGigs, visitorIpOf } from './gigs';
 
 const BASE = 'https://marketplace.test';
 
@@ -45,17 +45,30 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 describe('gigs client', () => {
-  it('never sends an authorization header, and forwards the visitor IP only', async () => {
+  it('without a client IP sends no authorization and no IP header', async () => {
     const { calls, fetchImpl } = fakeFetch(() => json(200, [GIG]));
-    await listGigs({}, { baseUrl: BASE, fetch: fetchImpl, forwardedFor: '203.0.113.7' });
-    await getGig(GIG.id, { baseUrl: BASE, fetch: fetchImpl, forwardedFor: '203.0.113.7' });
+    await listGigs({}, { baseUrl: BASE, fetch: fetchImpl, proxyToken: async () => 'tok' });
+    const headers = new Headers(calls[0]!.init.headers);
+    expect(headers.has('authorization')).toBe(false);
+    expect(headers.has('x-mesero-client-ip')).toBe(false);
+  });
 
-    expect(calls).toHaveLength(2);
-    for (const { init } of calls) {
-      const headers = new Headers(init.headers);
-      expect(headers.has('authorization')).toBe(false);
-      expect(headers.get('x-forwarded-for')).toBe('203.0.113.7');
-    }
+  it('sends the visitor IP only together with the proxy token; no token → neither', async () => {
+    const { calls, fetchImpl } = fakeFetch(() => json(200, [GIG]));
+    await listGigs({}, { baseUrl: BASE, fetch: fetchImpl, clientIp: '203.0.113.7', proxyToken: async () => 'tok' });
+    await getGig(GIG.id, { baseUrl: BASE, fetch: fetchImpl, clientIp: '203.0.113.7', proxyToken: async () => undefined });
+    const first = new Headers(calls[0]!.init.headers);
+    expect(first.get('authorization')).toBe('Bearer tok');
+    expect(first.get('x-mesero-client-ip')).toBe('203.0.113.7');
+    const second = new Headers(calls[1]!.init.headers);
+    expect(second.has('authorization')).toBe(false);
+    expect(second.has('x-mesero-client-ip')).toBe(false);
+  });
+
+  it('visitorIpOf prefers x-real-ip, then the first x-forwarded-for hop', () => {
+    expect(visitorIpOf(new Headers({ 'x-real-ip': '1.1.1.1', 'x-forwarded-for': '2.2.2.2' }))).toBe('1.1.1.1');
+    expect(visitorIpOf(new Headers({ 'x-forwarded-for': '2.2.2.2, 10.0.0.1' }))).toBe('2.2.2.2');
+    expect(visitorIpOf(new Headers())).toBeUndefined();
   });
 
   it('sends the revalidate hint and a timeout signal', async () => {

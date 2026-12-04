@@ -1,7 +1,10 @@
-// Public gig board client (T608). Calls Marketplace's unauthenticated gig endpoints: no token is ever sent, the
-// visitor's IP is forwarded so Marketplace's per-IP limit applies per visitor, and every response is validated.
+// Public gig board client (T608). Calls Marketplace's public gig endpoints with no user identity. Web renders the
+// board server-side, so Marketplace sees web's address; to keep its per-IP limit per visitor, web sends the
+// visitor's IP in x-mesero-client-ip with a short-lived `web` token (scope gigs:proxy, sub = public) vouching for
+// it. Every response is validated.
 import 'server-only';
 import { PostingDto, type GigsQuery } from '@mesero/contracts';
+import { signServiceToken } from '@mesero/service-auth';
 import { env } from '../../lib/env';
 
 export type GigErrorCode = 'NOT_FOUND' | 'VALIDATION' | 'RATE_LIMITED' | 'UNAVAILABLE';
@@ -11,8 +14,10 @@ export interface GigClientOptions {
   /** Marketplace base URL. Defaults to MARKETPLACE_URL from the environment. */
   baseUrl?: string;
   fetch?: typeof fetch;
-  /** The visitor's x-forwarded-for value, forwarded as-is. */
-  forwardedFor?: string;
+  /** The visitor's IP (see visitorIpOf). Sent only together with a proxy token. */
+  clientIp?: string;
+  /** Signs the gigs:proxy token. Defaults to SERVICE_JWT_PRIVATE_KEY; returns undefined when no key is set. */
+  proxyToken?: () => Promise<string | undefined>;
   timeoutMs?: number;
 }
 
@@ -37,6 +42,24 @@ function codeForStatus(status: number): GigErrorCode {
   return 'UNAVAILABLE';
 }
 
+/** The visitor's IP from the incoming request headers (Vercel sets x-real-ip and x-forwarded-for). */
+export function visitorIpOf(h: { get(name: string): string | null }): string | undefined {
+  const real = h.get('x-real-ip')?.trim();
+  if (real) return real;
+  return h.get('x-forwarded-for')?.split(',')[0]?.trim() || undefined;
+}
+
+async function defaultProxyToken(): Promise<string | undefined> {
+  let key: string | undefined;
+  try {
+    key = env().SERVICE_JWT_PRIVATE_KEY;
+  } catch {
+    return undefined;
+  }
+  if (!key) return undefined;
+  return signServiceToken({ privateKeyPem: key, iss: 'web', aud: 'marketplace', sub: 'public', scope: ['gigs:proxy'], ttlSeconds: 60 });
+}
+
 function baseUrlOf(opts: GigClientOptions): string | undefined {
   if (opts.baseUrl !== undefined) return opts.baseUrl;
   try {
@@ -56,7 +79,13 @@ async function getPublic<T>(
   if (!base) return { ok: false, code: 'UNAVAILABLE' };
 
   const headers: Record<string, string> = { accept: 'application/json' };
-  if (opts.forwardedFor) headers['x-forwarded-for'] = opts.forwardedFor;
+  if (opts.clientIp) {
+    const token = await (opts.proxyToken ?? defaultProxyToken)().catch(() => undefined);
+    if (token) {
+      headers.authorization = `Bearer ${token}`;
+      headers['x-mesero-client-ip'] = opts.clientIp;
+    }
+  }
 
   let res: Response;
   try {

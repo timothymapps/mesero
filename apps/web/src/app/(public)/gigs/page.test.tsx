@@ -11,13 +11,14 @@ const state = vi.hoisted(() => ({
 
 const listGigs = vi.hoisted(() => vi.fn(async (_query: unknown, _opts?: unknown) => state.result));
 
+vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.9' }),
 }));
 
 vi.mock('lib/session', () => ({ getSession: async () => state.user }));
 
-vi.mock('../../../server/clients/gigs', () => ({ listGigs }));
+vi.mock('../../../server/clients/gigs', async (importOriginal) => ({ visitorIpOf: (await importOriginal<typeof import('../../../server/clients/gigs')>()).visitorIpOf, listGigs }));
 
 import GigsPage, { metadata } from './page';
 
@@ -77,7 +78,7 @@ describe('/gigs page', () => {
   it('applies the tip filter in the page, not in the request', async () => {
     state.result = { ok: true, data: [gig('g1', 'POOLED'), gig('g2', 'NONE')] };
     await render_({ tips: 'NONE' });
-    expect(listGigs).toHaveBeenCalledWith({}, { forwardedFor: '198.51.100.9' });
+    expect(listGigs).toHaveBeenCalledWith({}, { clientIp: '198.51.100.9' });
     const list = screen.getByRole('list');
     expect(within(list).getAllByRole('link', { name: 'Aplicar' })).toHaveLength(1);
     expect(within(list).getByText('Sin propinas')).toBeInTheDocument();
@@ -93,7 +94,7 @@ describe('/gigs page', () => {
         to: '2027-03-06T04:00:00.000Z',
         minRateCents: 1550,
       },
-      { forwardedFor: '198.51.100.9' },
+      { clientIp: '198.51.100.9' },
     );
     expect(listGigs.mock.calls[0]?.[0]).not.toHaveProperty('positionCode');
   });

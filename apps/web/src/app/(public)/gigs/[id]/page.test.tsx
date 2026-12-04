@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 
 const getGig = vi.hoisted(() => vi.fn(async (_id: string, _opts?: unknown) => state.result));
 
+vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
@@ -23,7 +24,7 @@ vi.mock('next/headers', () => ({
 
 vi.mock('lib/session', () => ({ getSession: async () => state.user }));
 
-vi.mock('../../../../server/clients/gigs', () => ({ getGig }));
+vi.mock('../../../../server/clients/gigs', async (importOriginal) => ({ visitorIpOf: (await importOriginal<typeof import('../../../../server/clients/gigs')>()).visitorIpOf, getGig }));
 
 import { notFound } from 'next/navigation';
 import GigPage, { generateMetadata } from './page';
