@@ -12,6 +12,7 @@ Every check below lists what was looked at, what was found and its status.
 | F3 | Dependencies (dev/CLI only) | eslint chain (brace-expansion, flatted), vitest (esbuild, terser), Prisma CLI (lodash, effect) | Accepted: not in the runtime bundle |
 | F4 | ICS feed has no rate limit | Unguessable token, one indexed lookup per request | **Accepted** by the user (2026-12-04), with the Vercel WAF rule in `docs/deploy.md` |
 | F5 | `payments:admin` has no issuer | Admin dispute/write-off routes unreachable in practice | Accepted (recorded in T805); refunds via Stripe Dashboard |
+| F6 | Photo and logo uploads (T1104) | New upload surface and a new image route | Reviewed (2026-12-04): private store, access matrix below |
 
 Nothing else found. E25 (secrets scan) passes in CI (`tests/acceptance`).
 
@@ -44,7 +45,44 @@ Every `phoneNumber` / `phoneE164` reference outside tests was read:
 - ICS import: `content-length` precheck **and** a streamed hard cap (`readCapped`) at `ICS_MAX_BYTES` + 16 KB, then a
   file-size check. Parsing happens after the cap.
 - No server-side `fetch` takes a user-supplied URL (only the Twilio senders, Verify and Messaging, and the QStash publisher, all with fixed configured hosts).
-  Restaurant logo URLs are rendered by the browser, never fetched by a server. **No SSRF surface.**
+  Restaurant logo URLs are rendered by the browser, never fetched by a server. **No SSRF surface.** Photo and logo
+  uploads (T1104) are covered in their own section below.
+
+## Photo and logo uploads (T1104, F6)
+
+- **Private store.** Vercel Blob store `mesero-blob` with `access: 'private'` on every call
+  (`apps/web/src/server/uploads/blob.ts`): no blob is reachable by URL alone. Only `mesero-web` has
+  `BLOB_READ_WRITE_TOKEN` (`@mesero/env`, web only, Sensitive, optional: absent = uploads disabled). No other service
+  and no browser gets the token or a Blob URL: the SDK's URLs are dropped in `blob.ts`, and the stored `photoUrl` /
+  `logoUrl` is the app's own route `<web origin>/api/images/<photos|logos>/<uuid>`.
+- **Upload checks** (Server Actions `uploadProfilePhoto`, `uploadRestaurantLogo`): `requireUser`; logos also
+  `requireOwner` (MANAGER/STAFF refused). Type by magic bytes only (JPEG, PNG, WebP, AVIF; SVG/GIF/HTML refused
+  whatever the name or MIME type), at most 2 MB (checked before reading; Server Action body limit raised to 2 MB +
+  64 KB for this), decoded and re-encoded by sharp to WebP of at most 512 px with a 40 MP decode cap: EXIF/GPS and any
+  non-pixel content are dropped. Random pathname (`photos/<uuid>.webp`, `logos/<uuid>.webp`). Per-user limit 10
+  uploads per hour (every attempt counts), serialized with an advisory lock on `core.stored_image`.
+- **Ownership** is recorded in `core.stored_image` (kind, worker or restaurant, uploader). The access check and the
+  "delete the old blob on replace" step read that table, never the URL a profile holds; and a client cannot save
+  someone else's upload URL as its photo/logo (`saveMyProfile`, `updateRestaurant` check it). The old blob is also
+  deleted on "Quitar foto/logo" and when switching to the Google photo.
+- **Access matrix**, `GET /api/images/[kind]/[id]` (`server/uploads/service.ts` `serveImage` / `canViewImage`):
+
+  | Viewer | Worker photo | Restaurant logo |
+  |---|---|---|
+  | Signed out | 404 | 404 |
+  | The worker | 200 | 200 |
+  | OWNER/MANAGER of a restaurant with an offer, application or match with the worker, or that can find the worker (discoverable, no block either way) | 200 | 200 |
+  | Any other signed-in user | 404 | 200 |
+
+  The relationship is asked of Marketplace (`GET /workers/{userId}/visibility?restaurantId`, `search:read`, token
+  tenant = that restaurant, boolean answer only) for at most 10 of the viewer's restaurants; a Marketplace error
+  denies. Every refusal is the same 404. Responses: `Content-Type: image/webp`, `Cache-Control: private,
+  max-age=300`, `X-Content-Type-Options: nosniff`.
+- **Signed-out pages** (public gig board, gig page, `/r/<slug>`) replace an upload URL with null before rendering
+  (`visibleImageUrl`): visitors see initials and never receive the image URL.
+- **Host rule.** Stored URLs still pass `IMAGE_URL_HOSTS`; production must list the web host there (web and
+  marketplace; `docs/deploy.md` §8). The image route is same-origin, so the CSP needs no change.
+- **No SSRF**: uploads are bytes from the form; nothing is fetched from a user-supplied URL.
 
 ## SMS abuse
 

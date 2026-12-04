@@ -6,7 +6,9 @@ import { esPR } from '@mesero/ui/i18n';
 import { RestaurantPublicView } from 'components/public/RestaurantPublicView';
 import { db } from 'lib/db';
 import { imagePolicy } from 'lib/images';
+import { getSession } from 'lib/session';
 import { getPublicRestaurantBySlug } from '../../../../server/public/restaurants';
+import { visibleImageUrl } from '../../../../server/uploads/urls';
 
 type RestaurantPageProps = { params: Promise<{ slug: string }> };
 
@@ -27,7 +29,8 @@ export async function generateMetadata({ params }: RestaurantPageProps): Promise
 
 export default async function RestaurantPage({ params }: RestaurantPageProps) {
   const { slug } = await params;
-  const restaurant = await loadRestaurant(slug);
+  const [restaurant, user] = await Promise.all([loadRestaurant(slug), getSession()]);
   if (!restaurant) notFound();
-  return <RestaurantPublicView restaurant={restaurant} />;
+  // An uploaded logo is served to signed-in users only: signed-out visitors see initials, and never get the URL (T1104).
+  return <RestaurantPublicView restaurant={{ ...restaurant, logoUrl: visibleImageUrl(restaurant.logoUrl, Boolean(user)) }} />;
 }

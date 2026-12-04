@@ -56,6 +56,8 @@ export const updateRestaurantInputSchema = z
     tipPolicy: tipPolicySchema,
     tipNote: optionalText(280, msg.tipNote),
     isListed: z.boolean(),
+    /** Shape only here; updateRestaurant applies the image host rule and the "own upload" check (T1104). */
+    logoUrl: z.string().trim().min(1).max(2048).nullable(),
   })
   .partial();
 

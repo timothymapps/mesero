@@ -1,9 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
-import { removeProfilePhoto, applyGooglePhoto, type ProfileResult } from './actions';
+import { removeProfilePhoto, applyGooglePhoto, uploadProfilePhoto, type ProfileResult } from './actions';
+
+/** Same limits as the server (server/uploads/image.ts); checked here only to answer early. */
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/avif';
+export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 const P = esPR.me.profile;
 
@@ -14,6 +18,8 @@ export interface PhotoSectionProps {
   name: string;
   /** True when the user has a saved profile and a Google photo that passes the image policy. */
   googlePhotoAvailable: boolean;
+  /** False when the Blob store is not configured: "Subir foto" is disabled with a message. */
+  uploadsEnabled?: boolean;
 }
 
 function photoErrorText(code: string): string {
@@ -22,7 +28,8 @@ function photoErrorText(code: string): string {
 }
 
 /** Mi perfil photo: the current picture, plus the opt-in Google photo and the removal action (T1102). */
-export function PhotoSection({ photoUrl, name, googlePhotoAvailable }: PhotoSectionProps) {
+export function PhotoSection({ photoUrl, name, googlePhotoAvailable, uploadsEnabled = true }: PhotoSectionProps) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<string | null>(photoUrl);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -47,6 +54,20 @@ export function PhotoSection({ photoUrl, name, googlePhotoAvailable }: PhotoSect
     }
   }
 
+  function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > PHOTO_MAX_BYTES) {
+      setStatus(null);
+      setError(P.errors.TOO_LARGE);
+      return;
+    }
+    const form = new FormData();
+    form.set('photo', file);
+    void run(() => uploadProfilePhoto(form), P.photoUploaded);
+  }
+
   return (
     <section className="flex flex-col gap-3" aria-labelledby="profile-photo-title">
       <h2 id="profile-photo-title" className="text-base font-semibold text-gray-900">
@@ -56,7 +77,26 @@ export function PhotoSection({ photoUrl, name, googlePhotoAvailable }: PhotoSect
         <Avatar src={photo} name={name} size={64} />
         <div className="flex flex-col gap-2">
           <p className="text-xs text-gray-500">{photo ? P.photoHelp : P.photoNone}</p>
+          <p className="text-xs text-gray-500">{uploadsEnabled ? P.uploadHelp : P.errors.UPLOADS_DISABLED}</p>
           <div className="flex flex-wrap gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept={PHOTO_ACCEPT}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              data-testid="photo-file"
+              onChange={onFile}
+            />
+            <button
+              type="button"
+              disabled={pending || !uploadsEnabled}
+              onClick={() => fileInput.current?.click()}
+              className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+            >
+              {P.uploadPhoto}
+            </button>
             {googlePhotoAvailable ? (
               <button
                 type="button"

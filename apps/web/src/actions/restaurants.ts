@@ -3,10 +3,12 @@
 // Owner Server Actions. Identity always comes from the session; client-supplied ids are only
 // restaurant/invite references, and authorization is checked against the database on every call.
 import { randomInt } from 'node:crypto';
+import { imageUrlSchema } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { revalidatePath } from 'next/cache';
 import type { z } from 'zod';
 import { db } from 'lib/db';
+import { imagePolicy } from 'lib/images';
 import { getSession } from 'lib/session';
 import {
   createInviteInputSchema,
@@ -17,6 +19,10 @@ import { AuthzError, requireOwner } from '../server/authz';
 import { emitRestaurantUpdated } from '../server/events/core-events';
 import { outboxFor } from '../server/events/outbox';
 import { INVITE_TTL_DAYS, invitePath, newInviteToken } from '../server/invites/token';
+import { uploadDeps } from '../server/uploads';
+import { writeRestaurantLogo } from '../server/uploads/logo';
+import { isOwnUploadOrExternal, retireImages, uploadImage } from '../server/uploads/service';
+import { parseImageRouteUrl } from '../server/uploads/urls';
 
 export type ActionFailure = { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | ActionFailure;
@@ -134,6 +140,15 @@ export async function updateRestaurant(restaurantId: unknown, input: unknown): P
   const parsed = updateRestaurantInputSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
 
+  // logoUrl (T1100/T1104): the host list (IMAGE_URL_HOSTS) applies, and an uploaded logo must be this restaurant's own.
+  const logoUrl = parsed.data.logoUrl;
+  if (typeof logoUrl === 'string') {
+    const allowed = imageUrlSchema(imagePolicy()).safeParse(logoUrl).success;
+    if (!allowed || !(await isOwnUploadOrExternal(uploadDeps(), logoUrl, 'LOGO', id))) {
+      return { ok: false, error: esPR.owner.errors.invalid, fieldErrors: { logoUrl: [esPR.owner.errors.invalid] } };
+    }
+  }
+
   const prisma = db();
   await prisma.$transaction(async (tx) => {
     const updated = await tx.restaurant.update({
@@ -142,9 +157,77 @@ export async function updateRestaurant(restaurantId: unknown, input: unknown): P
     });
     await emitRestaurantUpdated(outboxFor(prisma, tx), updated);
   });
+  if (logoUrl !== undefined) {
+    // Uploads other than the one now in use (if any) are deleted.
+    const deps = uploadDeps();
+    const kept = logoUrl ? keptUploadId(logoUrl, deps.origin) : null;
+    await retireImages(deps, 'LOGO', id, kept);
+  }
   revalidatePath(`/restaurants/${id}/settings`);
   revalidatePath('/restaurants');
   return { ok: true, restaurantId: id };
+}
+
+/** The upload id when `logoUrl` is one of this app's logo URLs (already checked to be the restaurant's own). */
+function keptUploadId(logoUrl: string, origin: string): string | null {
+  const ref = parseImageRouteUrl(logoUrl, origin);
+  return ref?.kind === 'LOGO' ? ref.id : null;
+}
+
+export type LogoResult = ActionResult<{ logoUrl: string | null }>;
+
+/** Upload failures as the Spanish text the settings page shows. */
+function logoFailure(code: string): ActionFailure {
+  const errors: Record<string, string | undefined> = esPR.owner.logo.errors;
+  return fail((Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : undefined) ?? esPR.owner.logo.errors.generic);
+}
+
+/**
+ * "Logo" on restaurant settings (T1104). OWNER only. The form sends one file (`logo`): checked (type by magic bytes,
+ * at most 2 MB), re-encoded to 512 px WebP, stored privately; the restaurant then holds the app's own image URL
+ * (Core update + `core.restaurant.updated`), and the previous logo's blob is deleted.
+ */
+export async function uploadRestaurantLogo(restaurantId: unknown, form: FormData): Promise<LogoResult> {
+  const id = parseId(restaurantId);
+  if (!id) return fail(esPR.owner.errors.invalid);
+  let userId: string;
+  try {
+    const { user } = await requireOwner(id);
+    userId = user.id;
+  } catch (error) {
+    return authzFailure(error);
+  }
+  if (!(form instanceof FormData)) return logoFailure('NO_FILE');
+
+  const prisma = db();
+  const result = await uploadImage(uploadDeps(), {
+    kind: 'LOGO',
+    subjectId: id,
+    userId,
+    file: form.get('logo'),
+    save: async (url) => {
+      await writeRestaurantLogo(prisma, id, url);
+      return { ok: true };
+    },
+  });
+  if (!result.ok) return logoFailure(result.code);
+  revalidatePath(`/restaurants/${id}/settings`);
+  return { ok: true, logoUrl: result.url };
+}
+
+/** "Quitar logo" (T1104). OWNER only; the uploaded logo's blob is deleted too. */
+export async function removeRestaurantLogo(restaurantId: unknown): Promise<LogoResult> {
+  const id = parseId(restaurantId);
+  if (!id) return fail(esPR.owner.errors.invalid);
+  try {
+    await requireOwner(id);
+  } catch (error) {
+    return authzFailure(error);
+  }
+  await writeRestaurantLogo(db(), id, null);
+  await retireImages(uploadDeps(), 'LOGO', id, null);
+  revalidatePath(`/restaurants/${id}/settings`);
+  return { ok: true, logoUrl: null };
 }
 
 export type CreateInviteResult = ActionResult<{ inviteId: string; url: string; expiresAt: Date }>;

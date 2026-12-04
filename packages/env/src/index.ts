@@ -84,6 +84,8 @@ export interface EnvVars {
   STRIPE_PRICE_ID_SMALL: string;
   STRIPE_PRICE_ID_MEDIUM: string;
   STRIPE_PRICE_ID_LARGE: string;
+  /** Private Vercel Blob store (worker photos, restaurant logos; T1104). Absent = uploads disabled. */
+  BLOB_READ_WRITE_TOKEN?: string;
 
   // calendar
   ICS_MAX_BYTES: number;
@@ -152,6 +154,7 @@ const SERVICE_VARS = {
     "STRIPE_PRICE_ID_SMALL",
     "STRIPE_PRICE_ID_MEDIUM",
     "STRIPE_PRICE_ID_LARGE",
+    "BLOB_READ_WRITE_TOKEN",
     // switches
     "PLATFORM_FEE_ENABLED",
     "PLATFORM_FEE_BPS",
@@ -406,6 +409,8 @@ const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   STRIPE_PRICE_ID_SMALL: text(true),
   STRIPE_PRICE_ID_MEDIUM: text(true),
   STRIPE_PRICE_ID_LARGE: text(true),
+  // Optional everywhere: without it the upload actions answer "uploads disabled" and nothing else changes.
+  BLOB_READ_WRITE_TOKEN: secret(),
 
   // calendar
   ICS_MAX_BYTES: int(1, 1048576),

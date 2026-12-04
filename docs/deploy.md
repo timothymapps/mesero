@@ -29,6 +29,14 @@ variables each project needs: `docs/env.md` (generated, checked in CI).
    which sets `BLOB_READ_WRITE_TOKEN` (Sensitive). No other service and no browser gets the token or a Blob URL:
    images are served by `mesero-web` after an access check. Locally the token goes in `.demo/blob.env`
    (git-ignored), pasted by you. The store id and region are not secrets; the token is.
+   How it is used (T1104): uploads are Server Actions on `mesero-web` (OWNER for logos), re-encoded to 512 px WebP
+   and stored at `photos/<uuid>.webp` / `logos/<uuid>.webp` with `access: 'private'`. The stored `photoUrl` /
+   `logoUrl` is the app's own route `https://<web host>/api/images/<photos|logos>/<uuid>`, served after an access
+   check (see `docs/security-review.md`). So **the web host must be in `IMAGE_URL_HOSTS`** on both `mesero-web` and
+   `mesero-marketplace`, e.g. `IMAGE_URL_HOSTS=lh3.googleusercontent.com,<web host>`; otherwise uploaded photos and
+   logos are dropped as "not allowed" and initials are shown. In development the web origin is
+   `http://localhost:3000`, already allowed when `NODE_ENV=development`. Without the token, "Subir foto" and
+   "Subir logo" are disabled with a message; nothing else changes.
 
 ## Schedules
 
@@ -60,7 +68,7 @@ backward compatible with the code currently live (expand → deploy code → con
 ## Rate limits and bot protection
 
 In code: OTP send/verify (Better Auth, database-backed, plus per-phone/IP caps), BotID on sign-in, `/api/v1/gigs*`
-per-IP limit in Marketplace. At the edge (Vercel WAF rules to add):
+per-IP limit in Marketplace, photo/logo uploads 10 per user per hour (T1104). At the edge (Vercel WAF rules to add):
 - `mesero-web`: `/api/auth/phone-number/send-otp`: 10 requests / minute / IP, then deny.
 - `mesero-web`: `/gigs*`: 120 / minute / IP, then challenge.
 - `mesero-marketplace`: `/api/v1/gigs*`: 120 / minute / IP, then deny.

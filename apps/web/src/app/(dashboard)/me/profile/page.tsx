@@ -4,6 +4,7 @@ import { ProfileForm } from 'components/me/profile/ProfileForm';
 import { loadMyProfile } from 'components/me/profile/actions';
 import { googlePhotoOf } from 'components/me/profile/google-photo';
 import { requireUser } from 'lib/session';
+import { blobStore } from 'server/uploads';
 
 export const metadata = { title: esPR.me.profile.title };
 
@@ -33,6 +34,7 @@ export default async function MyProfilePage() {
             photoUrl={result.data?.photoUrl ?? null}
             name={user.name}
             googlePhotoAvailable={googlePhotoAvailable}
+            uploadsEnabled={blobStore() !== null}
           />
           <ProfileForm
             initial={result.data}

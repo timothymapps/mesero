@@ -31,6 +31,7 @@
     "@prisma/client": "~7.10.1",
     "@stripe/react-stripe-js": "^8.0.0",
     "@stripe/stripe-js": "^10.5.0",
+    "@vercel/blob": "^2.9.0",
     "better-auth": "^1.7.29",
     "botid": "^1.5.14",
     "libphonenumber-js": "^1.12.0",
@@ -40,6 +41,7 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.51.0",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "stripe": "^23.2.0",
     "zod": "^4.6.7"
   },

@@ -136,6 +136,14 @@ export const SearchWorkersQuery = z.object({
   cursor: z.string().max(512).optional(),
 });
 
+/**
+ * GET /workers/{userId}/visibility (T1104): may the token's restaurant see this worker's card, and so their photo?
+ * True when the restaurant has any offer, application or match with the worker, or the worker is discoverable and
+ * not blocked either way (Buscar personal / Cubrir turnos). Owner/manager only (`search:read`, tenant = restaurantId).
+ */
+export const WorkerVisibilityQuery = z.object({ restaurantId: Id });
+export const WorkerVisibilityDto = z.object({ visible: z.boolean() });
+
 export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
 export const RankedPostingDto = PostingDto.extend({ score: z.number(), reasons: z.array(z.string()) });
 
@@ -227,6 +235,8 @@ export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;
 export type PutProfileBody = z.infer<typeof PutProfileBody>;
 export type CreatePostingBody = z.infer<typeof CreatePostingBody>;
 export type SearchWorkersQuery = z.infer<typeof SearchWorkersQuery>;
+export type WorkerVisibilityQuery = z.infer<typeof WorkerVisibilityQuery>;
+export type WorkerVisibilityDto = z.infer<typeof WorkerVisibilityDto>;
 export type OfferDto = z.infer<typeof OfferDto>;
 export type MatchDto = z.infer<typeof MatchDto>;
 export type RespondOfferResult = z.infer<typeof RespondOfferResult>;

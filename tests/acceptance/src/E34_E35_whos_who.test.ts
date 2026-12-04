@@ -3,5 +3,4 @@ import { describe, it } from 'vitest';
 
 describe('M11 who is who', () => {
   it.skip('E36 owner turns on Pago automático for a worker; the completed shift is charged without confirming hours (T1105)', () => {});
-  it.skip('E35 owner uploads a logo and it shows on the gig board (T1104)', () => {});
 });
