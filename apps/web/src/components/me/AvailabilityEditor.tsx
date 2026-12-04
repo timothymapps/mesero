@@ -1,5 +1,7 @@
 'use client';
 
+import { controlClasses } from 'components/ui/input';
+import { buttonVariants } from 'components/ui/button';
 import { useState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import type { AvailabilityRuleInput } from '@mesero/contracts';
@@ -9,7 +11,7 @@ import { PR_TIME_ZONE } from './time';
 
 type WeeklyRow = { key: number; weekday: number; start: string; end: string };
 
-const fieldClass = 'rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900';
+const fieldClass = controlClasses;
 
 /** "HH:MM" to minutes. An end of "00:00" means the end of the day (1440). */
 function toMinute(value: string, isEnd: boolean): number {
@@ -93,11 +95,11 @@ export function AvailabilityEditor({ initialRules }: { initialRules: Availabilit
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-base font-semibold text-gray-900">{esPR.me.availability.weeklyTitle}</h2>
-      {rows.length === 0 ? <p className="text-sm text-gray-600">{esPR.me.availability.empty}</p> : null}
+      {rows.length === 0 ? <p className="text-sm text-muted-foreground">{esPR.me.availability.empty}</p> : null}
       <ul className="flex flex-col gap-2">
         {rows.map((r) => (
           <li key={r.key} className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col text-sm text-gray-700">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
               {esPR.me.availability.day}
               <select
                 className={fieldClass}
@@ -111,7 +113,7 @@ export function AvailabilityEditor({ initialRules }: { initialRules: Availabilit
                 ))}
               </select>
             </label>
-            <label className="flex flex-col text-sm text-gray-700">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
               {esPR.me.availability.start}
               <input
                 type="time"
@@ -120,7 +122,7 @@ export function AvailabilityEditor({ initialRules }: { initialRules: Availabilit
                 onChange={(e) => update(r.key, { start: e.target.value })}
               />
             </label>
-            <label className="flex flex-col text-sm text-gray-700">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
               {esPR.me.availability.end}
               <input
                 type="time"
@@ -131,7 +133,7 @@ export function AvailabilityEditor({ initialRules }: { initialRules: Availabilit
             </label>
             <button
               type="button"
-              className="rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-900 hover:bg-gray-50"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
               onClick={() => remove(r.key)}
             >
               {esPR.me.availability.remove}
@@ -142,23 +144,23 @@ export function AvailabilityEditor({ initialRules }: { initialRules: Availabilit
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 hover:bg-gray-50"
+          className={buttonVariants({ variant: 'outline' })}
           onClick={add}
         >
           {esPR.me.availability.addRule}
         </button>
         <button
           type="button"
-          className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white disabled:opacity-60"
+          className={buttonVariants()}
           disabled={pending}
           onClick={save}
         >
           {pending ? esPR.me.availability.saving : esPR.me.availability.save}
         </button>
       </div>
-      {oneOff.length > 0 ? <p className="text-sm text-gray-600">{esPR.me.availability.oneOffKept}</p> : null}
+      {oneOff.length > 0 ? <p className="text-sm text-muted-foreground">{esPR.me.availability.oneOffKept}</p> : null}
       {message ? <p role="status" className="text-sm text-green-700">{message}</p> : null}
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm font-medium text-destructive">{error}</p> : null}
     </section>
   );
 }

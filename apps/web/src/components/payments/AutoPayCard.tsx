@@ -3,6 +3,7 @@
 // Pago automático (T1105): the owner picks Apagado, every worker, or the listed workers. The setting is saved through
 // setAutoPayAction, which re-checks the owner role and the worker list on the server. Radios other than Apagado are
 // disabled until the restaurant has a saved card, because Payments refuses them without one.
+import { buttonVariants } from 'components/ui/button';
 import { useState, type FormEvent } from 'react';
 import type { AutoPayMode } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
@@ -52,7 +53,7 @@ export function AutoPayCard({ restaurantId, setting, workers }: AutoPayCardProps
   }
 
   return (
-    <section aria-labelledby="autopay-title" className="flex flex-col gap-3 rounded-md border border-gray-200 bg-white p-4">
+    <section aria-labelledby="autopay-title" className="flex flex-col gap-3 rounded-panel border border-border bg-card p-4 shadow-soft">
       <h2 id="autopay-title" className="text-base font-semibold text-gray-900">
         {copy.title}
       </h2>
@@ -91,8 +92,8 @@ export function AutoPayCard({ restaurantId, setting, workers }: AutoPayCardProps
 
         {mode === 'SELECTED' ? (
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm font-medium text-gray-900">{copy.workers}</legend>
-            {workers.length === 0 ? <p className="text-sm text-gray-600">{copy.noWorkers}</p> : null}
+            <legend className="text-sm font-semibold text-foreground">{copy.workers}</legend>
+            {workers.length === 0 ? <p className="text-sm text-muted-foreground">{copy.noWorkers}</p> : null}
             <ul className="grid gap-2">
               {workers.map((worker) => {
                 const name = worker.name ?? copy.workerFallback;
@@ -108,14 +109,14 @@ export function AutoPayCard({ restaurantId, setting, workers }: AutoPayCardProps
                       <Avatar src={worker.photoUrl} name={name} size={32} />
                       <span className="flex flex-col">
                         <span className="font-medium">{name}</span>
-                        <span className="text-xs text-gray-600">{copy.shiftsWorked(worker.shifts)}</span>
+                        <span className="text-sm text-muted-foreground">{copy.shiftsWorked(worker.shifts)}</span>
                       </span>
                     </label>
                   </li>
                 );
               })}
             </ul>
-            {selectedEmpty ? <p className="text-xs text-gray-600">{copy.selectOne}</p> : null}
+            {selectedEmpty ? <p className="text-sm text-muted-foreground">{copy.selectOne}</p> : null}
           </fieldset>
         ) : null}
 
@@ -123,7 +124,7 @@ export function AutoPayCard({ restaurantId, setting, workers }: AutoPayCardProps
           <button
             type="submit"
             disabled={saveDisabled}
-            className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+            className={buttonVariants()}
           >
             {saving ? copy.saving : copy.save}
           </button>
@@ -133,7 +134,7 @@ export function AutoPayCard({ restaurantId, setting, workers }: AutoPayCardProps
             </p>
           ) : null}
           {status?.kind === 'error' ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm font-medium text-destructive">
               {status.message}
             </p>
           ) : null}

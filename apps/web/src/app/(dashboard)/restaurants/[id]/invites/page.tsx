@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import PageHeader from 'components/common/PageHeader';
 import { esPR } from '@mesero/ui/i18n';
 import { InviteCreator } from 'components/owner/InviteCreator';
 import { RevokeInviteButton } from 'components/owner/RevokeInviteButton';
@@ -36,7 +37,7 @@ export default async function RestaurantInvitesPage({ params }: InvitesPageProps
 
   return (
     <section className="flex flex-col gap-6">
-      <h1 className="text-xl font-semibold text-gray-900">{esPR.owner.invites.title}</h1>
+      <PageHeader title={esPR.owner.invites.title} />
       <InviteCreator restaurantId={id} />
 
       {invites.length === 0 ? (

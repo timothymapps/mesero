@@ -1,5 +1,7 @@
 'use client';
 
+import { controlClasses } from 'components/ui/input';
+import { buttonVariants } from 'components/ui/button';
 import { useId, useState, type FormEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { acceptInviteAction } from '../../actions/hiring';
@@ -47,7 +49,7 @@ export function JoinForm({ token }: JoinFormProps) {
 
   if (state.kind === 'done') {
     return (
-      <p role="status" className="rounded-md bg-green-50 px-4 py-3 text-sm text-green-800">
+      <p role="status" className="rounded-panel bg-green-50 px-4 py-3 text-sm text-green-800">
         {esPR.team.join.success}
       </p>
     );
@@ -58,7 +60,7 @@ export function JoinForm({ token }: JoinFormProps) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       {token ? null : (
         <div className="flex flex-col gap-1">
-          <label htmlFor={inputId} className="text-sm font-medium text-gray-900">
+          <label htmlFor={inputId} className="text-sm font-semibold text-foreground">
             {esPR.team.join.keyLabel}
           </label>
           <input
@@ -68,16 +70,16 @@ export function JoinForm({ token }: JoinFormProps) {
             onChange={(event) => setKey(event.target.value)}
             aria-describedby={`${inputId}-hint`}
             autoComplete="off"
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className={controlClasses}
           />
-          <p id={`${inputId}-hint`} className="text-xs text-gray-600">
+          <p id={`${inputId}-hint`} className="text-sm text-muted-foreground">
             {esPR.team.join.keyHint}
           </p>
         </div>
       )}
       <p className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900">{esPR.team.join.phoneNotice}</p>
       {state.kind === 'error' ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {state.message}
         </p>
       ) : null}
@@ -85,7 +87,7 @@ export function JoinForm({ token }: JoinFormProps) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          className={buttonVariants()}
         >
           {pending ? esPR.team.join.submitting : esPR.team.join.submit}
         </button>

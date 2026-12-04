@@ -1,5 +1,8 @@
 'use client';
 
+import { controlClasses } from 'components/ui/input';
+import { buttonVariants } from 'components/ui/button';
+import { cn } from 'lib/utils';
 import { useId, useState, type FormEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import {
@@ -19,7 +22,7 @@ const P = esPR.me.profile;
 const POSITIONS = Object.keys(POSITION_LABELS) as PositionCode[];
 const BANDS = Object.keys(TIME_BAND_LABELS) as TimeBand[];
 const TOWNS = [...MUNICIPIOS].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-const fieldClass = 'rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900';
+const fieldClass = controlClasses;
 
 export interface ProfileFormProps {
   /** The saved profile, or null before the first save. */
@@ -190,7 +193,7 @@ export function ProfileForm(props: ProfileFormProps) {
           </span>
         </p>
         <div className="flex flex-wrap gap-4">
-          <label htmlFor={ids.firstName} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.firstName} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.firstName}
             <input
               id={ids.firstName}
@@ -202,7 +205,7 @@ export function ProfileForm(props: ProfileFormProps) {
               onChange={(e) => set('firstName', e.target.value)}
             />
           </label>
-          <label htmlFor={ids.lastInitial} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.lastInitial} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.lastInitial}
             <input
               id={ids.lastInitial}
@@ -210,16 +213,16 @@ export function ProfileForm(props: ProfileFormProps) {
               maxLength={1}
               required
               aria-describedby={`${ids.lastInitial}-help`}
-              className={`${fieldClass} w-20`}
+              className={cn(fieldClass, 'w-20')}
               value={draft.lastInitial}
               onChange={(e) => set('lastInitial', e.target.value)}
             />
-            <span id={`${ids.lastInitial}-help`} className="text-xs text-gray-500">
+            <span id={`${ids.lastInitial}-help`} className="text-sm text-muted-foreground">
               {P.lastInitialHelp}
             </span>
           </label>
         </div>
-        <label htmlFor={ids.bio} className="flex flex-col text-sm text-gray-700">
+        <label htmlFor={ids.bio} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
           {P.bio}
           <textarea
             id={ids.bio}
@@ -230,7 +233,7 @@ export function ProfileForm(props: ProfileFormProps) {
             value={draft.bio}
             onChange={(e) => set('bio', e.target.value)}
           />
-          <span id={`${ids.bio}-help`} className="text-xs text-gray-500">
+          <span id={`${ids.bio}-help`} className="text-sm text-muted-foreground">
             {P.bioHelp}
           </span>
         </label>
@@ -252,7 +255,7 @@ export function ProfileForm(props: ProfileFormProps) {
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-base font-semibold text-gray-900">{P.townsTitle}</legend>
-        <p className="text-xs text-gray-500">{P.townsHelp}</p>
+        <p className="text-sm text-muted-foreground">{P.townsHelp}</p>
         <TownMap selected={draft.townCodes} onToggle={(code) => set('townCodes', toggle(draft.townCodes, code))} />
         <details>
           <summary className="cursor-pointer text-sm text-gray-700 underline">{P.townsList}</summary>
@@ -304,7 +307,7 @@ export function ProfileForm(props: ProfileFormProps) {
           </div>
         </fieldset>
         <div className="flex flex-wrap gap-4">
-          <label htmlFor={ids.maxHours} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.maxHours} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.maxHours}
             <input
               id={ids.maxHours}
@@ -313,32 +316,32 @@ export function ProfileForm(props: ProfileFormProps) {
               max={84}
               step={1}
               aria-describedby={`${ids.maxHours}-help`}
-              className={`${fieldClass} w-28`}
+              className={cn(fieldClass, 'w-28')}
               value={draft.maxHours}
               onChange={(e) => set('maxHours', e.target.value)}
             />
-            <span id={`${ids.maxHours}-help`} className="text-xs text-gray-500">
+            <span id={`${ids.maxHours}-help`} className="text-sm text-muted-foreground">
               {P.maxHoursHelp}
             </span>
           </label>
-          <label htmlFor={ids.minRate} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.minRate} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.minRate}
             <input
               id={ids.minRate}
               type="text"
               inputMode="decimal"
               aria-describedby={`${ids.minRate}-help`}
-              className={`${fieldClass} w-28`}
+              className={cn(fieldClass, 'w-28')}
               value={draft.minRate}
               onChange={(e) => set('minRate', e.target.value)}
             />
-            <span id={`${ids.minRate}-help`} className="text-xs text-gray-500">
+            <span id={`${ids.minRate}-help`} className="text-sm text-muted-foreground">
               {P.minRateHelp}
             </span>
           </label>
         </div>
         <div className="flex flex-wrap gap-4">
-          <label htmlFor={ids.minShift} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.minShift} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.minShift}
             <input
               id={ids.minShift}
@@ -347,12 +350,12 @@ export function ProfileForm(props: ProfileFormProps) {
               max={16}
               step={0.5}
               aria-describedby={`${ids.minShift}-help`}
-              className={`${fieldClass} w-28`}
+              className={cn(fieldClass, 'w-28')}
               value={draft.minShift}
               onChange={(e) => set('minShift', e.target.value)}
             />
           </label>
-          <label htmlFor={ids.maxShift} className="flex flex-col text-sm text-gray-700">
+          <label htmlFor={ids.maxShift} className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {P.maxShift}
             <input
               id={ids.maxShift}
@@ -361,12 +364,12 @@ export function ProfileForm(props: ProfileFormProps) {
               max={16}
               step={0.5}
               aria-describedby={`${ids.maxShift}-help`}
-              className={`${fieldClass} w-28`}
+              className={cn(fieldClass, 'w-28')}
               value={draft.maxShift}
               onChange={(e) => set('maxShift', e.target.value)}
             />
           </label>
-          <p id={`${ids.minShift}-help`} className="self-end text-xs text-gray-500">
+          <p id={`${ids.minShift}-help`} className="self-end text-sm text-muted-foreground">
             {P.shiftHelp}
           </p>
         </div>
@@ -381,7 +384,7 @@ export function ProfileForm(props: ProfileFormProps) {
             />
             {P.discoverable}
           </label>
-          <p id={`${ids.discoverable}-help`} className="text-xs text-gray-500">
+          <p id={`${ids.discoverable}-help`} className="text-sm text-muted-foreground">
             {P.discoverableHelp}
           </p>
         </div>
@@ -391,7 +394,7 @@ export function ProfileForm(props: ProfileFormProps) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-60"
+          className={buttonVariants()}
         >
           {pending ? P.saving : P.save}
         </button>
@@ -401,7 +404,7 @@ export function ProfileForm(props: ProfileFormProps) {
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm font-medium text-destructive">
             {error}
           </p>
         ) : null}

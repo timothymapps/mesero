@@ -2,6 +2,7 @@
 
 // Saves a card for the restaurant. The card is typed only into Stripe's PaymentElement: this component never sees
 // card numbers, and the server only receives the SetupIntent id after Stripe confirmed it.
+import { buttonVariants } from 'components/ui/button';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
@@ -66,12 +67,12 @@ export function CardForm({ restaurantId, hasCard }: { restaurantId: string; hasC
           type="button"
           onClick={openForm}
           disabled={opening}
-          className="inline-flex self-start rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+          className={`${buttonVariants()} self-start`}
         >
           {opening ? copy.opening : hasCard ? copy.replace : copy.add}
         </button>
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm font-medium text-destructive">
             {error}
           </p>
         ) : null}
@@ -124,7 +125,7 @@ function SetupForm({ restaurantId, onCancel, onSaved }: { restaurantId: string; 
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <PaymentElement />
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}
@@ -132,11 +133,11 @@ function SetupForm({ restaurantId, onCancel, onSaved }: { restaurantId: string; 
         <button
           type="submit"
           disabled={!stripe || !elements || submitting}
-          className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+          className={buttonVariants()}
         >
           {submitting ? copy.saving : copy.save}
         </button>
-        <button type="button" onClick={onCancel} disabled={submitting} className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60">
+        <button type="button" onClick={onCancel} disabled={submitting} className={buttonVariants({ variant: 'outline' })}>
           {copy.cancel}
         </button>
       </div>

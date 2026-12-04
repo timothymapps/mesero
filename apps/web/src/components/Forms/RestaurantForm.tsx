@@ -7,6 +7,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { MUNICIPIOS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { createRestaurant, updateRestaurant } from '../../actions/restaurants';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
+import { Label } from 'components/ui/label';
 import { TipPolicyPreview } from '../owner/TipPolicyPreview';
 import { TIP_POLICIES, restaurantFormSchema, type RestaurantFormValues, type TipPolicyValue } from './restaurantSchemas';
 
@@ -95,21 +98,21 @@ export function RestaurantForm(props: RestaurantFormProps) {
   const errorText = (name: keyof RestaurantFormValues) => {
     const message = errors[name]?.message;
     return message ? (
-      <p id={errorId(name)} role="alert" className="text-sm text-red-700">
+      <p id={errorId(name)} role="alert" className="text-sm font-medium text-destructive">
         {message}
       </p>
     ) : null;
   };
 
-  const inputClass =
-    'rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none';
+  // Shared control look from components/ui (48 px, control border, red border when aria-invalid).
+  const inputClass = controlClasses;
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId('name')} className="text-sm font-medium text-gray-900">
+        <Label htmlFor={fieldId('name')} className="text-sm font-semibold text-foreground">
           {esPR.owner.form.nameLabel}
-        </label>
+        </Label>
         <input
           id={fieldId('name')}
           type="text"
@@ -122,9 +125,9 @@ export function RestaurantForm(props: RestaurantFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId('townCode')} className="text-sm font-medium text-gray-900">
+        <Label htmlFor={fieldId('townCode')} className="text-sm font-semibold text-foreground">
           {esPR.owner.form.townLabel}
-        </label>
+        </Label>
         <select
           id={fieldId('townCode')}
           className={inputClass}
@@ -143,10 +146,10 @@ export function RestaurantForm(props: RestaurantFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId('addressLine')} className="text-sm font-medium text-gray-900">
+        <Label htmlFor={fieldId('addressLine')} className="text-sm font-semibold text-foreground">
           {esPR.owner.form.addressLabel}
-        </label>
-        <p id={fieldId('addressLine-helper')} className="text-xs text-gray-600">
+        </Label>
+        <p id={fieldId('addressLine-helper')} className="text-sm text-muted-foreground">
           {esPR.owner.form.addressHelper}
         </p>
         <input
@@ -160,9 +163,9 @@ export function RestaurantForm(props: RestaurantFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId('description')} className="text-sm font-medium text-gray-900">
+        <Label htmlFor={fieldId('description')} className="text-sm font-semibold text-foreground">
           {esPR.owner.form.descriptionLabel}
-        </label>
+        </Label>
         <textarea
           id={fieldId('description')}
           rows={3}
@@ -176,9 +179,9 @@ export function RestaurantForm(props: RestaurantFormProps) {
 
       <fieldset className="flex flex-col gap-2">
         <div className="flex flex-col gap-1">
-          <label htmlFor={fieldId('tipPolicy')} className="text-sm font-medium text-gray-900">
+          <Label htmlFor={fieldId('tipPolicy')} className="text-sm font-semibold text-foreground">
             {esPR.owner.form.tipPolicyLabel}
-          </label>
+          </Label>
           <select
             id={fieldId('tipPolicy')}
             className={inputClass}
@@ -191,7 +194,7 @@ export function RestaurantForm(props: RestaurantFormProps) {
               </option>
             ))}
           </select>
-          <p id={fieldId('tipPolicy-helper')} className="text-xs text-gray-600">
+          <p id={fieldId('tipPolicy-helper')} className="text-sm text-muted-foreground">
             {esPR.owner.form.tipPolicyHelper}
           </p>
           {errorText('tipPolicy')}
@@ -200,10 +203,10 @@ export function RestaurantForm(props: RestaurantFormProps) {
       </fieldset>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId('tipNote')} className="text-sm font-medium text-gray-900">
+        <Label htmlFor={fieldId('tipNote')} className="text-sm font-semibold text-foreground">
           {esPR.owner.form.tipNoteLabel}
-        </label>
-        <p id={fieldId('tipNote-helper')} className="text-xs text-gray-600">
+        </Label>
+        <p id={fieldId('tipNote-helper')} className="text-sm text-muted-foreground">
           {esPR.owner.form.tipNoteHelper}
         </p>
         <textarea
@@ -219,15 +222,15 @@ export function RestaurantForm(props: RestaurantFormProps) {
 
       {props.mode === 'edit' ? (
         <div className="flex items-center gap-2">
-          <input id={fieldId('isListed')} type="checkbox" className="h-4 w-4" {...register('isListed')} />
-          <label htmlFor={fieldId('isListed')} className="text-sm text-gray-900">
+          <input id={fieldId('isListed')} type="checkbox" className="size-5 accent-primary" {...register('isListed')} />
+          <Label htmlFor={fieldId('isListed')} className="text-sm font-semibold text-foreground">
             {esPR.owner.form.isListedLabel}
-          </label>
+          </Label>
         </div>
       ) : null}
 
       {serverError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {serverError}
         </p>
       ) : null}
@@ -237,17 +240,13 @@ export function RestaurantForm(props: RestaurantFormProps) {
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="self-start rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-      >
+      <Button type="submit" disabled={isSubmitting} className="self-start">
         {isSubmitting
           ? esPR.owner.form.submitting
           : props.mode === 'create'
             ? esPR.owner.form.createSubmit
             : esPR.owner.form.saveSubmit}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -14,18 +14,29 @@ export function splitWordmark(name: string): { lead: string; accent: string } {
 /**
  * Text wordmark until an SVG logo is supplied (M12: logo marks are not vector assets yet). Uses the display face.
  */
-export default function Wordmark({ href = '/', className }: { href?: string; className?: string }) {
+export default function Wordmark({
+  href = '/',
+  className,
+  tone = 'default',
+}: {
+  href?: string;
+  className?: string;
+  /** `inverse` is for the navy sidebar: all ivory, because flag red on navy is too low-contrast for text. */
+  tone?: 'default' | 'inverse';
+}) {
   const { lead, accent } = splitWordmark(COMPANY_INFO.name);
+  const inverse = tone === 'inverse';
   return (
     <Link
       href={href}
       className={cn(
         'inline-flex min-h-11 items-center font-display text-2xl font-[650] leading-none tracking-tight text-ink',
+        inverse && 'text-canvas',
         className,
       )}
     >
       {lead}
-      {accent ? <span className="text-flag">{accent}</span> : null}
+      {accent ? <span className={inverse ? undefined : 'text-flag'}>{accent}</span> : null}
     </Link>
   );
 }

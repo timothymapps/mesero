@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import PageHeader from 'components/common/PageHeader';
 import { esPR } from '@mesero/ui/i18n';
 import { TeamList } from 'components/team/TeamList';
 import type { TeamMemberRow } from 'components/team/types';
@@ -49,12 +50,7 @@ export default async function TeamPage({ params }: TeamPageProps) {
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">
-          {esPR.team.title}: {restaurant.name}
-        </h1>
-        <p className="text-sm text-gray-600">{esPR.team.subtitle}</p>
-      </header>
+      <PageHeader title={`${esPR.team.title}: ${restaurant.name}`} subtitle={esPR.team.subtitle} />
       {/* The viewer passed requireOwner above, so the phone reveal may be offered on ACTIVE rows. */}
       <TeamList restaurantId={restaurant.id} members={members} canReveal />
     </section>
