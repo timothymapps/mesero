@@ -42,6 +42,9 @@ export default async function RestaurantsPage() {
                 <Link href={`/restaurants/${restaurant.id}/invites`} className="text-gray-900 underline">
                   {esPR.owner.restaurants.invites}
                 </Link>
+                <Link href={`/restaurants/${restaurant.id}/positions`} className="text-gray-900 underline">
+                  {esPR.owner.restaurants.positions}
+                </Link>
                 <Link href={`/payments/${restaurant.id}`} className="text-gray-900 underline">
                   {esPR.owner.restaurants.payments}
                 </Link>

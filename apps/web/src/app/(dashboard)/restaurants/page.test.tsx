@@ -25,4 +25,10 @@ describe('/restaurants page', () => {
     expect(screen.getByRole('link', { name: 'Pagos' })).toHaveAttribute('href', `/payments/${R}`);
     expect(screen.getByRole('link', { name: 'Invitaciones' })).toHaveAttribute('href', `/restaurants/${R}/invites`);
   });
+
+  it('links each restaurant to its positions page', async () => {
+    m.findMany.mockResolvedValue([{ restaurant: { id: R, name: 'Casa Pepe' } }]);
+    render(await RestaurantsPage());
+    expect(screen.getByRole('link', { name: 'Puestos' })).toHaveAttribute('href', `/restaurants/${R}/positions`);
+  });
 });
