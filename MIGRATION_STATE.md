@@ -129,6 +129,12 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 ## Decision 2026-12-03: G3 deferred to end of project (user)
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
 
+## Decisions 2026-12-04 (user, after T904)
+- **F2 (zod advisory): migrate to zod 4 now**, with `.max()` caps on contract input arrays, as its own card before go-live. Not started yet.
+- **F4 (ICS feed rate limit): accepted**, with the Vercel WAF rule from docs/deploy.md (60/min per IP on calendar `/api/feed/*`), added at project setup.
+- **CLAUDE.md: rewrite for the new monorepo layout and commit it** (overrides the earlier "leave CLAUDE.md untouched and uncommitted" constraint for this change).
+- **OUTBOX_DRAIN_SCHEDULE default: `15m`** (fastest on Vercel Hobby). Supersedes the 2026-12-03 `daily` choice. Code default still `daily` until changed.
+
 ## Gate M8 — PASSED on automated checks (2026-12-04)
 On migration/main: lint+test+typecheck 48/48; payments, marketplace and web builds include /api/v1/payments/[matchId]/{confirm,dispute}, /api/v1/{earnings,charges,payment-methods,pricing/quote}, /api/webhooks/{stripe,stripe-connect}, /payments/[restaurantId], /earnings, /me/payouts. apps/payments/src/acceptance/gate-m8.test.ts runs one cycle through the real routes with FakeStripe and locally signed webhooks: rate × hours → charge → payout (E24; $17.25/h × 7:45 = $133.69), delayed authentication via webhook, duplicate webhook ignored, failed charge flagged, fee off = 0 and no fee line (E26), fee on 10% (E27), every payment's ledger sums to zero, live keys refused and none tracked in git.
 **Not yet exercised live:** a real Stripe test-mode run needs Connect (Express) enabled on the platform account, test keys in apps/payments/.env (STRIPE_SECRET_KEY sk_test_, STRIPE_WEBHOOK_SECRET, STRIPE_CONNECT_WEBHOOK_SECRET) and `stripe listen` forwarding to both webhook routes. Run with the other live checks at the end.
