@@ -118,6 +118,7 @@ M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Ga
 ## Paused 2026-12-03 (resume here)
 - Merged today: T606, T610, T611 (Gate M6 passed on automated checks), T700.
 - In flight, unmerged: plan/T701 (wt-T701; orchestrator prep 0b7e1c2 = web Notifications client + notify:send; Haiku building Web Push + /me/notifications), plan/T702 (wt-T702; Haiku building SMS/email channels + STOP/START webhook), plan/M7-reminders (wt-M7rem; orchestrator, done and green: one urgent pending reminder per shift 2 h before start).
+- Both Haiku agents died on a network error (ENOTFOUND) before committing; partial work is uncommitted in the worktrees. T701: service side started (push channel, push-subscriptions route/domain, web-push dep), web UI (sw.js, PushOptIn, /me/notifications) not started. T702: SMS/email channels and inbound webhook written, webhook route tests were in progress. Treat both as unreviewed drafts: resume the agents or finish by hand.
 - Next: review T701/T702 diffs in full (security: no phone in logs/errors/responses, Twilio signature check, sw.js URL handling), resolve deps.ts overlap (T701 = PUSH line, T702 = SMS line), merge all three, then Gate M7 (E21) on automated checks.
 
 ## Gate M6 — PASSED on automated checks (2026-12-03, user decision)
