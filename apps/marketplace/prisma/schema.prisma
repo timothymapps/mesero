@@ -116,6 +116,8 @@ model RestaurantPublic {
   version      Int
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  postings Posting[]
+
   @@index([townCode])
   @@map("restaurant_public")
 }
@@ -147,20 +149,22 @@ model Block {
 
 /// A gap the restaurant wants filled (backed by an open workforce shift).
 model Posting {
-  id              String        @id @default(uuid())
-  restaurantId    String        @map("restaurant_id") // ref: core.restaurant
-  shiftId         String        @unique @map("shift_id") // ref: workforce.shift (open, GIG)
-  positionCode    PositionCode  @map("position_code")
-  startAt         DateTime      @map("start_at") @db.Timestamptz(3)
-  endAt           DateTime      @map("end_at") @db.Timestamptz(3)
-  hourlyRateCents Int           @map("hourly_rate_cents") // set by the restaurant owner
-  tipPolicy       TipPolicy     @map("tip_policy") // snapshot (restaurant default or override)
-  tipNote         String?       @map("tip_note")
+  id              String           @id @default(uuid())
+  restaurantId    String           @map("restaurant_id") // ref: core.restaurant
+  shiftId         String           @unique @map("shift_id") // ref: workforce.shift (open, GIG)
+  positionCode    PositionCode     @map("position_code")
+  startAt         DateTime         @map("start_at") @db.Timestamptz(3)
+  endAt           DateTime         @map("end_at") @db.Timestamptz(3)
+  hourlyRateCents Int              @map("hourly_rate_cents") // set by the restaurant owner
+  tipPolicy       TipPolicy        @map("tip_policy") // snapshot (restaurant default or override)
+  tipNote         String?          @map("tip_note")
   note            String?
-  status          PostingStatus @default(OPEN)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  version         Int           @default(1)
+  status          PostingStatus    @default(OPEN)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  version         Int              @default(1)
   offers          Offer[]
+  /// Local read model (same schema), so a real foreign key: a posting always has a public face to show.
+  restaurant      RestaurantPublic @relation(fields: [restaurantId], references: [restaurantId], onDelete: Restrict)
 
   @@index([status, startAt])
   @@index([restaurantId, status])

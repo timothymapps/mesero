@@ -65,6 +65,9 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(restaurantScopes('OWNER')).toContain('search:read');
     expect(restaurantScopes('MANAGER')).toContain('search:read');
     expect(restaurantScopes('STAFF')).not.toContain('search:read');
+    expect(restaurantScopes('OWNER')).toEqual(expect.arrayContaining(['postings:read', 'postings:write']));
+    expect(restaurantScopes('STAFF').some((s) => s.startsWith('postings:'))).toBe(false);
+    expect(workerContext(U).scopes.some((s) => s.startsWith('postings:'))).toBe(false);
     expect(workerContext(U).scopes).not.toContain('search:read');
   });
   it('worker context has no tenant', () => {
@@ -308,5 +311,32 @@ describe('marketplace client', () => {
     it('a STAFF caller cannot search: the scopes do not include search:read', () => {
       expect(restaurantContext({ userId: U, restaurantId: R, role: 'STAFF' }).scopes).not.toContain('search:read');
     });
+  });
+});
+
+describe('marketplace postings client', () => {
+  it('createPosting carries the tenant, postings:write and the Idempotency-Key', async () => {
+    const dto = {
+      id: 'p1',
+      restaurant: { id: R, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null },
+      positionCode: 'SERVER',
+      startAt: SHIFT.startAt,
+      endAt: SHIFT.endAt,
+      hourlyRateCents: 1500,
+      estimatedPayCents: 6000,
+      tipPolicy: 'POOLED',
+      tipNote: null,
+      note: null,
+      status: 'OPEN',
+    };
+    const s = fakeServer(() => Response.json(dto, { status: 201 }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const ctx = restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' });
+    const key = '00000000-0000-4000-8000-00000000abcd';
+    await mp.createPosting(ctx, { restaurantId: R, positionCode: 'SERVER', startAt: SHIFT.startAt, endAt: SHIFT.endAt, hourlyRateCents: 1500 }, key);
+    expect(s.seen[0]!.headers.get('idempotency-key')).toBe(key);
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBe(R);
+    expect(t.scopes).toContain('postings:write');
   });
 });
