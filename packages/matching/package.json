@@ -1,0 +1,23 @@
+{
+  "name": "@mesero/matching",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mesero/eslint-config": "workspace:*",
+    "@mesero/tsconfig": "workspace:*",
+    "@mesero/vitest-config": "workspace:*",
+    "@types/node": "^22",
+    "eslint": "^9",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
