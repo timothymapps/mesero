@@ -72,6 +72,18 @@ export function stripeKeys() {
   return out;
 }
 
+/** Your Vercel Blob token, if pasted into .demo/blob.env (git-ignored; docs/deploy.md §8). Web only; never printed. */
+export function blobToken() {
+  const file = join(demoDir, 'blob.env');
+  if (!existsSync(file)) return undefined;
+  for (const line of readFileSync(file, 'utf8').split(/?
+/)) {
+    const m = line.match(/^\s*BLOB_READ_WRITE_TOKEN\s*=\s*(.+?)\s*$/);
+    if (m && !m[1].startsWith('<')) return m[1].replace(/^["']|["']$/g, '');
+  }
+  return undefined;
+}
+
 /** The full environment for one app. Values not set here fall through to the app's own .env files (Next/dotenv
  * never override variables that are already set), e.g. your local Google OAuth client for web. */
 export function envFor(app, s) {
@@ -117,6 +129,11 @@ export function envFor(app, s) {
       STRIPE_PRICE_ID_LARGE: 'price_demo_large',
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: s.vapid.publicKey,
     });
+  }
+  // Uploads (T1104): the private Blob store's token, web only. Without it uploads are disabled and pages show initials.
+  if (app === 'web') {
+    const token = blobToken();
+    if (token) env.BLOB_READ_WRITE_TOKEN = token;
   }
   // Real Stripe test keys replace the placeholders when present (web and payments only).
   if (app === 'web' || app === 'payments') {

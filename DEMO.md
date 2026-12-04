@@ -24,6 +24,7 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
   `grep -iE "otp|código|code" .demo/logs/web.log | grep -v "GET\|POST" | tail -1`
 - Sign out: "Cerrar sesión" in either header.
 - Stripe test mode: keys in `.demo/stripe.env` (§5). Google sign-in uses your local OAuth client from `apps/web/.env.local`.
+- Uploads (photos, logos): your private Blob token in `.demo/blob.env` (git-ignored; `setup.mjs` passes it to web only).
 - Worker photos (Sofía, María, José): `apps/web/public/demo/faces/` (Unsplash, local only, excluded from git); set by `workers.mjs`.
 
 ## 2. Accounts (fake, from `apps/web/prisma/seed.ts`)
