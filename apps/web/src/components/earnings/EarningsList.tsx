@@ -28,7 +28,7 @@ export function EarningsList({ items }: { items: EarningsItem[] }) {
               <dt className="text-gray-600">{T.pay}</dt>
               <dd>{item.payCents === null ? T.notConfirmed : formatMoney(item.payCents)}</dd>
               <dt className="text-gray-600">{T.status}</dt>
-              <dd>{esPR.payments.status[item.status]}</dd>
+              <dd>{payoutLabel(item)}</dd>
             </dl>
             {item.paidAt !== null ? (
               <p className="text-xs text-gray-700">{`${T.paidOn} ${formatDay(item.paidAt)}`}</p>
@@ -39,4 +39,15 @@ export function EarningsList({ items }: { items: EarningsItem[] }) {
       <p className="text-sm font-medium text-gray-900">{`${T.totalPaid}: ${formatMoney(totalPaid)}`}</p>
     </div>
   );
+}
+
+/**
+ * The worker's view of a payment is their payout. The restaurant's charge status (e.g. FAILED) is not shown: under the
+ * failed-charge policy the worker is paid anyway (docs/payments.md §2).
+ */
+export function payoutLabel(item: EarningsItem): string {
+  if (item.paidAt !== null) return T.payout.paid;
+  if (item.status === 'CANCELLED') return T.payout.cancelled;
+  if (item.payCents === null) return T.payout.unconfirmed;
+  return T.payout.processing;
 }

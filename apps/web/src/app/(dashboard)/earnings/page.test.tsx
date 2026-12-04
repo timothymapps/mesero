@@ -71,8 +71,16 @@ describe('/earnings page', () => {
   it('shows "Por confirmar" when the pay is not known yet', async () => {
     m.earnings.mockResolvedValue({ items: [awaiting] });
     render(await EarningsPage());
-    expect(screen.getByText('Por confirmar')).toBeInTheDocument();
-    expect(screen.getByText('Pendiente')).toBeInTheDocument();
+    expect(screen.getAllByText('Por confirmar')).toHaveLength(2); // pay and payout status
+    expect(screen.queryByText('Pendiente')).toBeNull();
+  });
+
+  it('shows the worker their payout, not the restaurant charge: a failed charge already paid out reads "Pagado"', async () => {
+    m.earnings.mockResolvedValue({ items: [{ ...paid, status: 'FAILED' }, { ...awaiting, payCents: 6000, status: 'FAILED' }] });
+    render(await EarningsPage());
+    expect(screen.queryByText('Falló')).toBeNull();
+    expect(screen.getByText('Pagado')).toBeInTheDocument();
+    expect(screen.getByText('En proceso')).toBeInTheDocument();
   });
 
   it('the total counts only pay that has been paid out', async () => {

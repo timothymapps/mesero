@@ -947,6 +947,13 @@ export const esPR = {
     totalPaid: 'Total pagado',
     empty: 'Todavía no tienes turnos.',
     tipsNote: 'Las propinas no pasan por MeseroPR.',
+    /** The worker's payout, not the restaurant's charge: a failed charge is the platform's problem, not theirs. */
+    payout: {
+      paid: 'Pagado',
+      processing: 'En proceso',
+      unconfirmed: 'Por confirmar',
+      cancelled: 'Cancelado',
+    },
     unavailable: 'No pudimos cargar tus ganancias ahora. Intenta de nuevo en unos minutos.',
   },
   common: {
