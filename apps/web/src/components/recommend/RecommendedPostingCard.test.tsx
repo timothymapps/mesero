@@ -35,4 +35,13 @@ describe('RecommendedPostingCard', () => {
     expect(screen.getByText('Día preferido')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver trabajo' })).toHaveAttribute('href', '/gigs/gig-1');
   });
+
+  it('shows the restaurant logo, and initials when there is none', () => {
+    const withLogo = { ...posting, restaurant: { ...posting.restaurant, logoUrl: 'https://cdn.example.com/fonda.png' } };
+    const { unmount } = render(<RecommendedPostingCard posting={withLogo} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveAttribute('src', 'https://cdn.example.com/fonda.png');
+    unmount();
+    render(<RecommendedPostingCard posting={posting} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveTextContent('LF');
+  });
 });

@@ -1,5 +1,6 @@
 import { townName, type TipPolicy } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Avatar } from 'components/common/Avatar';
 import type { PublicRestaurant } from '../../server/public/restaurants';
 
 const TIP_COPY: Record<TipPolicy, { name: string; body: string }> = {
@@ -22,10 +23,7 @@ export function RestaurantPublicView({ restaurant }: RestaurantPublicViewProps) 
   return (
     <article className="mx-auto max-w-3xl space-y-8 px-4 py-10">
       <header className="flex items-center gap-4">
-        {restaurant.logoUrl ? (
-          // Remote logo URL: next.config has no image remotePatterns, so a plain img is used.
-          <img src={restaurant.logoUrl} alt={`${copy.logoAlt} ${restaurant.name}`} loading="lazy" className="h-16 w-16 rounded-lg object-cover" />
-        ) : null}
+        <Avatar src={restaurant.logoUrl} name={restaurant.name} shape="square" size={64} />
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{restaurant.name}</h1>
           <p className="text-sm text-gray-600">

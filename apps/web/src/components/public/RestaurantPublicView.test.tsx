@@ -40,4 +40,12 @@ describe('RestaurantPublicView', () => {
     expect(container.innerHTML).not.toContain('Hato Rey');
     expect(container.textContent).not.toContain('Calle Secreta');
   });
+
+  it('shows the logo when set and initials when not', () => {
+    const { unmount } = render(<RestaurantPublicView restaurant={{ ...base, logoUrl: 'https://cdn.example.com/fonda.png' }} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveAttribute('src', 'https://cdn.example.com/fonda.png');
+    unmount();
+    render(<RestaurantPublicView restaurant={base} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveTextContent('LF');
+  });
 });

@@ -50,4 +50,13 @@ describe('GigCard', () => {
     }
     expect(html).not.toMatch(/\d{10}/);
   });
+
+  it('shows the restaurant logo, and initials when there is none', () => {
+    const withLogo = { ...gig, restaurant: { ...gig.restaurant, logoUrl: 'https://cdn.example.com/fonda.png' } };
+    const { unmount } = render(<GigCard gig={withLogo} signedIn={false} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveAttribute('src', 'https://cdn.example.com/fonda.png');
+    unmount();
+    render(<GigCard gig={gig} signedIn={false} />);
+    expect(screen.getByRole('img', { name: 'La Fonda' })).toHaveTextContent('LF');
+  });
 });
