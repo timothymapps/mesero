@@ -23,13 +23,12 @@ rewriting history is optional and needs a decision (it rewrites every commit has
       posting until settled; the platform absorbs Stripe processing fees while the platform fee is off.
 
 ## 3. Security review follow-ups (T901, `docs/security-review.md`)
-- [ ] F2: accept the zod advisory for now (bounded by body caps), or ask for the zod 4 migration card first.
-- [ ] F4: accept the ICS feed without an app-level rate limit, with the WAF rule in step 4.
+- [x] F2: decided 2026-12-04: migrate to zod 4 (see the security review for status).
+- [x] F4: accepted 2026-12-04; add the WAF rule in step 4.
 
 ## 4. Accounts and infrastructure (G3, G7, T903; steps in `docs/deploy.md`)
 - [ ] Brand, domain, legal entity, support email.
-- [ ] Vercel: team plan (Hobby or Pro); six projects; set `OUTBOX_DRAIN_SCHEDULE` (`15m` on Hobby, `minute` on Pro;
-      `daily` delays events up to a day if an inline publish fails).
+- [ ] Vercel: team plan (Hobby or Pro); six projects. `OUTBOX_DRAIN_SCHEDULE` defaults to `15m`; set `minute` on Pro.
 - [ ] Environment variables per `docs/env.md` (Production and Preview), Sensitive where marked.
 - [ ] Neon: production plan, backups / history retention, service roles via `infra/sql` (never the console);
       Neon integration for preview branches.
