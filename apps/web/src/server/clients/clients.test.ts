@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { restaurantContext, restaurantScopes, workerContext } from './actor';
 import { calendarClient } from './calendar';
 import { ServiceError, ServiceUnavailableError } from './http';
+import { marketplaceClient } from './marketplace';
 import { workforceClient } from './workforce';
 
 const R = '00000000-0000-4000-8000-0000000000a1';
@@ -186,5 +187,54 @@ describe('calendar client', () => {
     await cal.availability(ctx, { userId: U, restaurantId: R, from: SHIFT.startAt, to: SHIFT.endAt, freeOnly: true });
     expect(new URL(s.seen[0]!.url).searchParams.get('freeOnly')).toBe('true');
     expect((await claims(s.seen[0]!, 'calendar')).tenantId).toBe(R);
+  });
+});
+
+describe('marketplace client', () => {
+  const PROFILE = {
+    userId: U,
+    firstName: 'Ana',
+    lastInitial: 'R',
+    bio: null,
+    photoUrl: null,
+    positions: ['SERVER'],
+    townCodes: ['SAN_JUAN'],
+    preferredDays: [5, 6],
+    preferredBands: ['DINNER'],
+    maxHoursPerWeek: 30,
+    minHourlyCents: 1200,
+    minShiftMinutes: null,
+    maxShiftMinutes: null,
+    discoverable: false,
+    phoneVerified: true,
+    ratingAvg: null,
+    ratingCount: 0,
+  };
+
+  it('profile calls are user-level with profile scopes against aud marketplace', async () => {
+    const s = fakeServer(() => Response.json(PROFILE));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.myProfile(workerContext(U))).resolves.toEqual(PROFILE);
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBeNull();
+    expect(t.userId).toBe(U);
+    expect(t.scopes).toEqual(expect.arrayContaining(['profile:read', 'profile:write']));
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/profile/me');
+  });
+
+  it('putMyProfile sends the body as JSON with PUT', async () => {
+    const s = fakeServer(() => Response.json(PROFILE));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const body: Record<string, unknown> = { ...PROFILE };
+    for (const k of ['userId', 'phoneVerified', 'ratingAvg', 'ratingCount']) delete body[k];
+    await mp.putMyProfile(workerContext(U), body as never);
+    expect(s.seen[0]!.method).toBe('PUT');
+    expect(await s.seen[0]!.json()).toEqual(body);
+  });
+
+  it('a 404 before the first PUT is a ServiceError NOT_FOUND', async () => {
+    const s = fakeServer(() => problem(404, 'NOT_FOUND'));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.myProfile(workerContext(U))).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
   });
 });

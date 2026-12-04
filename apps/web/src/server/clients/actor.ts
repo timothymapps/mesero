@@ -25,11 +25,11 @@ export function restaurantContext(
   };
 }
 
-/** A worker acting on their own Calendar data (availability, imports, feed, hours). No tenant. */
+/** A worker acting on their own data: Calendar (availability, imports, feed, hours), Marketplace profile. No tenant. */
 export function workerContext(userId: string, requestId?: string): CallContext {
   return {
     userId,
-    scopes: ['availability:read', 'availability:write', 'imports:write'],
+    scopes: ['availability:read', 'availability:write', 'imports:write', 'profile:read', 'profile:write'],
     ...(requestId ? { requestId } : {}),
   };
 }
