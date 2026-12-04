@@ -8,6 +8,8 @@ export const esPR = {
     gigs: 'Gigs',
     about: 'Sobre nosotros',
     login: 'Iniciar sesión',
+    account: 'Mi cuenta',
+    signOut: 'Cerrar sesión',
     openMenu: 'Abrir menú',
     closeMenu: 'Cerrar menú',
   },

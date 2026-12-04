@@ -4,6 +4,7 @@ import { esPR } from '@mesero/ui/i18n';
 import { requireUser } from 'lib/session';
 import { requireTermsAccepted } from 'lib/terms';
 import { env } from 'lib/env';
+import SignOutButton from 'components/auth/SignOutButton';
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
@@ -21,11 +22,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               {esPR.owner.schedule.myShiftsNav}
             </Link>
           </div>
-          {showBilling ? (
-            <Link href="/billing" className="text-sm font-semibold text-gray-900 hover:underline">
-              {esPR.billing.nav}
-            </Link>
-          ) : null}
+          <div className="flex items-center gap-4">
+            {showBilling ? (
+              <Link href="/billing" className="text-sm font-semibold text-gray-900 hover:underline">
+                {esPR.billing.nav}
+              </Link>
+            ) : null}
+            <SignOutButton className="text-sm font-semibold text-gray-600 hover:underline" />
+          </div>
         </nav>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>

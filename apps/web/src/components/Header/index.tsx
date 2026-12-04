@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
 import { COMPANY_INFO } from 'constants/companyInfo';
+import AccountLinks from './AccountLinks';
 import MobileMenu from './MobileMenu';
 
 const navItems = [
@@ -8,8 +9,6 @@ const navItems = [
   { href: '/gigs', label: esPR.nav.gigs },
   { href: '/about', label: esPR.nav.about },
 ];
-
-const loginItem = { href: '/login', label: esPR.nav.login };
 
 export default function Header() {
   return (
@@ -32,17 +31,11 @@ export default function Header() {
               {item.label}
             </Link>
           ))}
-          <Link
-            href={loginItem.href}
-            className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
-            {loginItem.label}
-          </Link>
+          <AccountLinks variant="desktop" />
         </div>
 
         <MobileMenu
           items={navItems}
-          loginItem={loginItem}
           openLabel={esPR.nav.openMenu}
           closeLabel={esPR.nav.closeMenu}
         />
