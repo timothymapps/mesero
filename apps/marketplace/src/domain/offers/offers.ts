@@ -11,6 +11,7 @@
 // future; accepts on one posting are serialised by a row lock, and the partial unique index
 // match_one_confirmed_per_shift is the last line of defence (E17).
 import {
+  CompleteMatchBody,
   CreateApplicationBody,
   CreateOfferBody,
   ListMatchesQuery,
@@ -365,6 +366,49 @@ export async function expireOffers(prisma: PrismaClient, now: Date, batch = 200)
   const due = await prisma.offer.findMany({ where: { status: { in: [...PENDING] }, expiresAt: { lte: now } }, take: batch, orderBy: { expiresAt: 'asc' } });
   for (const o of due) await expireOne(prisma, o);
   return due.length;
+}
+
+// ── completion ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Restaurant marks the shift as worked: CONFIRMED → COMPLETED, once the shift has started. Emits
+ * marketplace.match.completed with confirmedMinutes (scheduled minutes unless the owner adjusted them, which needs a
+ * reason; Payments enforces the allowed adjustment). Repeating it on a COMPLETED match returns it unchanged.
+ */
+export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId: string, input: unknown): Promise<MatchDto> {
+  const body = parseInput(CompleteMatchBody, input ?? {});
+  const m = await deps.prisma.match.findUnique({ where: { id: matchId }, include: { offer: { include: { posting: true } } } });
+  if (!m || !actsForRestaurant(actor, m.restaurantId)) throw new MarketplaceError('NOT_FOUND');
+  if (m.status === 'COMPLETED' || m.status === 'PAID') return toMatchDto(m);
+  if (m.status !== 'CONFIRMED') throw new MarketplaceError('CONFLICT', `match is ${m.status}`);
+  const posting = m.offer.posting;
+  if (posting.startAt.getTime() > deps.now().getTime()) throw new MarketplaceError('CONFLICT', 'the shift has not started');
+  const scheduled = Math.round((posting.endAt.getTime() - posting.startAt.getTime()) / 60_000);
+  const confirmedMinutes = body.confirmedMinutes ?? Math.min(scheduled, 1440);
+  await marketplaceTx(deps.prisma, async (tx) => {
+    const r = await tx.match.updateMany({
+      where: { id: m.id, version: m.version, status: 'CONFIRMED' },
+      data: { status: 'COMPLETED', completedAt: deps.now(), version: { increment: 1 } },
+    });
+    if (r.count !== 1) throw new MarketplaceError('CONFLICT', 'match changed; reload');
+    const done = await tx.match.findUniqueOrThrow({ where: { id: m.id } });
+    await enqueue(prismaTx(tx), {
+      type: 'marketplace.match.completed',
+      aggregateId: done.id,
+      aggregateVersion: done.version,
+      tenantId: done.restaurantId,
+      data: {
+        matchId: done.id,
+        restaurantId: done.restaurantId,
+        workerUserId: done.workerUserId,
+        shiftId: done.shiftId,
+        endAt: posting.endAt.toISOString(),
+        confirmedMinutes,
+        ...(body.adjustmentReason ? { reason: body.adjustmentReason.slice(0, 200) } : {}),
+      },
+    });
+  });
+  return toMatchDto(await loadMatch(deps.prisma, m.id));
 }
 
 // ── lists ───────────────────────────────────────────────────────────────────────────────────────────

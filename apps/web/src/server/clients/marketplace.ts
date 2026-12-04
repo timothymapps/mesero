@@ -64,6 +64,9 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
       callService(c, ctx, { method: 'POST', path: `/offers/${encodeURIComponent(id)}/respond`, json: { action }, schema: RespondOfferResult }),
     listOffers: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: OfferStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/offers', query: { role: q.role, status: q.status }, schema: OfferDto.array() }),
+    /** Owner/manager (restaurantContext): the booked shift was worked. Body optional (minutes adjustment + reason). */
+    completeMatch: (ctx: CallContext, id: string, body: { confirmedMinutes?: number; adjustmentReason?: string } = {}) =>
+      callService(c, ctx, { method: 'POST', path: `/matches/${encodeURIComponent(id)}/complete`, json: body, schema: MatchDto }),
     listMatches: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: MatchStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/matches', query: { role: q.role, status: q.status }, schema: MatchDto.array() }),
   };

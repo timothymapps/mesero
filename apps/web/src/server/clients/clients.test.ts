@@ -70,7 +70,8 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(workerContext(U).scopes.some((s) => s.startsWith('postings:'))).toBe(false);
     expect(workerContext(U).scopes).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
     expect(restaurantScopes('MANAGER')).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
-    expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:'))).toBe(false);
+    expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:') || s.startsWith('ratings:'))).toBe(false);
+    expect(workerContext(U).scopes).not.toContain('matches:write');
     // Only Marketplace may book a gig shift.
     expect([...restaurantScopes('OWNER'), ...workerContext(U).scopes]).not.toContain('shifts:book');
     expect(workerContext(U).scopes).not.toContain('search:read');
