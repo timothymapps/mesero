@@ -10,6 +10,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   SHIFT_OVERLAP: 409,
   OCCUPIED: 409,
   UNPROCESSABLE: 422,
+  POSITION_ARCHIVED: 422,
   INTERNAL: 500,
   UNAVAILABLE: 503,
 };

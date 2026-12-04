@@ -50,6 +50,7 @@ export function buildFixtures() {
     restaurantId: RESTAURANT_ID,
     code,
     name: code,
+    archived: false,
   }));
 
   // 60 ACTIVE staff plus 2 ENDED (filtered out of the rows; they get no shifts).

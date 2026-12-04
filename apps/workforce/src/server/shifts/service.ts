@@ -116,9 +116,11 @@ async function activeStaff(db: PrismaClient | Tx, restaurantId: string, by: { st
   return staff;
 }
 
+/** A position a shift may be put on: in this restaurant and not archived (T1000). */
 async function requirePosition(db: PrismaClient | Tx, restaurantId: string, positionId: string) {
   const p = await db.position.findFirst({ where: { id: positionId, restaurantId } });
   if (!p) throw new WorkforceError('UNPROCESSABLE', 'position is not in this restaurant');
+  if (p.archivedAt) throw new WorkforceError('POSITION_ARCHIVED', 'position is archived');
   return p;
 }
 
@@ -338,7 +340,10 @@ export async function updateShift(
     const before = await loadShift(deps.prisma, actor, shiftId);
     if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
     if (before.version !== body.version) throw new WorkforceError('CONFLICT');
-    if (body.positionId) await requirePosition(deps.prisma, before.restaurantId, body.positionId);
+    // Moving onto another position needs it active; a shift already on an archived position keeps it.
+    if (body.positionId && body.positionId !== before.positionId) {
+      await requirePosition(deps.prisma, before.restaurantId, body.positionId);
+    }
     const startAt = body.startAt ? new Date(body.startAt) : before.startAt;
     const endAt = body.endAt ? new Date(body.endAt) : before.endAt;
     if (!(endAt > startAt)) throw new WorkforceError('VALIDATION', 'endAt must be after startAt');

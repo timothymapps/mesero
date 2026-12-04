@@ -40,7 +40,12 @@ const cases: [string, z.ZodTypeAny, unknown, unknown][] = [
   ['QuoteQuery', c.QuoteQuery, { hourlyRateCents: '1500', minutes: '240' }, { hourlyRateCents: '0', minutes: '240' }],
   ['QuoteDto', c.QuoteDto, { payCents: 6000, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }, { payCents: -1, feeCents: 0, totalChargeCents: 6000, feeEnabled: false }],
   ['ListPositionsQuery', c.ListPositionsQuery, { restaurantId: id }, {}],
-  ['PositionList', c.PositionList, { items: [{ id, restaurantId: id, code: 'SERVER', name: 'Mesero' }] }, { items: [{ id, restaurantId: id, code: 'NOT_A_ROLE', name: 'Mesero' }] }],
+  ['ListPositionsQuery (includeArchived)', c.ListPositionsQuery, { restaurantId: id, includeArchived: 'true' }, { restaurantId: id, includeArchived: 'yes' }],
+  ['PositionList', c.PositionList, { items: [{ id, restaurantId: id, code: 'SERVER', name: 'Mesero', archived: false }] }, { items: [{ id, restaurantId: id, code: 'NOT_A_ROLE', name: 'Mesero', archived: false }] }],
+  ['PositionDto (archived)', c.PositionDto, { id, restaurantId: id, code: 'SERVER', name: 'Mesero', archived: true }, { id, restaurantId: id, code: 'SERVER', name: 'Mesero', archived: 'yes' }],
+  ['UpdatePositionBody', c.UpdatePositionBody, { name: 'Barra' }, {}],
+  ['UpdatePositionBody (archive)', c.UpdatePositionBody, { archived: true }, { name: '   ' }],
+  ['UpdatePositionBody (unknown field)', c.UpdatePositionBody, { name: 'Barra', archived: false }, { name: 'Barra', code: 'COOK' }],
   ['ListTimeOffQuery', c.ListTimeOffQuery, { restaurantId: id, status: 'PENDING' }, { restaurantId: id, status: 'MAYBE' }],
   ['TimeOffList', c.TimeOffList, { items: [{ id, restaurantId: id, staffId: id, startAt: T0, endAt: T1, reason: null, status: 'PENDING' }] }, { items: [{ id, restaurantId: id, staffId: id, startAt: 'soon', endAt: T1, reason: null, status: 'PENDING' }] }],
   ['ListSwapsQuery', c.ListSwapsQuery, { restaurantId: id, status: 'APPROVED' }, { restaurantId: id, status: 'DONE' }],
@@ -106,5 +111,11 @@ describe('reference data', () => {
     expect(c.townName('MAYAGUEZ')).toBe('Mayagüez');
     expect(c.POSITION_LABELS.SERVER).toBe('Mesero/a');
     expect(c.TIP_POLICY_LABELS.NONE).toBe('Sin propinas');
+  });
+});
+
+describe('PositionDto from a workforce deployed before T1000', () => {
+  it('reads a response without `archived` as active', () => {
+    expect(c.PositionDto.parse({ id, restaurantId: id, code: 'SERVER', name: 'Mesero' }).archived).toBe(false);
   });
 });

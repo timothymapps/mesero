@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createWorkforceTestDb, WORKFORCE_TEST_DB_URL, type WorkforceTestDb } from '../../test/workforce-test-db';
 import { InMemoryCalendar, type CalendarClient } from './calendar';
 import { WorkforceError } from './errors';
+import { listShifts } from './queries';
 import {
   assignShift,
   cancelShift,
@@ -270,6 +271,40 @@ run('shift service (real Postgres)', () => {
   it('update with endAt before the stored startAt → VALIDATION', async () => {
     const s = await open('2027-02-01T14:00:00Z', '2027-02-01T22:00:00Z');
     expect(await code(updateShift(deps, OWNER, s.id, { version: 1, endAt: '2027-02-01T10:00:00Z' }))).toBe('VALIDATION');
+  });
+
+  // ── archived positions (T1000) ──
+  it('archived position: new shifts and moves onto it → POSITION_ARCHIVED (422); its existing shifts still list, update and publish', async () => {
+    const ARCHIVED = randomUUID();
+    await t.query(`INSERT INTO position (id, restaurant_id, code, label) VALUES ($1, $2, 'COOK', 'Cocina')`, [ARCHIVED, R]);
+    try {
+      const onIt = await createShift(deps, OWNER, { restaurantId: R, positionId: ARCHIVED, startAt: '2027-02-01T14:00:00Z', endAt: '2027-02-01T22:00:00Z' });
+      const other = await open('2027-02-01T15:00:00Z', '2027-02-01T20:00:00Z');
+      await t.query('UPDATE position SET archived_at = now() WHERE id = $1', [ARCHIVED]);
+      await t.query('DELETE FROM outbox_event');
+
+      const base = { restaurantId: R, positionId: ARCHIVED, startAt: '2027-02-02T14:00:00Z', endAt: '2027-02-02T22:00:00Z' };
+      let err: unknown;
+      try {
+        await createShift(deps, OWNER, base);
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toMatchObject({ code: 'POSITION_ARCHIVED', status: 422 });
+      expect(await code(updateShift(deps, OWNER, other.id, { version: 1, positionId: ARCHIVED }))).toBe('POSITION_ARCHIVED');
+      expect(await events()).toHaveLength(0);
+
+      // The shift already on the archived position keeps working.
+      const moved = await updateShift(deps, OWNER, onIt.body.id, { version: 1, positionId: ARCHIVED, note: 'sigue' });
+      expect(moved.body).toMatchObject({ positionId: ARCHIVED, note: 'sigue', version: 2 });
+      const page = await listShifts(t.prisma, OWNER, { restaurantId: R, from: '2027-02-01T00:00:00Z', to: '2027-02-02T00:00:00Z' });
+      expect(page.items.map((i) => i.id)).toContain(onIt.body.id);
+      const pub = await publishShifts(deps, OWNER, { restaurantId: R, from: '2027-02-01T00:00:00Z', to: '2027-02-02T00:00:00Z' });
+      expect(pub.body.published.map((p) => p.id)).toContain(onIt.body.id);
+    } finally {
+      await t.query('DELETE FROM shift');
+      await t.query('DELETE FROM position WHERE id = $1', [ARCHIVED]);
+    }
   });
 
   // ── unassign / cancel / publish ──

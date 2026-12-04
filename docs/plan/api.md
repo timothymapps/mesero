@@ -61,7 +61,8 @@ Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 40
 | `POST /shifts/{id}/unassign` | `shifts:write` | Back to open. |
 | `POST /shifts/publish` | `shifts:write` | Body `{ restaurantId, from, to }` → publishes all DRAFT shifts starting in range → `{ published: ShiftDto[] }` (`PublishShiftsResult`). |
 | `GET /staff?restaurantId&status?` | `staff:read` | `{ items: [{ staffId, userId, displayName, engagement, status }] }` (`StaffList`) |
-| `GET/POST /positions?restaurantId` | `shifts:read/write` | |
+| `GET/POST /positions?restaurantId&includeArchived?` | `shifts:read/write` | `PositionDto { id, restaurantId, code, name, archived }`. GET hides archived positions unless `includeArchived=true`. POST 409 `CONFLICT` on a duplicate code + name. |
+| `PATCH /positions/{id}` | `shifts:write` | Body `{ name?, archived? }` (at least one; `UpdatePositionBody`). Rename (409 `CONFLICT` on a duplicate code + name), archive or restore. Positions are never deleted. Other restaurants' positions → 404. Creating a shift on, or moving a shift onto, an archived position → 422 `POSITION_ARCHIVED`; existing shifts keep it. |
 | `GET /hours?restaurantId&from&to&staffId?` | `hours:read` | `{ items: [{ staffId, weekStart, scheduledMinutes }] }`, weeks in the restaurant time zone. |
 | `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }` |
 | `GET/POST /swaps`, `POST /swaps/{id}/decision` | `shifts:*` | |

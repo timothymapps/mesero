@@ -48,6 +48,8 @@ model Position {
   restaurantId String       @map("restaurant_id") // ref: core.restaurant
   code         PositionCode
   label        String
+  /// Set when the owner archives the position; shifts keep referencing it (never deleted).
+  archivedAt   DateTime?    @map("archived_at") @db.Timestamptz(3)
 
   @@unique([restaurantId, code, label])
   @@map("position")

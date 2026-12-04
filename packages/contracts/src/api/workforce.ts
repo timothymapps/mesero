@@ -82,10 +82,27 @@ export const StaffDto = z.object({
 export const ListStaffQuery = z.object({ restaurantId: Id, status: MembershipStatus.optional() });
 export const StaffList = z.object({ items: z.array(StaffDto) });
 
-export const PositionDto = z.object({ id: Id, restaurantId: Id, code: PositionCode, name: z.string().max(60) });
+export const PositionDto = z.object({
+  id: Id,
+  restaurantId: Id,
+  code: PositionCode,
+  name: z.string().max(60),
+  /** Archived positions stay on their shifts but are hidden from the default list and refused for new shifts. */
+  // Defaults to false so web accepts a response from a workforce deployed before T1000 (either deploy order works).
+  archived: z.boolean().default(false),
+});
 export const CreatePositionBody = z.object({ restaurantId: Id, code: PositionCode, name: z.string().trim().min(1).max(60) });
+/** PATCH /positions/{id}: rename and/or archive (true) or restore (false). At least one field. */
+export const UpdatePositionBody = z
+  .object({ name: z.string().trim().min(1).max(60).optional(), archived: z.boolean().optional() })
+  .strict()
+  .refine((b) => b.name !== undefined || b.archived !== undefined, { message: 'name or archived is required' });
 
-export const ListPositionsQuery = z.object({ restaurantId: Id });
+export const ListPositionsQuery = z.object({
+  restaurantId: Id,
+  /** 'true' also returns archived positions (default: active only). */
+  includeArchived: z.enum(['true', 'false']).default('false'),
+});
 export const PositionList = z.object({ items: z.array(PositionDto) });
 
 export const HoursDto = z.object({
@@ -134,6 +151,8 @@ export type StaffDto = z.infer<typeof StaffDto>;
 export type ListStaffQuery = z.infer<typeof ListStaffQuery>;
 export type PublishShiftsResult = z.infer<typeof PublishShiftsResult>;
 export type PositionDto = z.infer<typeof PositionDto>;
+export type CreatePositionBody = z.infer<typeof CreatePositionBody>;
+export type UpdatePositionBody = z.infer<typeof UpdatePositionBody>;
 export type HoursDto = z.infer<typeof HoursDto>;
 export type HoursQuery = z.infer<typeof HoursQuery>;
 export type TimeOffDto = z.infer<typeof TimeOffDto>;

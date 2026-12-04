@@ -37,6 +37,7 @@ const TITLES: Partial<Record<ErrorCode, string>> = {
   SHIFT_OVERLAP: 'Shift overlaps another shift for this person',
   OCCUPIED: 'Person is not available',
   UNPROCESSABLE: 'Unprocessable request',
+  POSITION_ARCHIVED: 'Position is archived',
   INTERNAL: 'Internal error',
   UNAVAILABLE: 'A required service is unavailable; nothing was changed',
 };
