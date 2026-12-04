@@ -62,6 +62,10 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(restaurantScopes('STAFF')).not.toContain('shifts:write');
     expect(restaurantScopes('STAFF')).not.toContain('hours:read');
     expect(restaurantScopes('STAFF')).toEqual(['shifts:read', 'staff:read']);
+    expect(restaurantScopes('OWNER')).toContain('search:read');
+    expect(restaurantScopes('MANAGER')).toContain('search:read');
+    expect(restaurantScopes('STAFF')).not.toContain('search:read');
+    expect(workerContext(U).scopes).not.toContain('search:read');
   });
   it('worker context has no tenant', () => {
     expect(workerContext(U).tenantId).toBeUndefined();

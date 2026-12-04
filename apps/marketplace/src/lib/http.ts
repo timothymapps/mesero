@@ -34,6 +34,9 @@ const TITLES: Partial<Record<ErrorCode, string>> = {
   CONFLICT: 'Conflict',
   IDEMPOTENCY_CONFLICT: 'Idempotency-Key reused with a different request',
   OCCUPIED: 'Person is not available',
+  RATE_LIMITED: 'Too many requests',
+  RATE_BELOW_MINIMUM: 'Hourly rate is below the minimum',
+  PAYOUTS_NOT_ENABLED: 'Payouts are not enabled',
   UNPROCESSABLE: 'Unprocessable request',
   INTERNAL: 'Internal error',
   UNAVAILABLE: 'A required service is unavailable; nothing was changed',
@@ -57,7 +60,9 @@ export function problemResponse(
 /** Maps anything thrown by a handler to a problem response. Never echoes unknown error messages. */
 export function toProblem(e: unknown): Response {
   if (e instanceof MarketplaceError) {
-    return problemResponse(e.status, e.code, e.message !== e.code ? e.message : undefined, e.fields);
+    const res = problemResponse(e.status, e.code, e.message !== e.code ? e.message : undefined, e.fields);
+    if (e.retryAfterSeconds !== undefined) res.headers.set('retry-after', String(e.retryAfterSeconds));
+    return res;
   }
   if (e instanceof TenantMismatchError) return problemResponse(403, 'FORBIDDEN_TENANT');
   if (e instanceof ContractOutputError) {
