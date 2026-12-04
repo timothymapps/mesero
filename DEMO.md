@@ -1,0 +1,136 @@
+# MeseroPR local demo
+
+A walk-through of the whole app on your machine, with fake data. This file is the script for recording the demo
+**and** the coverage tracker: every screen and flow is listed with its status. Update it whenever a feature
+lands or a demo run finds something (add a row to the run log at the end).
+
+Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (reason given) · ⬜ not demoed yet
+
+---
+
+## 1. Run it
+
+```bash
+# once: local Postgres on 54329 (see README / infra/README), then
+node scripts/demo/setup.mjs            # new mesero_demo DB, keys in .demo/, migrations, seed, event backfill
+node scripts/demo/run.mjs              # six apps + local QStash relay + scheduler; Ctrl+C stops all
+node scripts/demo/workers.mjs          # (optional, apps running) worker profiles + shared availability
+node scripts/demo/setup.mjs --reset    # start over from a clean database
+```
+
+- Apps: web http://localhost:3000 · workforce 3002 · calendar 3003 · marketplace 3004 · payments 3005 · notifications 3006
+- Logs: `.demo/logs/<app>.log`, `relay.log` (every event delivery), `scheduler.log` (only failing jobs).
+- Phone sign-in codes are printed in `.demo/logs/web.log` (no SMS is sent):
+  `grep -iE "otp|código|code" .demo/logs/web.log | grep -v "GET\|POST" | tail -1`
+- Sign out: "Cerrar sesión" in either header.
+- Stripe is not configured in the demo (see §5). Google sign-in uses your local OAuth client from `apps/web/.env.local`.
+
+## 2. Accounts (fake, from `apps/web/prisma/seed.ts`)
+
+| Who | Phone | Role |
+|---|---|---|
+| Admin Plataforma | +1 787-555-0001 | platform admin |
+| Carmen Ortiz | +1 787-555-0002 | owner, **La Placita** (San Juan, pooled tips) |
+| Luis Rivera | +1 787-555-0003 | owner, **El Fogón** (Ponce, individual tips) |
+| Ana Rodríguez | +1 787-555-0010 | staff at La Placita (permanent) and El Fogón (gig) |
+| José Martínez | +1 787-555-0011 | staff at La Placita (gig) |
+| María Santiago | +1 787-555-0012 | pending request at La Placita |
+| Pedro Colón | +1 787-555-0013 | invited to El Fogón; minimum $18/h (filtered out of $16 gigs) |
+| Sofía Torres | +1 787-555-0014 | ended at El Fogón; profile created live in the demo |
+| Diego Vázquez | +1 787-555-0015 | rejected at El Fogón |
+
+`workers.mjs` gives Ana, José, María, Pedro and Diego gig profiles, and shares Fri/Sat 4 PM–midnight availability
+(all six workers, Sofía included) with La Placita.
+
+## 3. The script (record in this order)
+
+### A. Public site (signed out)
+1. ✅ Home `/` — scroll through the sections (schedule, open shifts, gigs, shared availability, transparent tips).
+2. ✅ Gig board `/gigs` — filters (town, position, date, minimum rate, tips). Empty until step C4.
+3. ⬜ About `/about`, Terms `/terminos`, Privacy `/privacidad`.
+4. ⬜ Restaurant public page `/r/la-placita-sj01`.
+
+### B. Owner: Carmen (La Placita)
+1. ✅ Sign in `/login` — accept terms, phone, code from the log.
+2. ✅ My restaurants `/restaurants` — La Placita with Configuración / Invitaciones / Pagos.
+3. ✅ Team `/team/<id>` — María's pending request (Contratar / Rechazar), Ana and José with verified phones.
+4. ⬜ "Ver teléfono" on Ana (the only phone-reveal path; logged in `ContactAccessLog`).
+5. ⬜ Hire María (membership → workforce StaffRef via events; she appears on the board).
+6. ⬜ Invites `/restaurants/<id>/invites` — create an invite link; open it as another user (`/join/<token>`).
+7. ⬜ Settings `/restaurants/<id>/settings` — tip policy and note; listing on the public board.
+8. ⚠️ Positions — **no screen yet** (T1000–T1002). Until then: `node` script that POSTs `/api/v1/positions`
+   (see §6, run of 2026-12-04). Without positions the board says "Esta cuenta no tiene puestos…".
+9. ✅ Weekly schedule `/schedule/<id>` — drag on a row to create a shift, pick the position, "Publicar semana".
+   ⚠️ The week grid is cramped (7 × 24 h in ~370 px); see §4.
+10. ⬜ Move / resize a shift, drag an open shift onto a person, "Copiar semana anterior".
+11. ✅ Open shifts `/schedule/<id>/gaps`.
+12. ⬜ Hours `/schedule/<id>/hours`.
+13. ✅ Post a gig `/offers/<id>` — Bartender, Sat 6–11 PM, $16/h, note. Appears on `/gigs` with estimated pay.
+14. ✅ Fill gaps `/fill-gaps/<id>` — ranked workers with reasons (needs `workers.mjs`).
+15. ⬜ Send an offer to a recommended worker from Fill gaps.
+16. ⬜ Find staff `/find-staff/<id>` — search by position/town/rate.
+17. ⛔ Payments `/payments/<id>` — needs Stripe test keys.
+18. ⬜ Ratings `/ratings/<id>` — after a completed match.
+
+### C. Worker: Sofía (gig worker)
+1. ✅ Sign in as Sofía.
+2. ✅ Profile `/me/profile` — bio, positions, towns, preferred days and hours, max hours, minimum rate, visible.
+3. ⛔ Apply to the gig — "Antes de aplicar, configura tus pagos." needs Stripe Connect payouts (`/me/payouts`).
+4. ⬜ For you `/for-you` — recommended gigs.
+5. ⬜ Availability `/me/availability` — weekly rules, share with a restaurant.
+6. ⬜ Calendar `/me/calendar` — subscribe URL (ICS feed); import a calendar.
+7. ⬜ My shifts `/me/shifts`, hours `/me/hours`, earnings `/earnings`, applications `/applications`.
+8. ⬜ Notifications `/me/notifications` — channels; web push permission (VAPID keys are demo keys).
+
+### D. Staff: Ana (permanent employee)
+1. ⬜ My shifts — the Friday shift Carmen published.
+2. ⬜ Request time off; owner sees it.
+
+### E. Match end to end (needs Stripe test mode)
+1. ⛔ Worker applies → owner accepts (or owner offers → worker accepts) → `match.confirmed`.
+2. ⛔ Shift assigned on the board; contact grant created; phone reveal allowed until N days after the shift.
+3. ⛔ Shift completes → charge (test card) → payout → ledger balances; ratings both ways.
+
+### F. Behind the scenes (show in a terminal)
+1. ✅ `relay.log` — every event and which service accepted it.
+2. ⬜ `notifications.log` — console SMS / push for shift published, offer received, etc.
+3. ⬜ Kill one service (e.g. calendar), keep working, restart it: events arrive late, once (E21).
+
+## 4. Open decisions
+
+- **Weekly schedule look.** Recommendation: keep the in-house board but give it a week view like Google
+  Calendar (seven day columns, shifts as labeled blocks, scroll for hours) instead of the 24-hour timeline
+  squeezed into the page. Embedding Google Calendar is not a good fit (see the 2026-12-04 run notes).
+- **Pueblos map.** A clickable map of Puerto Rico's 78 municipios (selected towns in green) is doable with a
+  public-domain boundary file (US Census cartographic boundaries → simplified SVG, ~100 KB). Needs your OK to
+  download that file.
+- **Stripe test keys** (§5).
+
+## 5. Unblocking payments (Stripe test mode)
+
+You paste the keys; they never go through chat:
+- `apps/web/.env.local`: `STRIPE_SECRET_KEY=sk_test_…`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`
+- `apps/payments/.env`: `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_WEBHOOK_SECRET` (from
+  `stripe listen --forward-to localhost:3005/api/webhooks/stripe`) and `STRIPE_CONNECT_WEBHOOK_SECRET` (from a
+  second `stripe listen --forward-connect-to localhost:3005/api/webhooks/stripe-connect`)
+- `scripts/demo/setup.mjs` currently forces placeholder Stripe values; it must stop overriding them when real
+  test keys are present (small change, to do when the keys are in).
+
+## 6. Run log
+
+### 2026-12-04 — first recorded run
+Done:
+- Built the demo tooling: `QSTASH_URL` setting, local QStash relay, `setup.mjs`, `run.mjs`, event backfill for the
+  seed, `workers.mjs` (worker profiles and shared availability).
+- Walked A1–A2, B1–B3, B9, B11, B13–B14, C1–C2. Events flowed between all six services (relay log, all 200).
+- Fixed: the public header always said "Iniciar sesión"; it now shows "Mi cuenta" and "Cerrar sesión". Added a
+  sign-out button (the app had none) to the dashboard header too.
+- Found: no screen to create positions → planned M10 (T1000–T1002, matrix row E33) and added to GitHub Project 1.
+  For the run, positions Mesero, Bartender and Cocinero were created for La Placita through the workforce API.
+
+Still to do for full coverage:
+- M10: positions API (T1000), positions screen (T1001), onboarding and empty states (T1002).
+- Weekly schedule week view (decision in §4, then a card).
+- Pueblos map (decision in §4).
+- Stripe test keys (§5) → B17, C3, E1–E3.
+- Every ⬜ row above.
