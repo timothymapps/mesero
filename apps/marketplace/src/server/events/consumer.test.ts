@@ -1,0 +1,199 @@
+// T601 on real Postgres: core.restaurant.updated → RestaurantPublic and calendar.availability.updated →
+// WorkerAvailability. Duplicate and out-of-order deliveries change nothing; ratings are never overwritten;
+// withdrawn shares remove availability; a slug moving between restaurants out of order never wedges the consumer.
+import { randomUUID } from 'node:crypto';
+import type { EventEnvelope } from '@mesero/contracts';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { handleEvent } from './consumer';
+
+const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
+
+const R1 = '00000000-0000-4000-8000-0000000000a1';
+const R2 = '00000000-0000-4000-8000-0000000000a2';
+const R3 = '00000000-0000-4000-8000-0000000000a3';
+const ANA = '00000000-0000-4000-8000-0000000000e1';
+const NOW = '2027-03-01T12:00:00.000Z';
+const W1 = { startAt: '2027-03-05T13:00:00.000Z', endAt: '2027-03-05T17:00:00.000Z' };
+const W2 = { startAt: '2027-03-06T13:00:00.000Z', endAt: '2027-03-06T21:00:00.000Z' };
+
+function restaurantEvent(
+  restaurantId: string,
+  version: number,
+  over: Partial<{ name: string; slug: string; townCode: string; tipPolicy: 'POOLED' | 'INDIVIDUAL' | 'NONE'; isListed: boolean }> = {},
+  id: string = randomUUID(),
+): EventEnvelope {
+  return {
+    id,
+    type: 'core.restaurant.updated',
+    schemaVersion: 1,
+    occurredAt: NOW,
+    tenantId: restaurantId,
+    aggregateId: restaurantId,
+    aggregateVersion: version,
+    data: {
+      restaurantId,
+      name: over.name ?? 'La Placita',
+      slug: over.slug ?? `slug-${restaurantId.slice(-2)}`,
+      townCode: over.townCode ?? 'SAN_JUAN',
+      description: null,
+      logoUrl: null,
+      tipPolicy: over.tipPolicy ?? 'POOLED',
+      tipNote: 'Pozo común entre meseros',
+      isListed: over.isListed ?? true,
+      version,
+    },
+  };
+}
+
+function availabilityEvent(version: number, sharedWith: string[], windows: { startAt: string; endAt: string }[]): EventEnvelope {
+  return {
+    id: randomUUID(),
+    type: 'calendar.availability.updated',
+    schemaVersion: 1,
+    occurredAt: NOW,
+    aggregateId: ANA,
+    aggregateVersion: version,
+    data: { userId: ANA, sharedWith, windows },
+  };
+}
+
+run('marketplace consumer (real Postgres)', () => {
+  let t: MarketplaceTestDb;
+  const apply = (e: EventEnvelope) => handleEvent(t.prisma, e);
+
+  beforeAll(async () => {
+    t = await createMarketplaceTestDb();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+  beforeEach(async () => {
+    await t.query('DELETE FROM restaurant_public; DELETE FROM worker_availability; DELETE FROM processed_event');
+  });
+
+  const restaurants = async () =>
+    (await t.query('SELECT restaurant_id, name, slug, town_code, tip_policy, tip_note, is_listed, version, rating_avg, rating_count FROM restaurant_public ORDER BY restaurant_id'))
+      .rows;
+  const availability = async () =>
+    (await t.query('SELECT restaurant_id, windows, version FROM worker_availability WHERE user_id = $1 ORDER BY restaurant_id', [ANA])).rows as {
+      restaurant_id: string;
+      windows: unknown;
+      version: number;
+    }[];
+
+  describe('core.restaurant.updated', () => {
+    it('creates then updates the public face', async () => {
+      expect(await apply(restaurantEvent(R1, 1))).toBe('processed');
+      expect(await restaurants()).toEqual([
+        {
+          restaurant_id: R1,
+          name: 'La Placita',
+          slug: 'slug-a1',
+          town_code: 'SAN_JUAN',
+          tip_policy: 'POOLED',
+          tip_note: 'Pozo común entre meseros',
+          is_listed: true,
+          version: 1,
+          rating_avg: null,
+          rating_count: 0,
+        },
+      ]);
+      expect(await apply(restaurantEvent(R1, 2, { name: 'La Placita Nueva', townCode: 'PONCE', tipPolicy: 'NONE', isListed: false }))).toBe(
+        'processed',
+      );
+      expect((await restaurants())[0]).toMatchObject({ name: 'La Placita Nueva', town_code: 'PONCE', tip_policy: 'NONE', is_listed: false, version: 2 });
+    });
+
+    it('a duplicate delivery is ignored', async () => {
+      const e = restaurantEvent(R1, 1);
+      await apply(e);
+      expect(await apply({ ...e, data: { ...(e.data as object), name: 'Otro' } })).toBe('duplicate');
+      expect((await restaurants())[0]).toMatchObject({ name: 'La Placita' });
+    });
+
+    it('an out-of-order (older) update does not regress the row', async () => {
+      await apply(restaurantEvent(R1, 3, { name: 'Nuevo' }));
+      expect(await apply(restaurantEvent(R1, 2, { name: 'Viejo' }))).toBe('stale');
+      expect((await restaurants())[0]).toMatchObject({ name: 'Nuevo', version: 3 });
+    });
+
+    it('never overwrites Marketplace ratings', async () => {
+      await apply(restaurantEvent(R1, 1));
+      await t.query('UPDATE restaurant_public SET rating_avg = 4.5, rating_count = 8 WHERE restaurant_id = $1', [R1]);
+      await apply(restaurantEvent(R1, 2, { name: 'Renombrado' }));
+      expect((await restaurants())[0]).toMatchObject({ name: 'Renombrado', rating_avg: 4.5, rating_count: 8 });
+    });
+
+    it('a slug handed from one restaurant to another, delivered out of order, settles correctly', async () => {
+      await apply(restaurantEvent(R1, 1, { slug: 'el-coqui' }));
+      // R2 takes "el-coqui" before R1's rename to "el-coqui-viejo" arrives.
+      expect(await apply(restaurantEvent(R2, 1, { slug: 'el-coqui' }))).toBe('processed');
+      expect((await restaurants()).map((r) => r.slug)).toEqual([`~${R1}~`, 'el-coqui']);
+      await apply(restaurantEvent(R1, 2, { slug: 'el-coqui-viejo' }));
+      expect((await restaurants()).map((r) => r.slug)).toEqual(['el-coqui-viejo', 'el-coqui']);
+    });
+
+    it('two parked holders never collide', async () => {
+      await apply(restaurantEvent(R1, 1, { slug: 'a' }));
+      await apply(restaurantEvent(R2, 1, { slug: 'b' }));
+      await apply(restaurantEvent(R3, 1, { slug: 'a' }));
+      await apply(restaurantEvent(R3, 2, { slug: 'b' }));
+      expect((await restaurants()).map((r) => r.slug)).toEqual([`~${R1}~`, `~${R2}~`, 'b']);
+    });
+  });
+
+  describe('calendar.availability.updated', () => {
+    it('writes one row per shared restaurant with the windows', async () => {
+      expect(await apply(availabilityEvent(1, [R1, R2], [W1, W2]))).toBe('processed');
+      expect(await availability()).toEqual([
+        { restaurant_id: R1, windows: [W1, W2], version: 1 },
+        { restaurant_id: R2, windows: [W1, W2], version: 1 },
+      ]);
+    });
+
+    it('withdrawing a share removes that restaurant’s row; new windows replace old ones', async () => {
+      await apply(availabilityEvent(1, [R1, R2], [W1]));
+      await apply(availabilityEvent(2, [R2, R3], [W2]));
+      expect(await availability()).toEqual([
+        { restaurant_id: R2, windows: [W2], version: 2 },
+        { restaurant_id: R3, windows: [W2], version: 2 },
+      ]);
+    });
+
+    it('sharing with nobody removes every row', async () => {
+      await apply(availabilityEvent(1, [R1], [W1]));
+      await apply(availabilityEvent(2, [], [W1]));
+      expect(await availability()).toEqual([]);
+    });
+
+    it('duplicate restaurant ids in sharedWith are written once', async () => {
+      await apply(availabilityEvent(1, [R1, R1], [W1]));
+      expect(await availability()).toHaveLength(1);
+    });
+
+    it('an out-of-order (older) update does not bring back a withdrawn share', async () => {
+      await apply(availabilityEvent(3, [R2], [W2]));
+      expect(await apply(availabilityEvent(2, [R1, R2], [W1]))).toBe('stale');
+      expect(await availability()).toEqual([{ restaurant_id: R2, windows: [W2], version: 3 }]);
+    });
+
+    it('a redelivered event is a duplicate', async () => {
+      const e = availabilityEvent(1, [R1], [W1]);
+      await apply(e);
+      expect(await apply(e)).toBe('duplicate');
+      expect(await availability()).toHaveLength(1);
+    });
+  });
+
+  it('a malformed payload throws (the bus retries, nothing is recorded)', async () => {
+    const bad = { ...availabilityEvent(1, [R1], [W1]), data: { userId: ANA, sharedWith: [R1], windows: [{ startAt: W1.endAt, endAt: W1.startAt }] } };
+    await expect(apply(bad)).rejects.toThrow();
+    expect((await t.query('SELECT count(*)::int AS n FROM processed_event')).rows[0]).toEqual({ n: 0 });
+  });
+
+  it('other event types are ignored', async () => {
+    expect(await apply({ ...restaurantEvent(R1, 1), type: 'workforce.shift.assigned' })).toBe('ignored');
+    expect(await restaurants()).toEqual([]);
+  });
+});
