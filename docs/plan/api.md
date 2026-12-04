@@ -156,4 +156,5 @@ PostingDto = {
 | `GET/PUT /preferences/me` | `notify:send`(self) | |
 | `POST /push-subscriptions`, `DELETE /push-subscriptions` | self | |
 | `POST /api/internal/events` | `events:ingest` | Main entry. |
+| `GET/POST /api/internal/deliveries/send` | cron | Sends due deliveries (quiet hours, retry with backoff, FAILED after 5 attempts). CRON_SECRET. |
 | `POST /api/internal/sms/inbound` | webhook | STOP/START handling from the SMS provider. |
