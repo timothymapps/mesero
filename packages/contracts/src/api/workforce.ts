@@ -88,7 +88,8 @@ export const PositionDto = z.object({
   code: PositionCode,
   name: z.string().max(60),
   /** Archived positions stay on their shifts but are hidden from the default list and refused for new shifts. */
-  archived: z.boolean(),
+  // Defaults to false so web accepts a response from a workforce deployed before T1000 (either deploy order works).
+  archived: z.boolean().default(false),
 });
 export const CreatePositionBody = z.object({ restaurantId: Id, code: PositionCode, name: z.string().trim().min(1).max(60) });
 /** PATCH /positions/{id}: rename and/or archive (true) or restore (false). At least one field. */
