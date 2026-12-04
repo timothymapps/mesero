@@ -5,6 +5,7 @@
 //   switched off and can be reached on. Nobody reachable → a SKIPPED row, so the attempt is visible and deduped.
 //   The (eventId, userId, channel) unique key is the second dedupe line. Non-urgent messages created inside the
 //   user's quiet hours get send_after = the end of the window.
+// Shift events also keep one pending reminder per shift, REMINDER_LEAD_MS before it starts (templates.ts).
 // core.user.phone_verified is the only phone input: it upserts SmsContact and is never echoed anywhere.
 //
 // sendDue: the cron sender. Claims due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (send_after moves
@@ -17,7 +18,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client';
 import { schemaOf } from '../lib/db';
 import { notificationsEventsDb } from '../lib/events';
 import { sendAfter } from './quiet-hours';
-import { notificationsFor, type Message } from './templates';
+import { notificationsFor, reminderPlan, reminderPrefix, type Message } from './templates';
 
 /** Order of preference: push first (free, instant), SMS as the fallback. Email is not a channel yet. */
 export const CHANNEL_ORDER: readonly ChannelName[] = ['PUSH', 'SMS'];
@@ -47,10 +48,11 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
   }
 
   const notifications = notificationsFor(event);
-  if (notifications.length === 0) return 'ignored';
+  const now = deps.now();
+  const reminder = reminderPlan(event, now);
+  if (notifications.length === 0 && !reminder) return 'ignored';
 
   // Channel choice reads other tables (subscriptions, contacts), so it happens before the transaction.
-  const now = deps.now();
   const rows: Prisma.DeliveryCreateManyInput[] = [];
   for (const n of notifications) {
     const choice = await chooseChannel(deps, n.userId);
@@ -69,8 +71,39 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
       createdAt: now,
     });
   }
+  const keep = reminder?.keep;
+  const keepChoice = keep ? await chooseChannel(deps, keep.userId) : null;
+
   return consumeOnce(db, event, async (tx) => {
-    await tx.delivery.createMany({ data: rows, skipDuplicates: true });
+    if (rows.length > 0) await tx.delivery.createMany({ data: rows, skipDuplicates: true });
+    if (!reminder) return;
+    // One pending reminder per shift: drop every other pending one (old time, old person, cancelled).
+    await tx.delivery.deleteMany({
+      where: {
+        eventId: { startsWith: reminderPrefix(reminder.shiftId) },
+        status: 'PENDING',
+        ...(keep ? { NOT: { eventId: keep.eventId, userId: keep.userId } } : {}),
+      },
+    });
+    if (keep && keepChoice) {
+      await tx.delivery.createMany({
+        data: [
+          {
+            userId: keep.userId,
+            eventId: keep.eventId,
+            channel: keepChoice.channel,
+            template: keep.message.template,
+            title: keep.message.title,
+            body: keep.message.body,
+            url: keep.message.url,
+            urgent: true,
+            sendAfter: keep.sendAfter,
+            createdAt: now,
+          },
+        ],
+        skipDuplicates: true,
+      });
+    }
   });
 }
 
