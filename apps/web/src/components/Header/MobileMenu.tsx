@@ -2,19 +2,18 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import AccountLinks from './AccountLinks';
 
 type NavItem = { href: string; label: string };
 
 type MobileMenuProps = {
   items: NavItem[];
-  loginItem: NavItem;
   openLabel: string;
   closeLabel: string;
 };
 
 export default function MobileMenu({
   items,
-  loginItem,
   openLabel,
   closeLabel,
 }: MobileMenuProps) {
@@ -63,14 +62,8 @@ export default function MobileMenu({
               </Link>
             ))}
           </div>
-          <div className="mt-4 border-t border-gray-200 pt-4">
-            <Link
-              href={loginItem.href}
-              onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2 text-base font-semibold text-indigo-600 hover:bg-gray-50"
-            >
-              {loginItem.label}
-            </Link>
+          <div className="mt-4 space-y-2 border-t border-gray-200 pt-4" onClick={() => setOpen(false)}>
+            <AccountLinks variant="mobile" />
           </div>
         </div>
       )}
