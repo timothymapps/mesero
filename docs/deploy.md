@@ -24,8 +24,8 @@ variables each project needs: `docs/env.md` (generated, checked in CI).
 7. **Webhooks**: Stripe platform → `mesero-payments` `/api/webhooks/stripe`; Stripe Connect →
    `/api/webhooks/stripe-connect`; Stripe Billing (subscription) → `mesero-web` `/api/webhooks/stripe`;
    Twilio inbound SMS → `mesero-notifications` `/api/internal/sms/inbound`.
-8. **Blob store** (worker photos, restaurant logos; T1104): `mesero-blob`, store id `store_ZivzRWO278Aivw7w`, region
-   `iad1`, access **private** (created 2026-12-04). Connect it to `mesero-web` only (Store → Connect Project),
+8. **Blob store** (worker photos, restaurant logos; T1104): `mesero-blob`, store id `store_UCPkKHpGUibiI3XO`, region
+   `iad1`, access **private** (created 2026-12-04). Connected (2026-12-04) to the Vercel project `mesero` (production + preview); when the per-service projects exist, connect it to `mesero-web` only (Store → Connect Project),
    which sets `BLOB_READ_WRITE_TOKEN` (Sensitive). No other service and no browser gets the token or a Blob URL:
    images are served by `mesero-web` after an access check. Locally the token goes in `.demo/blob.env`
    (git-ignored), pasted by you. The store id and region are not secrets; the token is.
