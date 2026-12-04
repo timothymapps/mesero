@@ -159,7 +159,8 @@ run('ratings (real Postgres)', () => {
   it('listing a match: only its two parties, and no user ids in the output', async () => {
     const { matchId } = await seedMatch(t);
     await rateMatch(deps, worker(W1), { matchId, stars: 4 });
-    await rateMatch(deps, owner, { matchId, stars: 5 });
+    // Rated an hour later, so the list order (createdAt) does not depend on the random ids.
+    await rateMatch({ ...deps, now: () => new Date(deps.now().getTime() + 3_600_000) }, owner, { matchId, stars: 5 });
     const list = await listRatingsForMatch(t.prisma, worker(W1), { matchId });
     expect(list.map((r) => r.raterRole)).toEqual(['WORKER', 'RESTAURANT']);
     expect(JSON.stringify(list)).not.toContain(W1);
