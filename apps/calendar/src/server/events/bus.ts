@@ -18,6 +18,8 @@ export const CALENDAR_EVENT_ROUTES: Partial<Record<EventType, readonly Consumer[
 export interface BusConfig {
   EVENT_BUS: 'qstash' | 'memory';
   QSTASH_TOKEN?: string;
+  /** QStash API base URL (local relay in dev); default https://qstash.upstash.io. */
+  QSTASH_URL?: string;
   WORKFORCE_URL?: string;
   MARKETPLACE_URL?: string;
   NOTIFICATIONS_URL?: string;
@@ -46,5 +48,5 @@ const globalBus = globalThis as unknown as { __calendarMemoryBus?: InMemoryBus }
 export function createBus(cfg: BusConfig): EventBus {
   if (cfg.EVENT_BUS === 'memory') return (globalBus.__calendarMemoryBus ??= new InMemoryBus());
   if (!cfg.QSTASH_TOKEN) throw new Error('QSTASH_TOKEN is required when EVENT_BUS=qstash');
-  return new QStashBus({ token: cfg.QSTASH_TOKEN, routes: qstashRoutes(cfg) });
+  return new QStashBus({ token: cfg.QSTASH_TOKEN, routes: qstashRoutes(cfg), baseUrl: cfg.QSTASH_URL });
 }
