@@ -58,8 +58,9 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 5. ⬜ Hire María (membership → workforce StaffRef via events; she appears on the board).
 6. ⬜ Invites `/restaurants/<id>/invites` — create an invite link; open it as another user (`/join/<token>`).
 7. ⬜ Settings `/restaurants/<id>/settings` — tip policy and note; listing on the public board.
-8. ⚠️ Positions — **no screen yet** (T1000–T1002). Until then: `node` script that POSTs `/api/v1/positions`
-   (see §6, run of 2026-12-04). Without positions the board says "Esta cuenta no tiene puestos…".
+8. ⬜ Positions `/restaurants/<id>/positions` ("Puestos" on Mis restaurantes) — "Agregar puestos comunes",
+   add one, rename, archive and restore (T1000–T1001). Without positions the board says "Esta cuenta no tiene
+   puestos…" (T1002 adds a link from there and an onboarding step after "Crear restaurante").
 9. ✅ Weekly schedule `/schedule/<id>` — drag on a row to create a shift, pick the position, "Publicar semana".
    ⚠️ The week grid is cramped (7 × 24 h in ~370 px); see §4.
 10. ⬜ Move / resize a shift, drag an open shift onto a person, "Copiar semana anterior".
