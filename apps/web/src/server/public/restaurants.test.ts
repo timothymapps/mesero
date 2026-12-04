@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CORE_TEST_DB_URL, createCoreTestDb, type CoreTestDb } from '../../test/core-test-db';
-import { getPublicRestaurantBySlug } from './restaurants';
+import { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy } from '@mesero/contracts';
+import { getPublicRestaurantBySlug as getBySlug } from './restaurants';
+
+const IMAGES = imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'test');
+const getPublicRestaurantBySlug = (prisma: Parameters<typeof getBySlug>[0], slug: string) => getBySlug(prisma, slug, IMAGES);
 
 const run = CORE_TEST_DB_URL ? describe : describe.skip;
 
@@ -65,5 +69,16 @@ run('getPublicRestaurantBySlug (real Postgres)', () => {
     });
     expect(r).not.toHaveProperty('addressLine');
     expect(JSON.stringify(r)).not.toContain('Calle Secreta');
+  });
+
+  it('returns an allowed logo and hides one that fails the image URL rule (T1100)', async () => {
+    const allowed = 'https://lh3.googleusercontent.com/logo=s128';
+    await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { logoUrl: allowed } });
+    expect((await getPublicRestaurantBySlug(t.prisma, 'publico-1'))?.logoUrl).toBe(allowed);
+    for (const logoUrl of ['https://tracker.example.com/pixel.gif', 'javascript:alert(1)', 'http://localhost:3000/logo.png']) {
+      await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { logoUrl } });
+      expect((await getPublicRestaurantBySlug(t.prisma, 'publico-1'))?.logoUrl).toBeNull();
+    }
+    await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { logoUrl: null } });
   });
 });

@@ -32,6 +32,7 @@ function match(over: Partial<MatchDto>): MatchDto {
     startAt: '2027-03-05T22:00:00.000Z',
     endAt: '2027-03-06T03:00:00.000Z',
     hourlyRateCents: 1500,
+    worker: null,
     ...over,
   };
 }

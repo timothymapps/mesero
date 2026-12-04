@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ImageUrl } from '../image-url';
 import { Cents, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
 import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
@@ -17,6 +18,20 @@ export const WorkerCardDto = z.object({
   ratingCount: z.number().int().min(0),
   phoneVerified: z.boolean(),
   availability: z.object({ windows: z.array(TimeRange) }).optional(),
+});
+
+/**
+ * The worker as a restaurant sees them on its own offers, applications and matches (T1100): name, photo, positions,
+ * rating. No phone, no email, no surname. Shown to that restaurant even when the profile is not discoverable.
+ */
+export const WorkerSummaryDto = WorkerCardDto.pick({
+  userId: true,
+  firstName: true,
+  lastInitial: true,
+  photoUrl: true,
+  positions: true,
+  ratingAvg: true,
+  ratingCount: true,
 });
 
 /** Public gig board item. Never a street address. */
@@ -78,7 +93,8 @@ export const PutProfileBody = WorkerProfileDto.omit({
 }).extend({
   firstName: z.string().trim().min(1).max(60),
   lastInitial: z.string().trim().length(1),
-  photoUrl: z.string().url().nullable().optional(),
+  // Shape only here; Marketplace applies the host list (IMAGE_URL_HOSTS) before saving.
+  photoUrl: ImageUrl.nullable().optional(),
   // Bounded by the number of distinct values (security review F2: every input array has a max).
   positions: z.array(PositionCode).max(PositionCode.options.length),
   townCodes: z.array(TownCode).max(TownCode.options.length),
@@ -137,6 +153,8 @@ export const OfferDto = z.object({
   tipPolicy: TipPolicy,
   message: Message.nullable(),
   expiresAt: IsoDateTime,
+  /** Restaurant side only; null for the worker, or when the worker has no profile. Default keeps old producers valid. */
+  worker: WorkerSummaryDto.nullable().default(null),
 });
 export const ListOffersQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: OfferStatus.optional() });
 
@@ -153,6 +171,8 @@ export const MatchDto = z.object({
   startAt: IsoDateTime,
   endAt: IsoDateTime,
   hourlyRateCents: RateCents,
+  /** Restaurant side only; null for the worker, or when the worker has no profile. Default keeps old producers valid. */
+  worker: WorkerSummaryDto.nullable().default(null),
 });
 /** POST /offers/{id}/respond (T609): the offer after the action, and the match when both sides said yes. */
 export const RespondOfferResult = z.object({ offer: OfferDto, match: MatchDto.nullable() });
@@ -200,6 +220,7 @@ export const RestaurantBlockBody = z.object({ workerUserId: Id });
 export const ReportDto = z.object({ id: Id, createdAt: IsoDateTime });
 
 export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
+export type WorkerSummaryDto = z.infer<typeof WorkerSummaryDto>;
 export type PostingDto = z.infer<typeof PostingDto>;
 export type GigsQuery = z.infer<typeof GigsQuery>;
 export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;

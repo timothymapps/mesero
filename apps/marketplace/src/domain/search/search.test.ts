@@ -2,6 +2,7 @@
 // MARKETPLACE_TEST_DATABASE_URL is set. Spec: docs/marketplace-search.md.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { TEST_IMAGES } from '../../test/images';
 import { decodeCursor, encodeCursor, escapeLike, filterHash, normalizeFilters, searchWorkers } from './search';
 
 const R = '00000000-0000-4000-8000-0000000000a1';
@@ -75,7 +76,7 @@ run('worker search (E18, E19, §2–§5)', () => {
     t.query(`INSERT INTO block (user_id, restaurant_id, blocked_by) VALUES ($1, $2, $3)`, [userId, restaurantId, blockedBy]);
 
   const search = (query: Record<string, unknown> = {}, restaurantId = R) =>
-    searchWorkers(t.prisma, { restaurantId, actorUserId: ACTOR, query: query as never, now: NOW });
+    searchWorkers(t.prisma, { restaurantId, actorUserId: ACTOR, query: query as never, now: NOW, images: TEST_IMAGES });
 
   const idsOf = (r: { items: { userId: string }[] }) => r.items.map((i) => i.userId);
 

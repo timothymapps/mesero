@@ -268,6 +268,19 @@ describe('marketplace client', () => {
     expect(await s.seen[0]!.json()).toEqual(body);
   });
 
+  it("listOffers/listMatches keep the worker card (T1100) and read an older response without it as null", async () => {
+    const offer = { id: U, postingId: U, kind: 'APPLICATION', restaurantId: R, workerUserId: U, status: 'APPLIED', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: SHIFT.startAt };
+    const worker = { userId: U, firstName: 'Ana', lastInitial: 'R', photoUrl: 'https://lh3.googleusercontent.com/a/x', positions: ['SERVER'], ratingAvg: 4.8, ratingCount: 12 };
+    const match = { id: U, offerId: U, postingId: U, restaurantId: R, workerUserId: U, shiftId: null, status: 'CONFIRMED', startAt: SHIFT.startAt, endAt: SHIFT.endAt, hourlyRateCents: 1500 };
+    const s = fakeServer((_req, n) => Response.json(n === 1 ? [{ ...offer, worker }, offer] : [{ ...match, worker: { ...worker, phoneE164: '+17875550100' } }]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const ctx = restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' });
+    const offers = await mp.listOffers(ctx, { role: 'restaurant' });
+    expect(offers.map((o) => o.worker)).toEqual([worker, null]);
+    const matches = await mp.listMatches(ctx, { role: 'restaurant' });
+    expect(matches[0]?.worker).toEqual(worker); // unknown keys (a phone) are stripped by the contract
+  });
+
   it('a 404 before the first PUT is a ServiceError NOT_FOUND', async () => {
     const s = fakeServer(() => problem(404, 'NOT_FOUND'));
     const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });

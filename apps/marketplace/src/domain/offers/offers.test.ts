@@ -2,10 +2,11 @@
 // match.confirmed), E17 (two accepts at once → one CONFIRMED, one FAILED), both acceptance orders, double accept,
 // worker busy elsewhere → FAILED, Workforce outage → RESERVING then retry, expiry, payouts gate, permissions.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookOutcome, GigShiftInput, WorkforceGateway } from '../../lib/workforce-http';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
+import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
 import {
   createApplication,
   completeMatch,
@@ -110,6 +111,7 @@ run('offers and matches (real Postgres)', () => {
       payouts: { payoutsEnabled: () => Promise.resolve(payoutsOk) },
       offerTtlHours: 24,
       now: () => NOW,
+      images: TEST_IMAGES,
     };
   });
 
@@ -197,7 +199,64 @@ run('offers and matches (real Postgres)', () => {
     shared.down = false;
     expect(await retryReserving(deps)).toEqual({ settled: 1, pending: 0 });
     expect(new Set(shared.calls.map((c) => c.key))).toEqual(new Set([res.match!.id]));
-    expect((await listMatches(t.prisma, worker(W1), { role: 'worker' }))[0]?.status).toBe('CONFIRMED');
+    expect((await listMatches(t.prisma, worker(W1), { role: 'worker' }, TEST_IMAGES))[0]?.status).toBe('CONFIRMED');
+  });
+
+  describe("who's who (T1100): the worker card on the restaurant side", () => {
+    const SUMMARY_KEYS = ['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
+
+    beforeEach(async () => {
+      await t.query(`UPDATE worker_profile SET photo_url = $2, rating_avg = 4.5, rating_count = 2 WHERE user_id = $1`, [W1, GOOGLE_PHOTO]);
+      await t.query(`UPDATE worker_profile SET photo_url = 'https://tracker.example.com/p.gif' WHERE user_id = $1`, [W2]);
+    });
+
+    it('offer created by the restaurant carries the worker; the application the worker made does not', async () => {
+      const o = await offerTo(W1);
+      expect(o.worker).toEqual({ userId: W1, firstName: 'Ana', lastInitial: 'R', photoUrl: GOOGLE_PHOTO, positions: ['SERVER'], ratingAvg: 4.5, ratingCount: 2 });
+      expect((await applyAs(W2)).worker).toBeNull();
+    });
+
+    it('restaurant lists carry a summary per worker (one profile query per page); worker lists carry null', async () => {
+      await offerTo(W1);
+      await applyAs(W2);
+      const spy = vi.spyOn(t.prisma.workerProfile, 'findMany');
+      const list = await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+      const byWorker = new Map(list.map((o) => [o.workerUserId, o.worker]));
+      expect(byWorker.get(W1)?.firstName).toBe('Ana');
+      // A stored photo outside the image policy is shown as null.
+      expect(byWorker.get(W2)).toMatchObject({ firstName: 'Beto', photoUrl: null });
+      for (const o of list) expect(Object.keys(o.worker ?? {}).sort()).toEqual(SUMMARY_KEYS);
+      const mine = await listOffers(t.prisma, worker(W1), { role: 'worker' }, TEST_IMAGES);
+      expect(mine.map((o) => o.worker)).toEqual([null]);
+    });
+
+    it('a non-discoverable applicant is still shown to the restaurant; the accepted match carries the card', async () => {
+      await t.query('UPDATE worker_profile SET discoverable = false WHERE user_id = $1', [W1]);
+      const a = await applyAs(W1);
+      expect((await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES))[0]?.worker?.firstName).toBe('Ana');
+      const res = await respondToOffer(deps, owner, a.id, { action: 'ACCEPT' });
+      expect(res.offer.worker?.userId).toBe(W1);
+      expect(res.match?.worker?.userId).toBe(W1);
+      expect((await listMatches(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES))[0]?.worker?.photoUrl).toBe(GOOGLE_PHOTO);
+      expect((await listMatches(t.prisma, worker(W1), { role: 'worker' }, TEST_IMAGES))[0]?.worker).toBeNull();
+    });
+
+    it("the worker's own answer to an offer carries no card; the restaurant's decline of an application does", async () => {
+      const a = await applyAs(W2);
+      expect((await respondToOffer(deps, owner, a.id, { action: 'DECLINE' })).offer.worker?.firstName).toBe('Beto');
+      const o = await offerTo(W1);
+      const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+      expect(res.offer.worker).toBeNull();
+      expect(res.match?.worker).toBeNull();
+    });
+
+    it('a worker without a profile row is shown as null, not an error', async () => {
+      await applyAs(W1);
+      await t.query('DELETE FROM worker_profile WHERE user_id = $1', [W1]);
+      expect((await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES))[0]?.worker).toBeNull();
+    });
   });
 
   it('decline: only the answering side; DECLINED with an event; then it is final', async () => {
@@ -215,7 +274,7 @@ run('offers and matches (real Postgres)', () => {
     await expect(createOffer(deps, staff, { postingId, workerUserId: W1 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     const a = await applyAs(W1);
     await expect(respondToOffer(deps, staff, a.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(listOffers(t.prisma, staff, { role: 'restaurant' })).rejects.toMatchObject({ code: 'FORBIDDEN_TENANT' });
+    await expect(listOffers(t.prisma, staff, { role: 'restaurant' }, TEST_IMAGES)).rejects.toMatchObject({ code: 'FORBIDDEN_TENANT' });
   });
 
   it('expiry: past expiresAt is refused at respond time and swept by the cron', async () => {
@@ -255,8 +314,10 @@ run('offers and matches (real Postgres)', () => {
     const after = { ...deps, now: () => new Date('2027-03-06T04:00:00.000Z') };
     await expect(completeMatch(after, worker(W1), match!.id, {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(completeMatch(after, owner, match!.id, { confirmedMinutes: 240 })).rejects.toMatchObject({ code: 'VALIDATION' });
-    expect((await completeMatch(after, owner, match!.id, {})).status).toBe('COMPLETED');
-    expect((await completeMatch(after, owner, match!.id, {})).status).toBe('COMPLETED');
+    const done = await completeMatch(after, owner, match!.id, {});
+    expect(done.status).toBe('COMPLETED');
+    expect(done.worker?.userId).toBe(W1); // the restaurant's view carries the worker card
+    expect((await completeMatch(after, owner, match!.id, {})).worker?.userId).toBe(W1);
     expect(await events('marketplace.match.completed')).toBe(1);
     const payload = (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.match.completed'`)).rows[0].payload as { data: { confirmedMinutes: number } };
     expect(JSON.stringify(payload)).toContain('"confirmedMinutes":300');
@@ -277,7 +338,7 @@ run('offers and matches (real Postgres)', () => {
       aggregateVersion: 5,
       data: { matchId: match!.id, workerUserId: W1, cents: 7500 },
     } as const;
-    expect(await handleEvent(t.prisma, payout)).toBe('processed');
+    expect(await handleEvent(t.prisma, payout, TEST_IMAGES)).toBe('processed');
     expect((await t.prisma.match.findUniqueOrThrow({ where: { id: match!.id } })).status).toBe('PAID');
   });
 });

@@ -38,6 +38,7 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   FeedTokenDto: calendar.FeedTokenDto,
   WorkerCardDto: marketplace.WorkerCardDto,
   WorkerCardPage: page(marketplace.WorkerCardDto),
+  WorkerSummaryDto: marketplace.WorkerSummaryDto,
   PostingDto: marketplace.PostingDto,
   WorkerProfileDto: marketplace.WorkerProfileDto,
   RankedWorkerDto: marketplace.RankedWorkerDto,

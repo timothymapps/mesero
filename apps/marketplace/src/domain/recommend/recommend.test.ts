@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CalendarUnavailableError, FakeOccupancy, type BusyPair, type OccupancyChecker } from '../../lib/calendar-http';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { TEST_IMAGES } from '../../test/images';
 import { recommendForGap, recommendForMe, refreshRecommendations, type RecommendActor, type RecommendDeps } from './recommend';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
@@ -42,7 +43,7 @@ run('recommendations (real Postgres)', () => {
     await t?.close();
   });
 
-  const deps = (occupancy: OccupancyChecker = free): RecommendDeps => ({ prisma: t.prisma, occupancy, now: () => NOW });
+  const deps = (occupancy: OccupancyChecker = free): RecommendDeps => ({ prisma: t.prisma, occupancy, now: () => NOW, images: TEST_IMAGES });
 
   const addPosting = async (over: Partial<{ restaurantId: string; positionCode: 'SERVER' | 'COOK'; startAt: string; endAt: string; status: 'OPEN' | 'CANCELLED' }> = {}) => {
     const p = await t.prisma.posting.create({

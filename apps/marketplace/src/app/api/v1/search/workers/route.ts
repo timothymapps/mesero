@@ -5,6 +5,7 @@ import { searchWorkers } from '../../../../../domain/search/search';
 import { enforceRateLimit, userKey } from '../../../../../lib/rate-limit';
 import { db } from '../../../../../lib/db';
 import { queryOf, requireRestaurant, respond, route } from '../../../../../lib/http';
+import { imagePolicy } from '../../../../../lib/images';
 import { parseInput } from '../../../../../server/errors';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,6 @@ export const GET = route(['search:read'], async ({ req, actor, auth }) => {
   requireRestaurant(auth, restaurantId);
   const prisma = db();
   await enforceRateLimit(prisma, userKey('search', actor.userId, restaurantId), SEARCH_LIMIT_PER_MINUTE, WINDOW_SECONDS);
-  const body = await searchWorkers(prisma, { restaurantId, actorUserId: actor.userId, query: filters, now: new Date() });
+  const body = await searchWorkers(prisma, { restaurantId, actorUserId: actor.userId, query: filters, now: new Date(), images: imagePolicy() });
   return respond(SearchWorkersPage, { status: 200, body });
 });

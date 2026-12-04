@@ -22,6 +22,11 @@ vi.mock('lib/db', async (importOriginal) => {
   };
 });
 
+vi.mock('lib/images', async () => {
+  const { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy } = await import('@mesero/contracts');
+  return { imagePolicy: () => imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'test') };
+});
+
 import { notFound } from 'next/navigation';
 import Page, { generateMetadata } from './page';
 

@@ -23,6 +23,7 @@ function offer(over: Partial<OfferDto>): OfferDto {
     tipPolicy: 'POOLED',
     message: null,
     expiresAt: '2027-03-05T20:00:00.000Z',
+    worker: null,
     ...over,
   };
 }
