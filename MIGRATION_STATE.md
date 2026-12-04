@@ -130,10 +130,10 @@ Deferred / pending: Google sign-in on deployed domains (G3; local passed, see G3
 M2+ proceed with console SMS sender, `EVENT_BUS=memory`, local/Neon-dev only. Gate M2 is evaluated without G3 items (Google OAuth live sign-in, Twilio, QStash, Vercel, domain); those acceptance checks are re-run when G3 is done at the end, together with G1.
 
 ## Decisions 2026-12-04 (user, after T904)
-- **F2 (zod advisory): migrate to zod 4 now**, with `.max()` caps on contract input arrays, as its own card before go-live. Not started yet.
+- **F2 (zod advisory): migrate to zod 4 now**, with `.max()` caps on contract input arrays. **Done 2026-12-04** (merge "F2: zod 4 migration"): zod 4.6.7 everywhere, input-caps test, privacy walker ported; audit clean of zod. Follow-up: under full turbo parallelism a CPU-heavy calendar test (5 s timeout) and a marketplace DB test (Prisma error, likely interactive-transaction timeout) flaked; both pass alone and the suite is 54/54 at --concurrency=4.
 - **F4 (ICS feed rate limit): accepted**, with the Vercel WAF rule from docs/deploy.md (60/min per IP on calendar `/api/feed/*`), added at project setup.
-- **CLAUDE.md: rewrite for the new monorepo layout and commit it** (overrides the earlier "leave CLAUDE.md untouched and uncommitted" constraint for this change).
-- **OUTBOX_DRAIN_SCHEDULE default: `15m`** (fastest on Vercel Hobby). Supersedes the 2026-12-03 `daily` choice. Code default still `daily` until changed.
+- **CLAUDE.md: rewrite for the new monorepo layout and commit it** (overrides the earlier "leave CLAUDE.md untouched and uncommitted" constraint for this change). Done; old file backed up in the session scratchpad.
+- **OUTBOX_DRAIN_SCHEDULE default: `15m`** (fastest on Vercel Hobby). Supersedes the 2026-12-03 `daily` choice. Code default changed to `15m` (merged 2026-12-04).
 
 ## Gate M8 — PASSED on automated checks (2026-12-04)
 On migration/main: lint+test+typecheck 48/48; payments, marketplace and web builds include /api/v1/payments/[matchId]/{confirm,dispute}, /api/v1/{earnings,charges,payment-methods,pricing/quote}, /api/webhooks/{stripe,stripe-connect}, /payments/[restaurantId], /earnings, /me/payouts. apps/payments/src/acceptance/gate-m8.test.ts runs one cycle through the real routes with FakeStripe and locally signed webhooks: rate × hours → charge → payout (E24; $17.25/h × 7:45 = $133.69), delayed authentication via webhook, duplicate webhook ignored, failed charge flagged, fee off = 0 and no fee line (E26), fee on 10% (E27), every payment's ledger sums to zero, live keys refused and none tracked in git.
