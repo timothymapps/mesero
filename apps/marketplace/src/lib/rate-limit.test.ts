@@ -40,10 +40,16 @@ run('rate limiter (real Postgres)', () => {
     expect((await t.query(`SELECT count FROM rate_limit_bucket WHERE key = 'c'`)).rows[0]).toEqual({ count: 20 });
   });
 
-  it('purges windows older than an hour when sampled', async () => {
-    await hitRateLimit(t.prisma, 'old', 5, 60, new Date(T0.getTime() - 2 * 3_600_000), () => 1);
-    await hitRateLimit(t.prisma, 'new', 5, 60, T0, () => 0);
-    expect((await t.query('SELECT key FROM rate_limit_bucket ORDER BY key')).rows).toEqual([{ key: 'new' }]);
+  it('when sampled, purges only finished windows of the same scope', async () => {
+    await hitRateLimit(t.prisma, 'gigs:ip:old', 5, 60, new Date(T0.getTime() - 2 * 3_600_000), () => 1);
+    // A daily window that started hours ago is still counting: it must survive a purge.
+    await hitRateLimit(t.prisma, 'reports:u:a', 5, 86_400, new Date(T0.getTime() - 5 * 3_600_000), () => 1);
+    await hitRateLimit(t.prisma, 'gigs:ip:new', 5, 60, T0, () => 0);
+    expect((await t.query('SELECT key FROM rate_limit_bucket ORDER BY key')).rows).toEqual([{ key: 'gigs:ip:new' }, { key: 'reports:u:a' }]);
+
+    // A purge from the daily scope itself keeps the current day's count: the limit is not reset.
+    for (let i = 0; i < 4; i++) await hitRateLimit(t.prisma, 'reports:u:a', 5, 86_400, T0, () => 0);
+    expect(await hitRateLimit(t.prisma, 'reports:u:a', 5, 86_400, T0, () => 0)).toMatchObject({ allowed: false, count: 6 });
   });
 
   it('enforceRateLimit throws RATE_LIMITED with a retry time; toProblem answers 429 + Retry-After', async () => {

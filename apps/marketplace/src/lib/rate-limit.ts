@@ -15,7 +15,9 @@ export interface RateLimitResult {
 
 /**
  * Counts one request for `key` in the current window of `windowSeconds` and says whether it is within `limit`.
- * Old windows (older than an hour) are purged on roughly 1% of calls.
+ * On roughly 1% of calls, the finished windows of the same scope (the key's prefix before the first ':') are purged.
+ * Each scope uses one window size, so a purge never touches a window that is still counting (a blanket "older than
+ * an hour" purge used to reset the daily reports limit).
  */
 export async function hitRateLimit(
   prisma: PrismaClient,
@@ -36,7 +38,11 @@ export async function hitRateLimit(
     windowStart,
   );
   if (random() < 0.01) {
-    await prisma.$executeRawUnsafe(`DELETE FROM ${table} WHERE window_start < $1`, new Date(now.getTime() - 3_600_000));
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM ${table} WHERE split_part(key, ':', 1) = $1 AND window_start < $2`,
+      key.split(':')[0],
+      windowStart,
+    );
   }
   const count = Number(rows[0]?.count ?? 0);
   return {
@@ -60,7 +66,7 @@ export async function enforceRateLimit(
 
 /**
  * Key for an anonymous caller. The raw IP is never stored: it is hashed together with the window's date, so a key
- * cannot be linked across days. (IPv4 hashes are brute-forceable; rows live under an hour.)
+ * cannot be linked across days. (IPv4 hashes are brute-forceable; rows are purged soon after their window ends.)
  */
 export function ipKey(scope: string, ip: string, now: Date = new Date()): string {
   const day = now.toISOString().slice(0, 10);
