@@ -305,3 +305,14 @@ model IdempotencyKey {
   @@index([createdAt])
   @@map("idempotency_key")
 }
+
+/// A restaurant charge that failed (T803, docs/payments.md §2): while any row exists for a restaurant it may not
+/// publish new postings. payments.charge.failed inserts it, payments.charge.succeeded (settled) removes it.
+model PaymentHold {
+  matchId      String   @id @map("match_id")
+  restaurantId String   @map("restaurant_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([restaurantId])
+  @@map("payment_hold")
+}

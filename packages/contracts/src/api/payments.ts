@@ -53,6 +53,21 @@ export const ConfirmPaymentBody = z
     path: ['adjustmentReason'],
     message: 'required when confirmedMinutes is given',
   });
+/** One payment as the restaurant sees it after confirming (T803). failureCode is Stripe's decline code or ours. */
+export const PaymentDto = z.object({
+  matchId: Id,
+  status: PaymentStatus,
+  hourlyRateCents: RateCents,
+  scheduledMinutes: z.number().int().min(0).max(1440),
+  confirmedMinutes: z.number().int().min(0).max(1440).nullable(),
+  payCents: Cents.nullable(),
+  feeCents: Cents.nullable(),
+  totalChargeCents: Cents.nullable(),
+  failureCode: z.string().max(100).nullable(),
+  confirmedAt: IsoDateTime.nullable(),
+});
+export type PaymentDto = z.infer<typeof PaymentDto>;
+
 export const DisputeBody = z.object({ reason: z.string().trim().min(1).max(1000) });
 
 export const QuoteQuery = z.object({

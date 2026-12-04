@@ -3,6 +3,7 @@
 //
 // core.restaurant.updated → RestaurantPublic (aggregate = restaurant). Only the public face: name, slug, town,
 //   description, logo, tip policy + note, listed flag. Ratings are Marketplace's own and are never overwritten.
+// payments.charge.failed / succeeded → PaymentHold (posting suspension); payments.payout.created → match PAID.
 // calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
 //   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
 //   shared are deleted, so search never sees availability that was withdrawn.
@@ -22,6 +23,25 @@ export async function handleEvent(prisma: PrismaClient, event: EventEnvelope): P
   if (event.type === 'calendar.availability.updated') {
     const a = EVENT_PAYLOADS['calendar.availability.updated'].parse(event.data);
     return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => replaceAvailability(tx, a, event.aggregateVersion));
+  }
+  // Payments (T803). Aggregate = the payment, so a late charge.failed after charge.succeeded is 'stale'.
+  if (event.type === 'payments.charge.failed') {
+    const c = EVENT_PAYLOADS['payments.charge.failed'].parse(event.data);
+    return consumeOnce(marketplaceEventsDb(prisma), event, async (tx) => {
+      await tx.paymentHold.upsert({ where: { matchId: c.matchId }, create: { matchId: c.matchId, restaurantId: c.restaurantId }, update: {} });
+    });
+  }
+  if (event.type === 'payments.charge.succeeded') {
+    const c = EVENT_PAYLOADS['payments.charge.succeeded'].parse(event.data);
+    return consumeOnce(marketplaceEventsDb(prisma), event, async (tx) => {
+      await tx.paymentHold.deleteMany({ where: { matchId: c.matchId } });
+    });
+  }
+  if (event.type === 'payments.payout.created') {
+    const p = EVENT_PAYLOADS['payments.payout.created'].parse(event.data);
+    return consumeOnce(marketplaceEventsDb(prisma), event, async (tx) => {
+      await tx.match.updateMany({ where: { id: p.matchId, status: 'COMPLETED' }, data: { status: 'PAID', version: { increment: 1 } } });
+    });
   }
   return 'ignored';
 }

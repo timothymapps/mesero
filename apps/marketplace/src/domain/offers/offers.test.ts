@@ -260,5 +260,23 @@ run('offers and matches (real Postgres)', () => {
     expect(await events('marketplace.match.completed')).toBe(1);
     const payload = (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.match.completed'`)).rows[0].payload as { data: { confirmedMinutes: number } };
     expect(JSON.stringify(payload)).toContain('"confirmedMinutes":300');
+    // Payments needs the frozen offer rate and the scheduled length, and the payload must satisfy the contract.
+    const { EVENT_PAYLOADS } = await import('@mesero/contracts');
+    const data = EVENT_PAYLOADS['marketplace.match.completed'].parse((payload as { data?: unknown }).data ?? payload);
+    expect(data).toMatchObject({ hourlyRateCents: 1500, scheduledMinutes: 300, confirmedMinutes: 300 });
+    // payments.payout.created → PAID (once; a COMPLETED match only).
+    const { handleEvent } = await import('../../server/events/consumer');
+    const payout = {
+      id: randomUUID(),
+      type: 'payments.payout.created',
+      schemaVersion: 1,
+      occurredAt: '2027-03-07T04:00:00.000Z',
+      tenantId: R,
+      aggregateId: randomUUID(),
+      aggregateVersion: 5,
+      data: { matchId: match!.id, workerUserId: W1, cents: 7500 },
+    } as const;
+    expect(await handleEvent(t.prisma, payout)).toBe('processed');
+    expect((await t.prisma.match.findUniqueOrThrow({ where: { id: match!.id } })).status).toBe('PAID');
   });
 });

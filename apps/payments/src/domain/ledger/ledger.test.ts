@@ -19,7 +19,7 @@ run('ledger (real Postgres)', () => {
   });
   beforeEach(async () => {
     const p = await t.prisma.payment.create({
-      data: { matchId: randomUUID(), restaurantId: randomUUID(), workerUserId: randomUUID(), hourlyRateCents: 1800, scheduledMinutes: 300 },
+      data: { matchId: randomUUID(), restaurantId: randomUUID(), workerUserId: randomUUID(), hourlyRateCents: 1800, scheduledMinutes: 300, shiftEndAt: new Date() },
     });
     paymentId = p.id;
   });

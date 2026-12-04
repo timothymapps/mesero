@@ -81,6 +81,8 @@ Rules:
 | P9 | `FAILED` | `FAILED` (written off) | Admin write-off | Ledger L6. Status stays `FAILED`; the suspension stays until an admin lifts it. |
 | P10 | `SUCCEEDED` | `REFUNDED` | Admin refund (T805) → `charge.refunded` | Full refunds only in M8. Ledger L5. The worker's transfer is **not** reversed (the platform absorbs it). |
 
+Auto-confirm skips a proposal outside `PAY_HOURS_ADJUST_MAX_MINUTES`: a person (or an admin) must confirm it.
+
 Not transitions: `SUCCEEDED`, `CANCELLED` and `REFUNDED` are final for the charge. Webhooks that would move a
 payment backwards (an old `payment_failed` after `succeeded`) are ignored and logged with the event id.
 
@@ -134,8 +136,12 @@ Failed charge (default policy): L1, then L4 (worker paid from platform cash). `R
 - Two endpoints, each with its own signing secret, verified on the **raw body** with Stripe's library:
   `POST /api/webhooks/stripe` (platform: `payment_intent.*`, `charge.refunded`, `transfer.*`) and
   `POST /api/webhooks/stripe-connect` (`account.updated`). A bad signature is 400 and changes nothing.
-- **Dedupe:** the Stripe event id is inserted into `stripe_event` in the same transaction as its effect; a repeat
-  delivery finds the row and does nothing.
+- **Dedupe:** a Stripe event id already in `stripe_event` is skipped. Connect events record the id in the same
+  transaction as their effect. Platform events record it right **after** the effect, because the effect spans
+  several guarded transactions (charge state, ledger, transfer); a crash in between only means the redelivery
+  re-runs steps that are already no-ops.
+- **Adoption after a crash:** if our process died between creating a PaymentIntent and storing its id, the webhook
+  finds the payment through `metadata.paymentId`, but only a payment that has no intent yet.
 - **Ordering:** handlers are guarded by the state tables above. An event that does not match the current state
   is either already applied (no-op) or older than the current state (ignored). When the payload is ambiguous, the
   handler re-reads the object from Stripe rather than trusting the event's snapshot.
@@ -161,6 +167,12 @@ Notifications: the restaurant), `payments.payout.created` (Notifications: the wo
 - `LedgerAccount.PLATFORM_LOSS` — needed by the adopted failed-charge and refund defaults (L5, L6).
 - `Payment.confirmedAt` (when P2 happened), `Payment.version` (optimistic concurrency for confirm/charge/transfer).
 - Index `payment(status, auto_confirm_at)` for the auto-confirm job.
+- T803: `proposedMinutes` (the restaurant's hours from `match.completed`, used by auto-confirm), `stripeChargeId`
+  (for `source_transaction`), `stripeFeeCents` (L3 posted once), `chargeAttempt`, `shiftEndAt`, `paidOutAt`.
+- Marketplace `payment_hold` (one row per failed match): while a restaurant has any, `POST /postings` answers
+  402 `PAYMENT_REQUIRED`. `charge.failed` adds the row, `charge.succeeded` removes it, and a late `charge.failed`
+  is stale (same aggregate, older version). `payout.created` moves the match `COMPLETED → PAID`.
+- `marketplace.match.completed` now carries `hourlyRateCents` (frozen on the offer) and `scheduledMinutes`.
 - Manual SQL: the ledger line CHECK and the deferred balance trigger (init migration).
 
 ## 11. Open items for T800 / G6

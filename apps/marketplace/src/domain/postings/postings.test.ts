@@ -87,6 +87,14 @@ run('postings (real Postgres)', () => {
     createPosting(deps, actor, body(over), key);
 
   describe('create', () => {
+    it('a restaurant with an unsettled failed charge cannot post (402 PAYMENT_REQUIRED); others can', async () => {
+      await t.query('INSERT INTO payment_hold (match_id, restaurant_id) VALUES ($1, $2)', [randomUUID(), R]);
+      await expect(create()).rejects.toMatchObject({ code: 'PAYMENT_REQUIRED', status: 402 });
+      expect(wf.calls).toHaveLength(0);
+      await t.query('DELETE FROM payment_hold');
+      expect((await create()).status).toBe(201);
+    });
+
     it('creates the GIG shift, the posting and the created event; the restaurant tip policy is snapshotted', async () => {
       const r = await create({ note: 'Traje negro' });
       expect(r.status).toBe(201);

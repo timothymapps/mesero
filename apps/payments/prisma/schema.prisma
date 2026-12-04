@@ -58,6 +58,7 @@ model Payment {
   workerUserId          String        @map("worker_user_id") // ref: core.user
   hourlyRateCents       Int           @map("hourly_rate_cents") // frozen on the offer
   scheduledMinutes      Int           @map("scheduled_minutes")
+  proposedMinutes       Int?          @map("proposed_minutes") // the restaurant's hours from match.completed; auto-confirm uses them
   confirmedMinutes      Int?          @map("confirmed_minutes") // set at confirmation; defaults to scheduled
   adjustmentReason      String?       @map("adjustment_reason")
   payCents              Int?          @map("pay_cents") // rate * confirmedMinutes / 60 (packages/pricing)
@@ -66,6 +67,11 @@ model Payment {
   status                PaymentStatus @default(PENDING)
   stripePaymentIntentId String?       @unique @map("stripe_payment_intent_id")
   stripeTransferId      String?       @unique @map("stripe_transfer_id")
+  stripeChargeId        String?       @map("stripe_charge_id") // the PaymentIntent's charge (source_transaction)
+  stripeFeeCents        Int?          @map("stripe_fee_cents") // set when ledger posting L3 is made
+  chargeAttempt         Int           @default(0) @map("charge_attempt")
+  shiftEndAt            DateTime      @map("shift_end_at") @db.Timestamptz(3)
+  paidOutAt             DateTime?     @map("paid_out_at") @db.Timestamptz(3)
   failureCode           String?       @map("failure_code")
   autoConfirmAt         DateTime?     @map("auto_confirm_at") @db.Timestamptz(3)
   confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
