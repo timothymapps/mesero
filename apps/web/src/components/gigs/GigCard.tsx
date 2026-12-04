@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { visibleImageUrl } from '../../server/uploads/urls';
 import { formatMoney, formatWindow } from './format';
 import { TipBadge } from './TipBadge';
 
@@ -19,7 +20,8 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
       <header className="flex items-start gap-3">
-        <Avatar src={gig.restaurant.logoUrl} name={gig.restaurant.name} shape="square" size={48} />
+        {/* An uploaded logo is served to signed-in users only; signed-out visitors get initials (T1104). */}
+        <Avatar src={visibleImageUrl(gig.restaurant.logoUrl, signedIn)} name={gig.restaurant.name} shape="square" size={48} />
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-lg font-semibold text-gray-900">{POSITION_LABELS[gig.positionCode]}</h2>
           <p className="text-sm text-gray-700">

@@ -17,7 +17,10 @@ vi.mock('components/me/profile/actions', () => ({
   loadMyProfile: m.loadMyProfile,
   removeProfilePhoto: vi.fn(),
   applyGooglePhoto: vi.fn(),
+  uploadProfilePhoto: vi.fn(),
 }));
+// No Blob store in tests: "Subir foto" is shown disabled with its message (T1104).
+vi.mock('server/uploads', () => ({ blobStore: () => null }));
 vi.mock('components/me/profile/google-photo', () => ({ googlePhotoOf: m.googlePhotoOf }));
 // The form has its own tests; here only the page's wiring matters.
 vi.mock('components/me/profile/ProfileForm', () => ({ ProfileForm: () => <div>formulario</div> }));

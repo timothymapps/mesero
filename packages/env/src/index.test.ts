@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EnvError, getEnv, type Source } from "./index";
+import { EnvError, envManifest, getEnv, type Source } from "./index";
 
 // Fake values only. None of these are real credentials.
 const FULL: Source = {
@@ -318,4 +318,21 @@ describe("IMAGE_URL_HOSTS", () => {
       }
     },
   );
+});
+
+describe("BLOB_READ_WRITE_TOKEN (T1104)", () => {
+  it("is optional for web (uploads disabled without it) and read by web only", () => {
+    expect(getEnv("web", withEnv({})).BLOB_READ_WRITE_TOKEN).toBeUndefined();
+    expect(getEnv("web", withEnv({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_fake" })).BLOB_READ_WRITE_TOKEN).toBe("vercel_blob_rw_fake");
+    const others = getEnv("marketplace", withEnv({ BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_fake" })) as Record<string, unknown>;
+    expect(others.BLOB_READ_WRITE_TOKEN).toBeUndefined();
+  });
+
+  it("is listed as Sensitive for web only", () => {
+    const web = envManifest("web").find((e) => e.name === "BLOB_READ_WRITE_TOKEN");
+    expect(web).toEqual({ name: "BLOB_READ_WRITE_TOKEN", sensitive: true, required: false });
+    for (const service of ["workforce", "calendar", "marketplace", "payments", "notifications"] as const) {
+      expect(envManifest(service).some((e) => e.name === "BLOB_READ_WRITE_TOKEN")).toBe(false);
+    }
+  });
 });

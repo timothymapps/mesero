@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -56,6 +56,17 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
           cursor: query.cursor,
         },
         schema: page(WorkerCardDto),
+      }),
+    /**
+     * Owner/manager (restaurantContext for `restaurantId`, search:read): may the restaurant see this worker's card? True
+     * for an offer, application or match with the worker, or a discoverable, unblocked worker (T1104 photo access).
+     */
+    workerVisibility: (ctx: CallContext, workerUserId: string, restaurantId: string) =>
+      callService(c, ctx, {
+        method: 'GET',
+        path: `/workers/${encodeURIComponent(workerUserId)}/visibility`,
+        query: { restaurantId },
+        schema: WorkerVisibilityDto,
       }),
     /** Owner/manager (restaurantContext): offer the posting to a worker. Rate and tip policy come from the posting. */
     createOffer: (ctx: CallContext, body: In<typeof CreateOfferBody>) =>

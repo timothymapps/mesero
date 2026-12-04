@@ -49,6 +49,7 @@ Preview separately; mark **Sensitive** ones as Sensitive in Vercel. `SERVICE_NAM
 | `STRIPE_PRICE_ID_SMALL` | ● |  |  |  |  |  |  | yes |  |
 | `STRIPE_PRICE_ID_MEDIUM` | ● |  |  |  |  |  |  | yes |  |
 | `STRIPE_PRICE_ID_LARGE` | ● |  |  |  |  |  |  | yes |  |
+| `BLOB_READ_WRITE_TOKEN` | ● |  |  |  |  |  | yes |  |  |
 | `PLATFORM_FEE_ENABLED` | ● |  |  |  | ● |  |  |  | `false` |
 | `PLATFORM_FEE_BPS` | ● |  |  |  | ● |  |  |  | `0` |
 | `PLATFORM_FEE_MIN_CENTS` | ● |  |  |  | ● |  |  |  | `0` |

@@ -14,6 +14,11 @@ const config: NextConfig = {
   ],
   serverExternalPackages: ['pino', 'pg'],
   poweredByHeader: false,
+  experimental: {
+    // Photo and logo uploads (T1104) are Server Actions with files up to 2 MB (checked again in server/uploads);
+    // the default is 1 MB. 2 MB + 64 KB leaves room for the multipart overhead, nothing more.
+    serverActions: { bodySizeLimit: 2 * 1024 * 1024 + 64 * 1024 },
+  },
   async headers() {
     return [
       {

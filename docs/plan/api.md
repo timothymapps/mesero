@@ -120,6 +120,7 @@ PostingDto = {
 | `PATCH /postings/{id}`, `DELETE /postings/{id}` | `postings:write` | Only while `OPEN` and no confirmed match. |
 | `GET /postings?restaurantId&status?` | `postings:read` | Owner's own list. |
 | `GET /search/workers` | `search:read` | Query `restaurantId, positionCode?, townCode?, from?, to?, minRating?, q?, cursor`. Token must have `tenant = restaurantId` and the caller an owner/manager. Returns `{ items: WorkerCardDto[], nextCursor }`. |
+| `GET /workers/{userId}/visibility?restaurantId` | `search:read` | T1104. Token must have `tenant = restaurantId`. `{ visible }`: true when the restaurant has an offer, application or match with the worker, or the worker is discoverable and not blocked either way. Web calls it before serving an uploaded worker photo. |
 | `GET /recommendations/gaps/{postingId}` | `search:read` | Ranked workers (mode FILL_GAPS) with `reasons[]`. |
 | `GET /recommendations/for-me` | `profile:read` | Ranked postings for the caller (mode PREFERENCES). |
 | `POST /offers` | `offers:write` | Restaurant → worker: `{ postingId, workerUserId, message? }`. Rate = posting rate. |

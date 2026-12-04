@@ -184,6 +184,29 @@ model OtpSend {
   @@map("otp_send")
 }
 
+/// Uploaded worker photos and restaurant logos (T1104). The bytes live in the private Blob store at
+/// `photos/<id>.webp` / `logos/<id>.webp`; browsers only ever see `/api/images/<kind>/<id>`, served after an access
+/// check. `subjectId` is the worker (PHOTO) or the restaurant (LOGO). Replaced images get `deletedAt` (and their blob
+/// is deleted); the rows stay so the per-user upload limit counts every attempt.
+
+enum ImageKind {
+  PHOTO
+  LOGO
+}
+
+model StoredImage {
+  id         String    @id @default(uuid())
+  kind       ImageKind
+  subjectId  String    @map("subject_id")
+  uploadedBy String    @map("uploaded_by")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([kind, subjectId])
+  @@index([uploadedBy, createdAt])
+  @@map("stored_image")
+}
+
 // ---- shared tables (docs/plan/schemas.md "Shared tables") ----
 
 model OutboxEvent {

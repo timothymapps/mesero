@@ -1,11 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { safeImageUrl } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { RestaurantForm } from 'components/Forms/RestaurantForm';
 import type { RestaurantFormValues } from 'components/Forms/restaurantSchemas';
+import { LogoSection } from 'components/owner/LogoSection';
 import { db } from 'lib/db';
+import { imagePolicy } from 'lib/images';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireOwner } from '../../../../../server/authz';
+import { blobStore } from '../../../../../server/uploads';
 
 export const metadata = { title: esPR.owner.settingsTitle };
 
@@ -32,6 +36,7 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
       tipPolicy: true,
       tipNote: true,
       isListed: true,
+      logoUrl: true,
     },
   });
   if (!restaurant) notFound();
@@ -56,6 +61,14 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
           {esPR.owner.restaurants.invites}
         </Link>
       </header>
+      <div className="max-w-xl rounded-lg border border-gray-200 bg-white p-6">
+        <LogoSection
+          restaurantId={restaurant.id}
+          restaurantName={restaurant.name}
+          logoUrl={safeImageUrl(restaurant.logoUrl, imagePolicy())}
+          uploadsEnabled={blobStore() !== null}
+        />
+      </div>
       <div className="max-w-xl rounded-lg border border-gray-200 bg-white p-6">
         <RestaurantForm mode="edit" restaurantId={restaurant.id} defaultValues={defaultValues} />
       </div>

@@ -1,5 +1,5 @@
 // Owner actions against real Postgres: session-bound identity, DB-backed roles, invite token storage.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '../generated/prisma/client';
 import { CORE_TEST_DB_URL, createCoreTestDb, type CoreTestDb } from '../test/core-test-db';
 
@@ -14,8 +14,23 @@ vi.mock(import('lib/db'), async (importOriginal) => ({
 }));
 vi.mock('lib/session', () => ({ getSession: async () => state.session }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('lib/images', async () => {
+  const { imageUrlPolicy } = await import('@mesero/contracts');
+  return { imagePolicy: () => imageUrlPolicy(['lh3.googleusercontent.com', 'app.mesero.test'], 'test') };
+});
+// Uploads (T1104): the real repo on the test database, a fake Blob store (no network).
+const blobState = vi.hoisted(() => ({ blob: undefined as unknown }));
+vi.mock('../server/uploads', async () => {
+  const { prismaImageRepo } = await import('../server/uploads/repo');
+  return {
+    uploadDeps: () => ({ repo: prismaImageRepo(state.prisma), blob: blobState.blob, origin: 'https://app.mesero.test', now: () => new Date() }),
+  };
+});
 
-const { createInvite, createRestaurant, revokeInvite, updateRestaurant } = await import('./restaurants');
+const { createInvite, createRestaurant, removeRestaurantLogo, revokeInvite, updateRestaurant, uploadRestaurantLogo } = await import('./restaurants');
+const { memoryBlobStore } = await import('../server/uploads/blob');
+const { fileOf, pngBytes } = await import('../server/uploads/test-images');
+const { esPR } = await import('@mesero/ui/i18n');
 
 const run = CORE_TEST_DB_URL ? describe : describe.skip;
 
@@ -173,5 +188,105 @@ run('owner restaurant actions', () => {
     await expect(revokeInvite('r1', own.inviteId)).resolves.toMatchObject({ ok: true });
     expect((await t.prisma.invite.findUniqueOrThrow({ where: { id: own.inviteId } })).status).toBe('REVOKED');
     await expect(revokeInvite('r1', own.inviteId)).resolves.toMatchObject({ ok: false });
+  });
+
+  describe('logo uploads (T1104)', () => {
+    let blob: ReturnType<typeof memoryBlobStore>;
+    const logoForm = async (file?: File) => {
+      const form = new FormData();
+      if (file) form.set('logo', file);
+      return form;
+    };
+    const restaurantEvents = (restaurantId: string) =>
+      t.prisma.outboxEvent.findMany({ where: { type: 'core.restaurant.updated', aggregateId: restaurantId }, orderBy: { seq: 'asc' } });
+
+    beforeAll(async () => {
+      await t.prisma.restaurant.create({ data: { id: 'r-logo', name: 'Logo R', slug: 'logo-r', townCode: 'PONCE' } });
+      await t.prisma.membership.createMany({
+        data: [
+          { userId: 'own', restaurantId: 'r-logo', role: 'OWNER', status: 'ACTIVE' },
+          { userId: 'stf', restaurantId: 'r-logo', role: 'MANAGER', status: 'ACTIVE' },
+        ],
+      });
+    });
+    beforeEach(() => {
+      blob = memoryBlobStore();
+      blobState.blob = blob;
+    });
+
+    it('only the OWNER may upload: manager, outsider and signed-out are refused and nothing is stored', async () => {
+      for (const who of ['stf', 'out', null]) {
+        as(who);
+        const result = await uploadRestaurantLogo('r-logo', await logoForm(fileOf(await pngBytes())));
+        expect(result).toMatchObject({ ok: false });
+      }
+      expect(blob.files.size).toBe(0);
+      expect(await t.prisma.storedImage.count({ where: { subjectId: 'r-logo' } })).toBe(0);
+    });
+
+    it('owner uploads: logoUrl is the app route, version bumps, core.restaurant.updated carries it; replace deletes the old blob', async () => {
+      as('own');
+      const before = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r-logo' } });
+      const first = await uploadRestaurantLogo('r-logo', await logoForm(fileOf(await pngBytes())));
+      expect(first).toMatchObject({ ok: true, logoUrl: expect.stringMatching(/^https:\/\/app\.mesero\.test\/api\/images\/logos\/[0-9a-f-]{36}$/) });
+      if (!first.ok || !first.logoUrl) return;
+
+      const after = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r-logo' } });
+      expect(after.logoUrl).toBe(first.logoUrl);
+      expect(after.version).toBe(before.version + 1);
+      const events = await restaurantEvents('r-logo');
+      expect((events.at(-1)?.payload as { logoUrl: string }).logoUrl).toBe(first.logoUrl);
+      expect(JSON.stringify(events.at(-1)?.payload)).not.toMatch(/vercel-storage/);
+
+      const second = await uploadRestaurantLogo('r-logo', await logoForm(fileOf(await pngBytes())));
+      expect(second.ok).toBe(true);
+      const firstId = first.logoUrl.split('/').pop();
+      expect(blob.deleted).toEqual([`logos/${firstId}.webp`]);
+      expect(blob.files.size).toBe(1);
+    });
+
+    it('refuses a non-image by magic bytes and a file over 2 MB, in Spanish', async () => {
+      as('own');
+      const svg = fileOf(new TextEncoder().encode('<svg/>'), 'logo.png', 'image/png');
+      await expect(uploadRestaurantLogo('r-logo', await logoForm(svg))).resolves.toEqual({ ok: false, error: esPR.owner.logo.errors.BAD_TYPE });
+      const big = new Uint8Array(2 * 1024 * 1024 + 1);
+      big.set(await pngBytes());
+      await expect(uploadRestaurantLogo('r-logo', await logoForm(fileOf(big)))).resolves.toEqual({
+        ok: false,
+        error: esPR.owner.logo.errors.TOO_LARGE,
+      });
+    });
+
+    it('says uploads are disabled without a Blob store', async () => {
+      as('own');
+      blobState.blob = null;
+      await expect(uploadRestaurantLogo('r-logo', await logoForm(fileOf(await pngBytes())))).resolves.toEqual({
+        ok: false,
+        error: esPR.owner.logo.errors.UPLOADS_DISABLED,
+      });
+    });
+
+    it("updateRestaurant: logoUrl must pass the host rule and may not point at another restaurant's upload", async () => {
+      as('own');
+      await expect(updateRestaurant('r1', { logoUrl: 'https://evil.example.com/pixel.png' })).resolves.toMatchObject({
+        ok: false,
+        fieldErrors: { logoUrl: expect.any(Array) },
+      });
+      const other = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r-logo' } });
+      expect(other.logoUrl).toMatch(/\/api\/images\/logos\//);
+      await expect(updateRestaurant('r1', { logoUrl: other.logoUrl })).resolves.toMatchObject({ ok: false });
+      await expect(updateRestaurant('r1', { logoUrl: 'https://lh3.googleusercontent.com/a/logo' })).resolves.toMatchObject({ ok: true });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r1' } })).logoUrl).toBe('https://lh3.googleusercontent.com/a/logo');
+    });
+
+    it('removeRestaurantLogo clears the logo and deletes the blob; managers may not', async () => {
+      as('stf');
+      await expect(removeRestaurantLogo('r-logo')).resolves.toMatchObject({ ok: false });
+      as('own');
+      await expect(removeRestaurantLogo('r-logo')).resolves.toEqual({ ok: true, logoUrl: null });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r-logo' } })).logoUrl).toBeNull();
+      expect(blob.deleted).toHaveLength(1);
+      expect(await t.prisma.storedImage.count({ where: { subjectId: 'r-logo', deletedAt: null } })).toBe(0);
+    });
   });
 });

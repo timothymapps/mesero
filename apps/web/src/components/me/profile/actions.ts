@@ -3,6 +3,8 @@
 import { PutProfileBody, type WorkerProfileDto } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
 import { marketplace, ServiceError, ServiceUnavailableError, workerContext } from 'server/clients';
+import { uploadDeps } from 'server/uploads';
+import { isOwnUploadOrExternal, retireImages, uploadImage } from 'server/uploads/service';
 import { googlePhotoOf } from './google-photo';
 
 export type ProfileResult<T = void> = { ok: true; data: T } | { ok: false; code: string };
@@ -31,6 +33,11 @@ export async function saveMyProfile(input: unknown): Promise<ProfileResult<Worke
   const user = await requireUser();
   const parsed = PutProfileBody.safeParse(input);
   if (!parsed.success) return { ok: false, code: 'INVALID_INPUT' };
+  // An uploaded photo URL is accepted only when it is the caller's own upload (T1104).
+  const photoUrl = parsed.data.photoUrl;
+  if (photoUrl && !(await isOwnUploadOrExternal(uploadDeps(), photoUrl, 'PHOTO', user.id))) {
+    return { ok: false, code: 'INVALID_INPUT' };
+  }
   try {
     const data = await marketplace().putMyProfile(workerContext(user.id), parsed.data);
     return { ok: true, data };
@@ -47,13 +54,42 @@ export async function applyGooglePhoto(): Promise<ProfileResult<WorkerProfileDto
   const user = await requireUser();
   const photoUrl = await googlePhotoOf(user.id);
   if (!photoUrl) return { ok: false, code: 'NO_GOOGLE_PHOTO' };
-  return replacePhoto(user.id, photoUrl);
+  const result = await replacePhoto(user.id, photoUrl);
+  if (result.ok) await retireImages(uploadDeps(), 'PHOTO', user.id, null);
+  return result;
 }
 
-/** Clears the caller's photo (T1102). */
+/** Clears the caller's photo (T1102); an uploaded photo's blob is deleted too (T1104). */
 export async function removeProfilePhoto(): Promise<ProfileResult<WorkerProfileDto>> {
   const user = await requireUser();
-  return replacePhoto(user.id, null);
+  const result = await replacePhoto(user.id, null);
+  if (result.ok) await retireImages(uploadDeps(), 'PHOTO', user.id, null);
+  return result;
+}
+
+/**
+ * "Subir foto" (T1104). The form sends one file (`photo`); the subject is always the session user. The image is
+ * checked (type by magic bytes, at most 2 MB), re-encoded to 512 px WebP and stored privately; the profile then holds
+ * the app's own image URL, and the previous upload is deleted. Works for phone-only accounts too.
+ */
+export async function uploadProfilePhoto(form: FormData): Promise<ProfileResult<WorkerProfileDto>> {
+  const user = await requireUser();
+  if (!(form instanceof FormData)) return { ok: false, code: 'NO_FILE' };
+  const out: { saved?: WorkerProfileDto } = {};
+  const result = await uploadImage(uploadDeps(), {
+    kind: 'PHOTO',
+    subjectId: user.id,
+    userId: user.id,
+    file: form.get('photo'),
+    save: async (url) => {
+      const r = await replacePhoto(user.id, url);
+      if (!r.ok) return r;
+      out.saved = r.data;
+      return { ok: true };
+    },
+  });
+  if (!result.ok) return { ok: false, code: result.code };
+  return out.saved ? { ok: true, data: out.saved } : { ok: false, code: 'UNAVAILABLE' };
 }
 
 /**

@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   myProfile: vi.fn(),
   putMyProfile: vi.fn(),
   requireUser: vi.fn(),
+  uploads: undefined as unknown,
 }));
 
 vi.mock('server-only', () => ({}));
@@ -35,7 +36,12 @@ vi.mock('server/clients', () => {
   };
 });
 
-const { removeProfilePhoto, applyGooglePhoto } = await import('./actions');
+vi.mock('server/uploads', () => ({ uploadDeps: () => state.uploads }));
+
+const { removeProfilePhoto, applyGooglePhoto, saveMyProfile, uploadProfilePhoto } = await import('./actions');
+const { memoryBlobStore } = await import('server/uploads/blob');
+const { memoryImageRepo } = await import('server/uploads/repo');
+const { fileOf, pngBytes } = await import('server/uploads/test-images');
 const { ServiceError } = await import('server/clients');
 
 const GOOGLE = 'https://lh3.googleusercontent.com/a/ACg8ocK-photo=s96-c';
@@ -62,7 +68,14 @@ const STORED: WorkerProfileDto = {
   ratingCount: 2,
 };
 
+const ORIGIN = 'https://app.mesero.test';
+let repo: ReturnType<typeof memoryImageRepo>;
+let blob: ReturnType<typeof memoryBlobStore>;
+
 beforeEach(() => {
+  repo = memoryImageRepo();
+  blob = memoryBlobStore();
+  state.uploads = { repo, blob, origin: ORIGIN, now: () => new Date() };
   state.googleImage = GOOGLE;
   state.findUnique.mockReset().mockImplementation(async () => ({ image: state.googleImage }));
   state.myProfile.mockReset().mockResolvedValue(STORED);
@@ -166,5 +179,97 @@ describe('removeProfilePhoto', () => {
 
     await expect(removeProfilePhoto()).rejects.toThrow('NEXT_REDIRECT');
     expect(state.putMyProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploadProfilePhoto (T1104)', () => {
+  const formWith = async (file?: File) => {
+    const form = new FormData();
+    if (file) form.set('photo', file);
+    return form;
+  };
+
+  it('stores the image privately and saves the app image URL, keeping every other profile field', async () => {
+    const result = await uploadProfilePhoto(await formWith(fileOf(await pngBytes())));
+
+    expect(result.ok).toBe(true);
+    const body = state.putMyProfile.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body.photoUrl).toMatch(new RegExp(`^${ORIGIN}/api/images/photos/[0-9a-f-]{36}$`));
+    expect(body.firstName).toBe('Ana');
+    expect(blob.files.size).toBe(1);
+    expect(repo.rows[0]).toMatchObject({ kind: 'PHOTO', subjectId: USER_ID, uploadedBy: USER_ID });
+    // No Blob URL anywhere in what is saved or returned.
+    expect(JSON.stringify([state.putMyProfile.mock.calls, result])).not.toMatch(/blob\.vercel-storage|vercel_blob/);
+  });
+
+  it('refuses a non-image (by magic bytes) and stores nothing', async () => {
+    const html = fileOf(new TextEncoder().encode('<html></html>'), 'yo.jpg', 'image/jpeg');
+    await expect(uploadProfilePhoto(await formWith(html))).resolves.toEqual({ ok: false, code: 'BAD_TYPE' });
+    expect(state.putMyProfile).not.toHaveBeenCalled();
+    expect(blob.files.size).toBe(0);
+  });
+
+  it('says uploads are disabled when there is no Blob store', async () => {
+    state.uploads = { repo, blob: null, origin: ORIGIN, now: () => new Date() };
+    await expect(uploadProfilePhoto(await formWith(fileOf(await pngBytes())))).resolves.toEqual({ ok: false, code: 'UPLOADS_DISABLED' });
+  });
+
+  it('deletes the previous upload on replace, and on "Quitar foto"', async () => {
+    await uploadProfilePhoto(await formWith(fileOf(await pngBytes())));
+    await uploadProfilePhoto(await formWith(fileOf(await pngBytes())));
+    expect(blob.files.size).toBe(1);
+    expect(blob.deleted).toHaveLength(1);
+
+    await removeProfilePhoto();
+    expect(blob.files.size).toBe(0);
+    expect(await repo.liveFor('PHOTO', USER_ID)).toEqual([]);
+  });
+
+  it('without a saved profile: NO_PROFILE and the new blob is removed again', async () => {
+    state.myProfile.mockRejectedValue(new ServiceError('marketplace', 404, 'NOT_FOUND'));
+    await expect(uploadProfilePhoto(await formWith(fileOf(await pngBytes())))).resolves.toEqual({ ok: false, code: 'NO_PROFILE' });
+    expect(blob.files.size).toBe(0);
+  });
+
+  it('an empty form is NO_FILE', async () => {
+    await expect(uploadProfilePhoto(new FormData())).resolves.toEqual({ ok: false, code: 'NO_FILE' });
+  });
+
+  it('enforces requireUser before reading the file', async () => {
+    state.requireUser.mockRejectedValue(new Error('NEXT_REDIRECT'));
+    await expect(uploadProfilePhoto(await formWith(fileOf(await pngBytes())))).rejects.toThrow('NEXT_REDIRECT');
+    expect(repo.rows).toHaveLength(0);
+  });
+});
+
+describe('saveMyProfile photoUrl (T1104)', () => {
+  /** What the profile form sends: the editable fields only. */
+  const input = {
+    firstName: STORED.firstName,
+    lastInitial: STORED.lastInitial,
+    bio: STORED.bio,
+    positions: STORED.positions,
+    townCodes: STORED.townCodes,
+    preferredDays: STORED.preferredDays,
+    preferredBands: STORED.preferredBands,
+    maxHoursPerWeek: STORED.maxHoursPerWeek,
+    minHourlyCents: STORED.minHourlyCents,
+    minShiftMinutes: STORED.minShiftMinutes,
+    maxShiftMinutes: STORED.maxShiftMinutes,
+    discoverable: STORED.discoverable,
+  };
+
+  it("refuses someone else's upload URL", async () => {
+    const other = `${ORIGIN}/api/images/photos/3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b`;
+    await repo.reserve({ id: '3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b', kind: 'PHOTO', subjectId: 'someone-else', uploadedBy: 'someone-else', now: new Date() }, 10);
+    await expect(saveMyProfile({ ...input, photoUrl: other })).resolves.toEqual({ ok: false, code: 'INVALID_INPUT' });
+    expect(state.putMyProfile).not.toHaveBeenCalled();
+  });
+
+  it("accepts the caller's own upload URL and non-upload URLs", async () => {
+    const id = '9b2f4c1e-8d3a-4f6b-9c2d-1e5a7b8c9d0e';
+    await repo.reserve({ id, kind: 'PHOTO', subjectId: USER_ID, uploadedBy: USER_ID, now: new Date() }, 10);
+    await expect(saveMyProfile({ ...input, photoUrl: `${ORIGIN}/api/images/photos/${id}` })).resolves.toMatchObject({ ok: true });
+    await expect(saveMyProfile({ ...input, photoUrl: GOOGLE })).resolves.toMatchObject({ ok: true });
   });
 });

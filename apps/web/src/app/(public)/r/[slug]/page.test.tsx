@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   restaurant: null as null | Record<string, unknown>,
+  session: null as null | { id: string },
 }));
+
+vi.mock('lib/session', () => ({ getSession: async () => state.session }));
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
@@ -24,11 +27,14 @@ vi.mock('lib/db', async (importOriginal) => {
 
 vi.mock('lib/images', async () => {
   const { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy } = await import('@mesero/contracts');
-  return { imagePolicy: () => imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'test') };
+  return { imagePolicy: () => imageUrlPolicy([...DEFAULT_IMAGE_URL_HOSTS, 'app.mesero.test'], 'test') };
 });
 
+import { renderToStaticMarkup } from 'react-dom/server';
 import { notFound } from 'next/navigation';
 import Page, { generateMetadata } from './page';
+
+const UPLOADED_LOGO = 'https://app.mesero.test/api/images/logos/3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b';
 
 const listed = {
   id: 'r1',
@@ -63,5 +69,18 @@ describe('/r/[slug] page', () => {
     expect(String(meta.description)).toContain('San Juan');
     const element = await Page({ params: params('la-fonda') });
     expect(element).toBeTruthy();
+  });
+
+  it('an uploaded logo (T1104): initials and no image URL for signed-out visitors, the logo for signed-in users', async () => {
+    state.restaurant = { ...listed, logoUrl: UPLOADED_LOGO };
+    state.session = null;
+    const signedOut = renderToStaticMarkup(await Page({ params: params('la-fonda') }));
+    expect(signedOut).not.toContain('/api/images/');
+    expect(signedOut).not.toContain('<img');
+
+    state.session = { id: 'u1' };
+    const signedIn = renderToStaticMarkup(await Page({ params: params('la-fonda') }));
+    expect(signedIn).toContain(`src="${UPLOADED_LOGO}"`);
+    state.session = null;
   });
 });
