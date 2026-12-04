@@ -3,7 +3,9 @@
 // service APIs the web app calls (marketplace PUT /profile/me, calendar PUT /availability/me and
 // PUT /availability/shares/:restaurantId), so "Cubrir turnos" has people to suggest. Calendar's
 // calendar.availability.updated event carries the shared windows to marketplace. Idempotent (PUTs).
-// Sofía (…0014) keeps the profile made in the UI; only her availability is shared.
+// Sofía (…0014) keeps the profile made in the UI; only her availability is shared, and her photo is set.
+// Photos: apps/web/public/demo/faces/*.avif (Unsplash, local only, git-excluded via .git/info/exclude); skipped if absent.
+import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,11 +18,12 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const LA_PLACITA = id(100);
 const TZ = 'America/Puerto_Rico';
 
+const face = (n) => (existsSync(join(root, `apps/web/public/demo/faces/face-${n}.avif`)) ? `http://localhost:3000/demo/faces/face-${n}.avif` : null);
 const base = { photoUrl: null, preferredDays: [5, 6], preferredBands: ['DINNER', 'LATE'], minShiftMinutes: null, maxShiftMinutes: null, discoverable: true };
 const workers = [
   { n: 10, firstName: 'Ana', lastInitial: 'R', bio: 'Mesera y bartender. Rápida en servicio de barra los fines de semana.', positions: ['SERVER', 'BARTENDER'], townCodes: ['SAN_JUAN', 'CAROLINA'], maxHoursPerWeek: 40, minHourlyCents: 1300 },
-  { n: 11, firstName: 'José', lastInitial: 'M', bio: 'Bartender y cocinero de línea. Mixología y cocina criolla.', positions: ['BARTENDER', 'COOK'], townCodes: ['SAN_JUAN', 'GUAYNABO', 'BAYAMON'], maxHoursPerWeek: 35, minHourlyCents: 1400 },
-  { n: 12, firstName: 'María', lastInitial: 'S', bio: 'Anfitriona y mesera con experiencia en hoteles del Condado.', positions: ['SERVER', 'HOST', 'BARTENDER'], townCodes: ['SAN_JUAN'], maxHoursPerWeek: 30, minHourlyCents: 1200 },
+  { n: 11, firstName: 'José', lastInitial: 'M', bio: 'Bartender y cocinero de línea. Mixología y cocina criolla.', photoUrl: face(3), positions: ['BARTENDER', 'COOK'], townCodes: ['SAN_JUAN', 'GUAYNABO', 'BAYAMON'], maxHoursPerWeek: 35, minHourlyCents: 1400 },
+  { n: 12, firstName: 'María', lastInitial: 'S', bio: 'Anfitriona y mesera con experiencia en hoteles del Condado.', photoUrl: face(2), positions: ['SERVER', 'HOST', 'BARTENDER'], townCodes: ['SAN_JUAN'], maxHoursPerWeek: 30, minHourlyCents: 1200 },
   { n: 13, firstName: 'Pedro', lastInitial: 'C', bio: 'Bartender de coctelería de autor. Solo turnos de noche.', positions: ['BARTENDER', 'BUSSER'], townCodes: ['SAN_JUAN', 'CAROLINA'], maxHoursPerWeek: 25, minHourlyCents: 1800 },
   { n: 15, firstName: 'Diego', lastInitial: 'V', bio: 'Bartender y ayudante. Disponible para eventos y noches de alto volumen.', positions: ['BARTENDER', 'BUSSER'], townCodes: [], maxHoursPerWeek: 40, minHourlyCents: null },
 ];
@@ -34,11 +37,20 @@ async function call(service, port, userId, scope, method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status >= 300) throw new Error(`${service} ${method} ${path} -> ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return res.status === 204 ? null : res.json().catch(() => null);
 }
 
 for (const { n, ...profile } of workers) {
   await call('marketplace', 3004, id(n), 'profile:write', 'PUT', '/profile/me', { ...base, ...profile });
   console.log(`profile   ${profile.firstName}`);
+}
+// Sofía: keep her UI-made profile, add the photo (PUT replaces the profile, so send it back whole).
+const sofia = await call('marketplace', 3004, id(14), 'profile:read', 'GET', '/profile/me').catch(() => null);
+if (sofia && face(1)) {
+  const keys = ['firstName', 'lastInitial', 'bio', 'positions', 'townCodes', 'preferredDays', 'preferredBands', 'maxHoursPerWeek', 'minHourlyCents', 'minShiftMinutes', 'maxShiftMinutes', 'discoverable'];
+  const p = sofia.data ?? sofia;
+  await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), photoUrl: face(1) });
+  console.log('photo     Sofía');
 }
 // Friday and Saturday, 4 PM to midnight (Puerto Rico time).
 const rules = [5, 6].map((weekday) => ({ kind: 'WEEKLY', weekday, startMinute: 16 * 60, endMinute: 1440, timezone: TZ }));
