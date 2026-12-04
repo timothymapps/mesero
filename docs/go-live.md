@@ -19,7 +19,7 @@ rewriting history is optional and needs a decision (it rewrites every commit has
       set `MIN_HOURLY_RATE_CENTS` (payments, marketplace).
 - [ ] G6: counsel + approval for payouts; confirm merchant of record; enable Stripe Connect (Express). Check that
       Express onboarding works for Puerto Rico workers with country `US`.
-- [ ] Confirm the defaults adopted on 2026-12-04: failed charge → worker still paid, restaurant suspended from
+- [ ] Counsel to confirm the defaults you approved (2026-12-03/04): failed charge → worker still paid, restaurant suspended from
       posting until settled; the platform absorbs Stripe processing fees while the platform fee is off.
 
 ## 3. Security review follow-ups (T901, `docs/security-review.md`)
