@@ -6,6 +6,7 @@ import { cache } from 'react';
 import { POSITION_LABELS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { GigCard } from 'components/gigs/GigCard';
+import { ApplyButton } from 'components/offers/ApplyButton';
 import { getSession } from 'lib/session';
 import { getGig, visitorIpOf } from '../../../../server/clients/gigs';
 
@@ -54,7 +55,7 @@ export default async function GigPage({ params }: GigPageProps) {
       <Link href="/gigs" className="text-sm underline">
         {copy.back}
       </Link>
-      <GigCard gig={res.data} signedIn={Boolean(user)} />
+      <GigCard gig={res.data} signedIn={Boolean(user)} applySlot={user ? <ApplyButton postingId={res.data.id} /> : undefined} />
       <p className="text-sm text-gray-700">{copy.tipsOutsideApp}</p>
     </main>
   );

@@ -441,3 +441,71 @@ describe('marketplace ratings, blocks and reports client (T611)', () => {
     await expect(mp.report(workerContext(U), { subjectUserId: OTHER_WORKER, reason: 'x' })).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
   });
 });
+
+describe('marketplace recommendation client (T606)', () => {
+  const POSTING = {
+    id: 'p1',
+    restaurant: { id: R, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null },
+    positionCode: 'SERVER',
+    startAt: SHIFT.startAt,
+    endAt: SHIFT.endAt,
+    hourlyRateCents: 1500,
+    estimatedPayCents: 6000,
+    tipPolicy: 'POOLED',
+    tipNote: null,
+    note: null,
+    status: 'OPEN',
+  };
+  const RANKED_WORKER = {
+    userId: U,
+    firstName: 'Ana',
+    lastInitial: 'R',
+    photoUrl: null,
+    positions: ['SERVER'],
+    townCodes: ['SAN_JUAN'],
+    ratingAvg: 4.8,
+    ratingCount: 10,
+    phoneVerified: true,
+    availability: { windows: [{ startAt: SHIFT.startAt, endAt: SHIFT.endAt }] },
+    score: 0.71,
+    reasons: ['matching.reason.available', 'matching.reason.top_rated'],
+  };
+
+  it('recommendGaps: GET the gap with search:read and the restaurant tenant; the ranked workers are validated', async () => {
+    const s = fakeServer(() => Response.json([RANKED_WORKER]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const out = await mp.recommendGaps(restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' }), 'p1');
+    expect(out[0]!.reasons).toContain('matching.reason.available');
+    expect(out[0]!.score).toBe(0.71);
+    expect(s.seen[0]!.method).toBe('GET');
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/recommendations/gaps/p1');
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBe(R);
+    expect(t.scopes).toEqual(expect.arrayContaining(['search:read', 'postings:write']));
+  });
+
+  it('recommendGaps: a response that breaks the ranked-worker contract is not passed on', async () => {
+    const s = fakeServer(() => Response.json([{ ...RANKED_WORKER, score: 'high' }]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.recommendGaps(restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' }), 'p1')).rejects.toBeInstanceOf(
+      ServiceUnavailableError,
+    );
+  });
+
+  it('recommendForMe: GET for-me as the worker (profile:read, no tenant); ranked postings are validated', async () => {
+    const s = fakeServer(() => Response.json([{ ...POSTING, score: 0.5, reasons: ['matching.reason.available'] }]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const out = await mp.recommendForMe(workerContext(U));
+    expect(out[0]!.id).toBe('p1');
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/recommendations/for-me');
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBeNull();
+    expect(t.scopes).toContain('profile:read');
+  });
+
+  it('recommendForMe: a posting without a score is not passed on', async () => {
+    const s = fakeServer(() => Response.json([{ ...POSTING, reasons: [] }]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.recommendForMe(workerContext(U))).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+});

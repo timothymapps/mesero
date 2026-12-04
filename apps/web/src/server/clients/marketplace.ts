@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -85,7 +85,7 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Restaurant (restaurantContext, postings:write): block a worker for the token's restaurant. */
     blockWorker: (ctx: CallContext, workerUserId: string) =>
       callService(c, ctx, { method: 'POST', path: '/blocks/restaurant', json: { workerUserId }, schema: BlockDto }),
-    /** Removes the worker's own block of a restaurant. A block the restaurant made is 404 here. */
+    /** Removes the worker's own block of a restaurant. A block the restaurant made is not removable here ({ removed: false }). */
     unblockRestaurant: (ctx: CallContext, restaurantId: string) =>
       callService(c, ctx, { method: 'DELETE', path: '/blocks', query: { restaurantId }, schema: Removed }),
     /** Removes the restaurant's own block of a worker (restaurantContext). */
@@ -97,6 +97,12 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Report a worker or a restaurant: exactly one target. Write-only; 429 after five in a day. */
     report: (ctx: CallContext, body: In<typeof CreateReportBody>) =>
       callService(c, ctx, { method: 'POST', path: '/reports', json: body, schema: ReportDto }),
+    /** Owner/manager (restaurantContext, search:read + postings:write): ranked workers for one of its open postings (T606, FILL_GAPS). */
+    recommendGaps: (ctx: CallContext, postingId: string) =>
+      callService(c, ctx, { method: 'GET', path: `/recommendations/gaps/${encodeURIComponent(postingId)}`, schema: RankedWorkerDto.array() }),
+    /** Worker (workerContext, profile:read): ranked open postings for the caller (T606, PREFERENCES). */
+    recommendForMe: (ctx: CallContext) =>
+      callService(c, ctx, { method: 'GET', path: '/recommendations/for-me', schema: RankedPostingDto.array() }),
   };
 }
 

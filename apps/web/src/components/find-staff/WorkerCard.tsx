@@ -1,8 +1,10 @@
 import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { OfferWorkerControl, type OpenPostingOption } from 'components/offers/OfferWorkerControl';
 import { formatRating, formatWindow, townNames, workerName } from './format';
 
-export function WorkerCard({ worker }: { worker: WorkerCardDto }) {
+/** `offer` adds "Ofrecer turno" for the restaurant's open postings (T610). Omit it for a read-only card. */
+export function WorkerCard({ worker, offer }: { worker: WorkerCardDto; offer?: { restaurantId: string; postings: OpenPostingOption[] } }) {
   const copy = esPR.owner.findStaff;
   const name = workerName(worker);
   const positions = worker.positions.map((code) => POSITION_LABELS[code] ?? code);
@@ -44,6 +46,8 @@ export function WorkerCard({ worker }: { worker: WorkerCardDto }) {
           </ul>
         </section>
       ) : null}
+
+      {offer ? <OfferWorkerControl restaurantId={offer.restaurantId} workerUserId={worker.userId} postings={offer.postings} /> : null}
     </article>
   );
 }

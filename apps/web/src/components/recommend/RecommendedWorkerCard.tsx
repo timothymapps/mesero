@@ -1,0 +1,25 @@
+import { POSITION_LABELS } from '@mesero/contracts';
+import { esPR } from '@mesero/ui/i18n';
+import { formatRating, workerName } from 'components/find-staff/format';
+import { ReasonChips } from './ReasonChips';
+import type { RankedWorkerDto } from './types';
+
+/** A ranked worker for one posting. Public fields only: first name, last initial, positions, rating and reasons. */
+export function RecommendedWorkerCard({ worker }: { worker: RankedWorkerDto }) {
+  const owner = esPR.owner.findStaff;
+  const positions = worker.positions.map((code) => POSITION_LABELS[code] ?? code);
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+      <h2 className="text-base font-semibold text-gray-900">{workerName(worker)}</h2>
+      <p className="text-sm text-gray-700">
+        <span className="font-medium">{owner.ratingLabel}: </span>
+        {worker.ratingAvg === null ? owner.ratingNone : `${formatRating(worker.ratingAvg)} (${worker.ratingCount})`}
+      </p>
+      <p className="text-sm text-gray-700">
+        <span className="font-medium">{owner.positionsLabel}: </span>
+        {positions.join(', ')}
+      </p>
+      <ReasonChips reasons={worker.reasons} />
+    </article>
+  );
+}
