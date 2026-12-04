@@ -99,3 +99,49 @@ describe('WorkerOfferCard', () => {
     expect(container.innerHTML).not.toContain(WORKER_ID);
   });
 });
+
+describe('E34 owner reviews an applicant: name, rating, positions and photo, never the phone', () => {
+  afterEach(() => cleanup());
+
+  const applicant = {
+    userId: 'worker-sofia-1',
+    firstName: 'Sofía',
+    lastInitial: 'T',
+    photoUrl: 'https://blob.example.com/photos/sofia.webp',
+    positions: ['SERVER' as const, 'COOK' as const],
+    ratingAvg: 4.8,
+    ratingCount: 12,
+  };
+
+  it('shows the photo, "Sofía T.", the rating and the position chips of the applicant', () => {
+    const { container } = render(<RestaurantOfferCard offer={offer({ worker: applicant })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByRole('heading', { name: 'Sofía T.' })).toBeInTheDocument();
+    const photo = screen.getByRole('img', { name: 'Sofía T.' });
+    expect(photo.tagName).toBe('IMG');
+    expect(photo).toHaveAttribute('src', 'https://blob.example.com/photos/sofia.webp');
+    expect(screen.getByText('★ 4.8 (12)')).toBeInTheDocument();
+    expect(screen.getByText('Mesero/a')).toBeInTheDocument();
+    expect(screen.getByText('Cocinero/a')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Trabajador' })).toBeNull();
+    expect(container.innerHTML).not.toContain(WORKER_ID);
+  });
+
+  it('shows initials instead of a photo when the applicant has none, and "Nuevo" with no ratings', () => {
+    render(<RestaurantOfferCard offer={offer({ worker: { ...applicant, photoUrl: null, ratingAvg: null, ratingCount: 0 } })} posting={posting} restaurantId="r1" />);
+    const initials = screen.getByRole('img', { name: 'Sofía T.' });
+    expect(initials.tagName).toBe('SPAN');
+    expect(initials).toHaveTextContent('ST');
+    expect(screen.getByText('Nuevo')).toBeInTheDocument();
+    expect(screen.queryByText(/★/)).toBeNull();
+  });
+
+  it('never renders a phone-like number, even when the message or the summary carries one', () => {
+    const { container } = render(
+      <RestaurantOfferCard offer={offer({ message: 'Llámame al 787-555-0198', worker: applicant })} posting={posting} restaurantId="r1" />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/\d{3}[-\s.]?\d{3}[-\s.]?\d{4}/);
+    expect(text).not.toMatch(/\+\s?1/);
+    expect(container.innerHTML).not.toMatch(/tel:|@/);
+  });
+});

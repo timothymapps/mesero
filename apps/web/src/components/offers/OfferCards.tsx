@@ -2,6 +2,7 @@
 // a message written by the other side, or a raw user id: OfferDto's workerUserId is used only as an action input.
 import { POSITION_LABELS, type OfferDto, type PositionCode } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { WorkerIdentity } from 'components/common/WorkerIdentity';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatDay, formatMoney, formatTime, formatWindow } from 'components/gigs/format';
 import { OfferResponseButtons } from './OfferResponseButtons';
@@ -15,13 +16,16 @@ export interface PostingFacts {
   endAt: string;
 }
 
-/** An OFFER or APPLICATION as the restaurant sees it. The worker is "Trabajador" only. */
+/**
+ * An OFFER or APPLICATION as the restaurant sees it: the worker's photo, name, rating and positions when Marketplace
+ * sends the public summary, otherwise "Trabajador".
+ */
 export function RestaurantOfferCard({ offer, posting, restaurantId }: { offer: OfferDto; posting?: PostingFacts; restaurantId: string }) {
   const canAnswer = offer.kind === 'APPLICATION' && offer.status === 'APPLIED';
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-gray-900">{T.owner.worker}</h3>
+        {offer.worker ? <WorkerIdentity worker={offer.worker} /> : <h3 className="text-base font-semibold text-gray-900">{T.owner.worker}</h3>}
         <span className="text-xs font-medium text-gray-600">{T.kind[offer.kind]}</span>
       </header>
       <p className="text-sm text-gray-800">

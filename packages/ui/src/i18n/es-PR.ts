@@ -164,6 +164,7 @@ export const esPR = {
       requestsTitle: 'Solicitudes',
       requestsEmpty: 'Aún no hay solicitudes ni ofertas.',
       worker: 'Trabajador',
+      ratingNew: 'Nuevo',
       accept: 'Aceptar',
       decline: 'Rechazar',
       pending: 'Enviando…',

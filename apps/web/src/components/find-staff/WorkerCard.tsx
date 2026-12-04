@@ -1,5 +1,6 @@
 import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Avatar } from 'components/common/Avatar';
 import { OfferWorkerControl, type OpenPostingOption } from 'components/offers/OfferWorkerControl';
 import { formatRating, formatWindow, townNames, workerName } from './format';
 
@@ -14,7 +15,10 @@ export function WorkerCard({ worker, offer }: { worker: WorkerCardDto; offer?: {
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-gray-900">{name}</h2>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar src={worker.photoUrl} name={name} />
+          <h2 className="text-base font-semibold text-gray-900">{name}</h2>
+        </div>
         {worker.phoneVerified ? (
           <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">{copy.phoneVerified}</span>
         ) : null}

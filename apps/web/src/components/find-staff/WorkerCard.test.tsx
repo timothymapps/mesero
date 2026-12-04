@@ -115,3 +115,14 @@ describe('WorkerCard "Ofrecer turno"', () => {
     expect(screen.queryByRole('button', { name: 'Ofrecer turno' })).toBeNull();
   });
 });
+
+describe('WorkerCard photo (T1101)', () => {
+  afterEach(() => cleanup());
+
+  it('shows the photo when there is one and initials when there is not', () => {
+    const { rerender } = render(<WorkerCard worker={{ ...base, photoUrl: 'https://blob.example.com/photos/ana.webp' }} />);
+    expect(screen.getByRole('img', { name: 'Ana R.' })).toHaveAttribute('src', 'https://blob.example.com/photos/ana.webp');
+    rerender(<WorkerCard worker={{ ...base, photoUrl: null }} />);
+    expect(screen.getByRole('img', { name: 'Ana R.' })).toHaveTextContent('AR');
+  });
+});

@@ -73,3 +73,14 @@ describe('RestaurantRatings (page states)', () => {
     expect(container.textContent ?? '').not.toMatch(/@|\+1|\d{3}-\d{4}/);
   });
 });
+
+describe('RestaurantRatings applicant identity (T1101)', () => {
+  afterEach(() => cleanup());
+
+  it('shows the worker photo and "Sofía T." on a shift to mark as worked', () => {
+    const worker = { userId: W, firstName: 'Sofía', lastInitial: 'T', photoUrl: 'https://blob.example.com/photos/sofia.webp', positions: ['SERVER' as const], ratingAvg: null, ratingCount: 0 };
+    render(<RestaurantRatings restaurantId={R} matches={[match({ status: 'CONFIRMED', worker })]} ratings={{}} now={NOW} />);
+    expect(screen.getByRole('img', { name: 'Sofía T.' })).toHaveAttribute('src', 'https://blob.example.com/photos/sofia.webp');
+    expect(screen.getByText('Sofía T.')).toBeInTheDocument();
+  });
+});
