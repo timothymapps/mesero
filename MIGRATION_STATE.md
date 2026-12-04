@@ -219,3 +219,9 @@ On migration/main after the T305 merge: lint+test+typecheck 30/30 (`--force`). O
 - **Web DB tests** use `CORE_TEST_DATABASE_URL` (throwaway schema per test file with all migrations applied); required in CI.
 - **Outbox drain schedule is an env switch (user, 2026-12-03):** `OUTBOX_DRAIN_SCHEDULE=daily|minute`, read by `apps/web/vercel.ts` at build time (vercel.json replaced). Staying on Vercel Hobby with `daily` for now; switch to `minute` on Pro.
 - **phone_verified is emitted on every phone verification** (best-effort, never blocks sign-in); consumers upsert by version (verification time in seconds).
+
+## Handoff 2026-12-04 (paused for the usage limit)
+- **T1102** done on branch `plan/t1102` (worktree `../wt-t1102`), reviewed; rename fix committed; typecheck clean, profile tests 60 pass. Next: full web check, then merge and mark Done.
+- **T1105** (Pago automático) stopped mid-work in `../wt-t1105` (branch `plan/t1105`), **uncommitted**: payments side reported 84 tests green including E36; web side (OWNER scope `payments:autopay`, AutoPayCard) not started. Resume there; review the money path line by line before merging.
+- **T1104** (private Blob uploads) not started; token in `.demo/blob.env` (store `store_UCPkKHpGUibiI3XO`, connected to Vercel project `mesero`). The older empty store `store_ZivzRWO278Aivw7w` can be deleted by the owner.
+- Demo: six apps + `stripe listen` may still be running; Stripe test flow verified end to end (DEMO.md run log).
