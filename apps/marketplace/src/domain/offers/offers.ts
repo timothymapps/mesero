@@ -74,6 +74,7 @@ export function toMatchDto(m: MatchWithOffer): MatchDto {
     workerUserId: m.workerUserId,
     shiftId: m.shiftId,
     status: m.status,
+    failureReason: m.failureReason,
     startAt: m.offer.posting.startAt.toISOString(),
     endAt: m.offer.posting.endAt.toISOString(),
     hourlyRateCents: m.offer.hourlyRateCents,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { formatMoney, formatWindow } from './format';
@@ -10,7 +11,8 @@ export function applyHref(gigId: string, signedIn: boolean): string {
 }
 
 /** One gig on the board. Shows public fields only: never a street address or a phone number. */
-export function GigCard({ gig, signedIn }: { gig: PostingDto; signedIn: boolean }) {
+/** `applySlot` replaces the Aplicar link (the detail page passes the real apply button for signed-in visitors). */
+export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedIn: boolean; applySlot?: ReactNode }) {
   const copy = esPR.gigs;
   const town = townName(gig.restaurant.townCode) ?? gig.restaurant.townCode;
   return (
@@ -43,12 +45,14 @@ export function GigCard({ gig, signedIn }: { gig: PostingDto; signedIn: boolean 
         </p>
       ) : null}
       <div>
-        <Link
-          href={applyHref(gig.id, signedIn)}
-          className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
-        >
-          {copy.apply}
-        </Link>
+        {applySlot ?? (
+          <Link
+            href={applyHref(gig.id, signedIn)}
+            className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
+          >
+            {copy.apply}
+          </Link>
+        )}
       </div>
     </article>
   );

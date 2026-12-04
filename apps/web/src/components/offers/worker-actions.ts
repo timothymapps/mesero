@@ -29,7 +29,12 @@ export async function respondToOfferAction(_prev: ActionResult, formData: FormDa
     const res = await marketplace().respondToOffer(workerContext(user.id), offerId, action);
     revalidatePath('/applications');
     if (action === 'DECLINE') return { ok: true, key: 'declined' };
-    return { ok: true, key: 'accepted', matchStatus: res.match ? res.match.status : null };
+    return {
+      ok: true,
+      key: 'accepted',
+      matchStatus: res.match ? res.match.status : null,
+      ...(res.match?.failureReason ? { matchReason: res.match.failureReason } : {}),
+    };
   } catch (e) {
     return { ok: false, scope: 'workerResponse', code: codeOf(e) };
   }

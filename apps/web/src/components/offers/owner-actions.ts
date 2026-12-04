@@ -97,7 +97,9 @@ export async function respondToApplicationAction(_prev: ActionResult, formData: 
     const res = await marketplace().respondToOffer(ctx, offerId, action);
     revalidatePath(pathFor(restaurantId));
     const matchStatus: MatchStatus | null = res.match ? res.match.status : null;
-    return action === 'ACCEPT' ? { ok: true, key: 'accepted', matchStatus } : { ok: true, key: 'declined' };
+    return action === 'ACCEPT'
+      ? { ok: true, key: 'accepted', matchStatus, ...(res.match?.failureReason ? { matchReason: res.match.failureReason } : {}) }
+      : { ok: true, key: 'declined' };
   } catch (e) {
     return { ok: false, scope: 'ownerResponse', code: codeOf(e) };
   }
