@@ -1,4 +1,5 @@
 import { esPR } from '@mesero/ui/i18n';
+import PageHeader from 'components/common/PageHeader';
 import { listMyActiveRestaurants } from 'components/me/actions';
 import { formatPrDateTime } from 'components/me/time';
 import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionCode, type ShiftStatus } from '@mesero/contracts';
@@ -45,10 +46,7 @@ export default async function MyShiftsPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">{esPR.me.shifts.title}</h1>
-        <p className="text-sm text-gray-600">{esPR.me.shifts.subtitle}</p>
-      </header>
+      <PageHeader title={esPR.me.shifts.title} subtitle={esPR.me.shifts.subtitle} />
       {restaurantsResult.ok && restaurants.length === 0 ? (
         <p className="text-sm text-gray-600">{esPR.me.shifts.noRestaurants}</p>
       ) : null}

@@ -1,4 +1,5 @@
 import { esPR } from '@mesero/ui/i18n';
+import PageHeader from 'components/common/PageHeader';
 import { PhotoSection } from 'components/me/profile/PhotoSection';
 import { ProfileForm } from 'components/me/profile/ProfileForm';
 import { loadMyProfile } from 'components/me/profile/actions';
@@ -24,10 +25,7 @@ export default async function MyProfilePage() {
 
   return (
     <section className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">{esPR.me.profile.title}</h1>
-        <p className="text-sm text-gray-600">{esPR.me.profile.subtitle}</p>
-      </header>
+      <PageHeader title={esPR.me.profile.title} subtitle={esPR.me.profile.subtitle} />
       {result.ok ? (
         <>
           <PhotoSection

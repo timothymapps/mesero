@@ -3,6 +3,7 @@ import { POSITION_LABELS, type PositionDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { AddCommonPositionsButton } from 'components/positions/AddCommonPositionsButton';
 import { PositionForm } from 'components/positions/PositionForm';
+import PageHeader from 'components/common/PageHeader';
 import { PositionRow } from 'components/positions/PositionRow';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from '../../../../../server/authz';
@@ -47,10 +48,7 @@ export default async function RestaurantPositionsPage({ params, searchParams }: 
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">{copy.title}</h1>
-        <p className="text-sm text-gray-600">{copy.subtitle}</p>
-      </header>
+      <PageHeader title={copy.title} subtitle={copy.subtitle} />
 
       {loadFailed ? (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

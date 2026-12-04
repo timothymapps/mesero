@@ -1,4 +1,5 @@
 import { esPR } from '@mesero/ui/i18n';
+import PageHeader from 'components/common/PageHeader';
 import { AvailabilityEditor } from 'components/me/AvailabilityEditor';
 import { SharingToggles } from 'components/me/SharingToggles';
 import { listMyActiveRestaurants } from 'components/me/actions';
@@ -21,10 +22,7 @@ export default async function MyAvailabilityPage() {
 
   return (
     <section className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">{esPR.me.availability.title}</h1>
-        <p className="text-sm text-gray-600">{esPR.me.availability.subtitle}</p>
-      </header>
+      <PageHeader title={esPR.me.availability.title} subtitle={esPR.me.availability.subtitle} />
       {availability ? (
         <>
           <AvailabilityEditor initialRules={availability.rules} />

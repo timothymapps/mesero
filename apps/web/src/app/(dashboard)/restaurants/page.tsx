@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
 import { db } from 'lib/db';
 import { requireUser } from 'lib/session';
+import PageHeader from 'components/common/PageHeader';
+import { buttonVariants } from 'components/ui/button';
 
 export const metadata = { title: esPR.owner.restaurants.title };
 
@@ -15,18 +17,15 @@ export default async function RestaurantsPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">{esPR.owner.restaurants.title}</h1>
-          <p className="text-sm text-gray-600">{esPR.owner.restaurants.subtitle}</p>
-        </div>
-        <Link
-          href="/restaurants/new"
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-        >
-          {esPR.owner.restaurants.create}
-        </Link>
-      </header>
+      <PageHeader
+        title={esPR.owner.restaurants.title}
+        subtitle={esPR.owner.restaurants.subtitle}
+        action={
+          <Link href="/restaurants/new" className={buttonVariants({ variant: 'default' })}>
+            {esPR.owner.restaurants.create}
+          </Link>
+        }
+      />
 
       {memberships.length === 0 ? (
         <p className="text-sm text-gray-600">{esPR.owner.restaurants.empty}</p>

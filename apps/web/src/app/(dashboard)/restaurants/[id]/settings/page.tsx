@@ -5,6 +5,8 @@ import { esPR } from '@mesero/ui/i18n';
 import { RestaurantForm } from 'components/Forms/RestaurantForm';
 import type { RestaurantFormValues } from 'components/Forms/restaurantSchemas';
 import { LogoSection } from 'components/owner/LogoSection';
+import PageHeader from 'components/common/PageHeader';
+import { buttonVariants } from 'components/ui/button';
 import { db } from 'lib/db';
 import { imagePolicy } from 'lib/images';
 import { requireUser } from 'lib/session';
@@ -53,15 +55,15 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold text-gray-900">
-          {esPR.owner.settingsTitle}: {restaurant.name}
-        </h1>
-        <Link href={`/restaurants/${restaurant.id}/invites`} className="text-sm text-gray-900 underline">
-          {esPR.owner.restaurants.invites}
-        </Link>
-      </header>
-      <div className="max-w-xl rounded-lg border border-gray-200 bg-white p-6">
+      <PageHeader
+        title={`${esPR.owner.settingsTitle}: ${restaurant.name}`}
+        action={
+          <Link href={`/restaurants/${restaurant.id}/invites`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            {esPR.owner.restaurants.invites}
+          </Link>
+        }
+      />
+      <div className="max-w-xl rounded-panel border border-border bg-card p-6 shadow-soft">
         <LogoSection
           restaurantId={restaurant.id}
           restaurantName={restaurant.name}
@@ -69,7 +71,7 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
           uploadsEnabled={blobStore() !== null}
         />
       </div>
-      <div className="max-w-xl rounded-lg border border-gray-200 bg-white p-6">
+      <div className="max-w-xl rounded-panel border border-border bg-card p-6 shadow-soft">
         <RestaurantForm mode="edit" restaurantId={restaurant.id} defaultValues={defaultValues} />
       </div>
     </section>

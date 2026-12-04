@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import PageHeader from 'components/common/PageHeader';
 import type { AutoPaySettingDto, ChargesDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { AutoPayCard } from 'components/payments/AutoPayCard';
@@ -64,10 +65,7 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold text-gray-900">{copy.title}</h1>
-        <p className="text-sm text-gray-600">{copy.subtitle}</p>
-      </header>
+      <PageHeader title={copy.title} subtitle={copy.subtitle} />
 
       {loadFailed ? (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -77,7 +75,7 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
 
       {!loadFailed ? (
         <>
-          <section aria-labelledby="method-title" className="flex flex-col gap-3 rounded-md border border-gray-200 bg-white p-4">
+          <section aria-labelledby="method-title" className="flex flex-col gap-3 rounded-panel border border-border bg-card p-4 shadow-soft">
             <h2 id="method-title" className="text-base font-semibold text-gray-900">
               {copy.method.title}
             </h2>
