@@ -1,5 +1,5 @@
 // Browser push subscriptions (T701). POST /api/v1/push-subscriptions and DELETE (same path) act on the caller only.
-// Endpoints are the push service's URLs: they must be https. A user keeps at most MAX_SUBSCRIPTIONS; the oldest
+// Endpoints must be https URLs on a known push service (isPushServiceEndpoint). A user keeps at most MAX_SUBSCRIPTIONS; the oldest
 // registration is dropped when a new one would exceed that.
 import { DeletePushSubscriptionBody, PushSubscriptionBody } from '@mesero/contracts';
 import type { PrismaClient } from '../generated/prisma/client';
@@ -7,10 +7,27 @@ import { NotificationsError, parseInput } from '../server/errors';
 
 export const MAX_SUBSCRIPTIONS = 10;
 
+/**
+ * The push services browsers actually hand out endpoints for (Chrome/Edge via FCM, Firefox, Safari/Apple, Windows).
+ * The server POSTs to the endpoint, so any other host would let a caller aim this service at an arbitrary URL.
+ */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/];
+
+export function isPushServiceEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username || url.password) return false;
+  return PUSH_HOSTS.some((h) => h.test(url.hostname));
+}
+
 export async function subscribe(prisma: PrismaClient, userId: string, input: unknown): Promise<void> {
   const body = parseInput(PushSubscriptionBody, input);
-  if (new URL(body.endpoint).protocol !== 'https:') {
-    throw new NotificationsError('VALIDATION', 'endpoint must be https', { endpoint: 'must be https' });
+  if (!isPushServiceEndpoint(body.endpoint)) {
+    throw new NotificationsError('VALIDATION', 'endpoint must be a known push service', { endpoint: 'not a push service' });
   }
   await prisma.$transaction(async (tx) => {
     // Re-registering refreshes createdAt, so "oldest" means least recently registered and the row just written

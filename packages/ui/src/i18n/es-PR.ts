@@ -574,6 +574,7 @@ export const esPR = {
       calendar: 'Calendario',
       hours: 'Mis horas',
       profile: 'Mi perfil',
+      notifications: 'Notificaciones',
     },
     shifts: {
       title: 'Mis turnos',

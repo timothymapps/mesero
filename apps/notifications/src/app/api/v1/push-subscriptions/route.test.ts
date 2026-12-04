@@ -16,7 +16,7 @@ const run = NOTIFICATIONS_TEST_DB_URL ? describe : describe.skip;
 const W = '00000000-0000-4000-8000-0000000000b1';
 const W2 = '00000000-0000-4000-8000-0000000000b2';
 const sub = (endpoint: string) => ({ endpoint, keys: { p256dh: 'p256-key', auth: 'auth-key' } });
-const EP = 'https://push.example.test/send/a';
+const EP = 'https://fcm.googleapis.com/fcm/send/send/a';
 
 run('push-subscriptions route (real Postgres)', () => {
   let t: NotificationsTestDb;
@@ -80,12 +80,29 @@ run('push-subscriptions route (real Postgres)', () => {
     });
   });
 
+  it('only known push services are accepted: any other host would make this service POST to it', async () => {
+    const headers = await authFor(keys, W, ['notify:send']);
+    for (const ep of [
+      'https://169.254.169.254/latest/meta-data',
+      'https://internal.example.com/hook',
+      'https://fcm.googleapis.com.evil.test/x',
+      'https://fcm.googleapis.com:8443/fcm/send/x',
+      'https://user:pw@fcm.googleapis.com/fcm/send/x',
+    ]) {
+      await expectProblem(await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub(ep) }), noParams()), 400, 'VALIDATION');
+    }
+    for (const ep of ['https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/abc', 'https://wns2-par02p.notify.windows.com/w/?token=x']) {
+      expect((await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub(ep) }), noParams())).status).toBe(204);
+    }
+    expect(await t.prisma.pushSubscription.count()).toBe(3);
+  });
+
   it('a non-https endpoint is rejected with VALIDATION and nothing is stored', async () => {
     await expectProblem(
       await route.POST(
         apiRequest('POST', '/push-subscriptions', {
           headers: await authFor(keys, W, ['notify:send']),
-          body: sub('http://push.example.test/send/plain'),
+          body: sub('http://fcm.googleapis.com/fcm/send/send/plain'),
         }),
         noParams(),
       ),
@@ -117,24 +134,24 @@ run('push-subscriptions route (real Postgres)', () => {
   it('keeps at most 10 per user: the 11th registration drops the oldest', async () => {
     const headers = await authFor(keys, W, ['notify:send']);
     for (let i = 0; i < 10; i++) {
-      const res = await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub(`https://push.example.test/send/${i}`) }), noParams());
+      const res = await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub(`https://fcm.googleapis.com/fcm/send/send/${i}`) }), noParams());
       expect(res.status).toBe(204);
     }
     expect(await t.prisma.pushSubscription.count({ where: { userId: W } })).toBe(10);
     // Pin the order: rows written within one millisecond would tie on createdAt.
     for (let i = 0; i < 10; i++) {
       await t.prisma.pushSubscription.updateMany({
-        where: { endpoint: `https://push.example.test/send/${i}` },
+        where: { endpoint: `https://fcm.googleapis.com/fcm/send/send/${i}` },
         data: { createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)) },
       });
     }
 
-    const eleventh = await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub('https://push.example.test/send/10') }), noParams());
+    const eleventh = await route.POST(apiRequest('POST', '/push-subscriptions', { headers, body: sub('https://fcm.googleapis.com/fcm/send/send/10') }), noParams());
     expect(eleventh.status).toBe(204);
 
     const endpoints = (await t.prisma.pushSubscription.findMany({ where: { userId: W }, select: { endpoint: true } })).map((r) => r.endpoint);
     expect(endpoints).toHaveLength(10);
-    expect(endpoints).not.toContain('https://push.example.test/send/0');
-    expect(endpoints).toContain('https://push.example.test/send/10');
+    expect(endpoints).not.toContain('https://fcm.googleapis.com/fcm/send/send/0');
+    expect(endpoints).toContain('https://fcm.googleapis.com/fcm/send/send/10');
   });
 });
