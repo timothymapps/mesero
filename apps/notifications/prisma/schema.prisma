@@ -64,11 +64,13 @@ model Delivery {
   body      String
   url       String?
   sendAfter DateTime       @default(now()) @map("send_after") @db.Timestamptz(3)
+  sentAt    DateTime?      @map("sent_at") @db.Timestamptz(3)
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([eventId, userId, channel])
   @@index([userId, createdAt])
   @@index([status, sendAfter])
+  @@index([userId, channel, sentAt])
   @@map("delivery")
 }
 

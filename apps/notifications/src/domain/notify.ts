@@ -129,7 +129,7 @@ export async function sendDue(deps: NotifyDeps, limit = SEND_BATCH): Promise<Sen
       result = { ok: false, retryable: true, error: e instanceof Error ? e.name : 'SEND_ERROR' };
     }
     if (result.ok) {
-      await deps.prisma.delivery.update({ where: { id: d.id }, data: { status: 'SENT', error: null } });
+      await deps.prisma.delivery.update({ where: { id: d.id }, data: { status: 'SENT', error: null, sentAt: now } });
       summary.sent++;
     } else if (result.retryable && d.attempts < MAX_ATTEMPTS) {
       // Backoff: 1, 2, 4, 8 minutes after attempts 1..4.

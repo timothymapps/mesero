@@ -11,6 +11,7 @@ import { env } from './env';
 
 export function channels(): Partial<Record<ChannelName, Channel>> {
   const cfg = env();
+  // Links in messages go to the web app (Core), never to this service's own APP_URL.
   const sender =
     cfg.SMS_PROVIDER === 'twilio'
       ? new TwilioSmsSender({
@@ -26,9 +27,9 @@ export function channels(): Partial<Record<ChannelName, Channel>> {
       sender,
       enabled: cfg.FEATURE_SMS_NOTIFICATIONS === true,
       dailyCapPerUser: cfg.SMS_DAILY_CAP_PER_USER,
-      appUrl: cfg.APP_URL,
+      appUrl: cfg.CORE_URL ?? '',
     }),
-    EMAIL: new EmailChannel({ sender: new ConsoleEmailSender(), appUrl: cfg.APP_URL }),
+    EMAIL: new EmailChannel({ sender: new ConsoleEmailSender(), appUrl: cfg.CORE_URL ?? '' }),
   };
 }
 

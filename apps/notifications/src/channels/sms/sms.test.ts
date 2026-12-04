@@ -58,6 +58,7 @@ run('SmsChannel (real Postgres)', () => {
         body: MSG.body,
         url: MSG.url,
         createdAt: at,
+        sentAt: at,
       },
     });
 
@@ -160,6 +161,19 @@ run('SmsChannel (real Postgres)', () => {
     expect(smsText(over, APP).endsWith(STOP_SUFFIX)).toBe(false);
     // Without the hint the text is the base itself (shorter than 320 here), not padded or cut.
     expect(smsText(over, APP)).toBe(`${MSG.title}: ${over.body} ${APP}${MSG.url}`);
+  });
+
+  it('the cap counts when an SMS was sent, not when it was created (reminders are created days earlier)', async () => {
+    const yesterday = new Date(now.getTime() - 24 * 3_600_000);
+    await t.prisma.delivery.create({
+      data: { userId: U, channel: 'SMS', status: 'SENT', eventId: randomUUID(), template: 'x', title: 'x', body: 'x', createdAt: yesterday, sentAt: now },
+    });
+    expect(await channel({ dailyCapPerUser: 1 }).available(U)).toBe(false);
+  });
+
+  it('without the web app URL the text has no link', () => {
+    expect(smsText(MSG, '')).not.toContain('http');
+    expect(smsText(MSG, '')).toContain(MSG.body);
   });
 
   it('the day boundary is Puerto Rico midnight (UTC-4): deliveries before it do not count', async () => {
