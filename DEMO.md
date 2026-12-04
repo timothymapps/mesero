@@ -154,7 +154,7 @@ Still to do for full coverage:
 - ~~M10~~ done (T1000–T1002 merged 2026-12-04).
 - Weekly schedule week view (decision in §4, then a card).
 - ~~Stripe test keys~~ → B17, C3, E1, E3 done.
-- M11 (who's who: applicant name/rating/positions/photo, Google photo, logos, uploads).
+- ~~M11~~ done 2026-12-04 (T1100–T1105): to demo — applicant card with photo, "Usar mi foto de Google", logo/photo uploads, Pago automático on Pagos.
 - Every ⬜ row above.
 
 ### 2026-12-04 — Stripe dry run (no recording)
