@@ -75,6 +75,8 @@ jobs:
           pnpm --filter @mesero/workforce exec prisma generate
           pnpm --filter @mesero/calendar exec prisma generate
           pnpm --filter @mesero/marketplace exec prisma generate
+          pnpm --filter @mesero/payments exec prisma generate
+          pnpm --filter @mesero/notifications exec prisma generate
 
       - name: Lint and test
         run: pnpm turbo run lint test
@@ -88,3 +90,5 @@ jobs:
           pnpm --filter @mesero/workforce exec next build
           pnpm --filter @mesero/calendar exec next build
           pnpm --filter @mesero/marketplace exec next build
+          pnpm --filter @mesero/payments exec next build
+          pnpm --filter @mesero/notifications exec next build

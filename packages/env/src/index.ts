@@ -406,6 +406,29 @@ const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   SMS_DAILY_CAP_PER_USER: int(0, 5),
 };
 
+/** One row per variable a service reads: for docs/env.md and deploy tooling. Never contains values. */
+export interface EnvManifestEntry {
+  name: string;
+  /** Holds a credential: store as a Sensitive variable in Vercel. Database URLs embed passwords. */
+  sensitive: boolean;
+  /** true, or the switch that makes it required ("SMS_PROVIDER=twilio"); false when optional. */
+  required: boolean | string;
+  default?: string;
+}
+
+export function envManifest(service: ServiceName): EnvManifestEntry[] {
+  return SERVICE_VARS[service].map((name) => {
+    const spec: Spec = SPECS[name];
+    const required = spec.req === true ? true : spec.req ? `${spec.req.when}=${spec.req.is}` : false;
+    return {
+      name,
+      sensitive: spec.secret === true || spec === dbUrl,
+      required,
+      ...(spec.def !== undefined ? { default: spec.def } : {}),
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Resolution
 // ---------------------------------------------------------------------------
