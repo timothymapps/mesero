@@ -30,7 +30,7 @@ variables each project needs: `docs/env.md` (generated, checked in CI).
 Static Vercel Schedules, defined in `JOBS` (`packages/deploy-config`). Path targets with `GET`; every target route
 checks `Authorization: Bearer $CRON_SECRET` (tests assert each scheduled path is such a route and that no such
 route is left unscheduled). `OUTBOX_DRAIN_SCHEDULE` (set on every project) picks the cadence of the time-sensitive
-jobs: `daily` (current default), `15m` (fastest on Hobby), `minute` (Pro).
+jobs: `15m` (default; fastest on Hobby), `minute` (Pro), `daily`.
 
 | Project | Schedule | Cadence |
 |---|---|---|

@@ -7,12 +7,12 @@ import { APPS, CADENCES, JOBS, cadence, schedulesFor, vercelConfig } from './sch
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 describe('vercel config (T903)', () => {
-  it.each([[undefined], [''], ['daily'], [' DAILY ']])('cadence %s → daily (the 2026-12-03 default)', (v) => {
-    expect(cadence(v)).toBe('daily');
+  it.each([[undefined], [''], ['15m'], [' 15M ']])('cadence %s → 15m (the 2026-12-04 default)', (v) => {
+    expect(cadence(v)).toBe('15m');
   });
 
-  it('accepts 15m and minute; rejects typos so the build fails', () => {
-    expect(cadence('15m')).toBe('15m');
+  it('accepts daily and minute; rejects typos so the build fails', () => {
+    expect(cadence('daily')).toBe('daily');
     expect(cadence('minute')).toBe('minute');
     expect(() => cadence('hourly')).toThrow(/OUTBOX_DRAIN_SCHEDULE/);
   });
@@ -32,7 +32,7 @@ describe('vercel config (T903)', () => {
     const m = schedulesFor('marketplace', { OUTBOX_DRAIN_SCHEDULE: 'minute' });
     expect(m['offers-expire']!.schedule).toBe(CADENCES.minute);
     expect(m['recommendations-refresh']).toMatchObject({ schedule: '30 3 * * *', timezone: 'America/Puerto_Rico' });
-    expect(schedulesFor('web', {})['outbox-drain']!.schedule).toBe(CADENCES.daily);
+    expect(schedulesFor('web', {})['outbox-drain']!.schedule).toBe(CADENCES['15m']);
   });
 
   it('every scheduled path is a real route that checks the cron secret', () => {

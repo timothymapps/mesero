@@ -11,8 +11,8 @@ export const REGION = 'iad1';
 
 /**
  * OUTBOX_DRAIN_SCHEDULE (build-time, per project) sets the cadence of the time-sensitive jobs:
- * - `daily`  : once a day (the 2026-12-03 choice; events then rely on the inline publish after commit).
- * - `15m`    : every 15 minutes, the fastest Vercel Hobby allows for Schedules.
+ * - `daily`  : once a day (events then rely on the inline publish after commit).
+ * - `15m`    : every 15 minutes, the fastest Vercel Hobby allows for Schedules. Default (user, 2026-12-04).
  * - `minute` : every minute (Pro).
  * Anything else fails the build.
  */
@@ -20,7 +20,7 @@ export const CADENCES = { daily: '7 5 * * *', '15m': '*/15 * * * *', minute: '* 
 export type Cadence = keyof typeof CADENCES;
 
 export function cadence(value: string | undefined): Cadence {
-  const key = (value ?? 'daily').trim().toLowerCase() || 'daily';
+  const key = (value ?? '15m').trim().toLowerCase() || '15m';
   if (!(key in CADENCES)) throw new Error(`OUTBOX_DRAIN_SCHEDULE must be "daily", "15m" or "minute" (got "${key}")`);
   return key as Cadence;
 }

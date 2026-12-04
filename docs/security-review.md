@@ -8,9 +8,9 @@ Every check below lists what was looked at, what was found and its status.
 | # | Area | Result | Status |
 |---|------|--------|--------|
 | F1 | CSP / security headers | Web sent **no** CSP, framing, HSTS or nosniff headers | **Fixed** in T901 |
-| F2 | Dependencies (`zod` < 4.6.6, GHSA-mrhx-c7xc-m3w5) | Memory exhaustion on oversized constrained collections; no 3.x patch | **Needs human acceptance**: bounded by body caps; follow-up zod 4 migration |
+| F2 | Dependencies (`zod` < 4.6.6, GHSA-mrhx-c7xc-m3w5) | Memory exhaustion on oversized constrained collections; no 3.x patch | **Being fixed**: user chose the zod 4 migration with array caps (2026-12-04) |
 | F3 | Dependencies (dev/CLI only) | eslint chain (brace-expansion, flatted), vitest (esbuild, terser), Prisma CLI (lodash, effect) | Accepted: not in the runtime bundle |
-| F4 | ICS feed has no rate limit | Unguessable token, one indexed lookup per request | **Needs human acceptance**: add a Vercel WAF rate-limit rule at T903 |
+| F4 | ICS feed has no rate limit | Unguessable token, one indexed lookup per request | **Accepted** by the user (2026-12-04), with the Vercel WAF rule in `docs/deploy.md` |
 | F5 | `payments:admin` has no issuer | Admin dispute/write-off routes unreachable in practice | Accepted (recorded in T805); refunds via Stripe Dashboard |
 
 Nothing else found. E25 (secrets scan) passes in CI (`tests/acceptance`).
@@ -104,7 +104,7 @@ Prisma CLI, which do not ship in the deployed functions.
 
 ## Follow-ups
 
-1. Human: accept F2 and F4 (or ask for the zod 4 migration / WAF rule now).
+1. Done 2026-12-04: F4 accepted; F2 goes to the zod 4 migration.
 2. T903: Vercel WAF rate-limit rule for `/api/feed/*` on calendar; confirm HSTS on the custom domain.
 3. zod 4 migration card, with `.max()` on contract input arrays.
 4. Live Stripe run: confirm the card form and 3-D Secure work under the CSP.
