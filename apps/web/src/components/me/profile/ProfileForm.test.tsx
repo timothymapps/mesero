@@ -55,6 +55,16 @@ describe('ProfileForm', () => {
     expect(screen.getByLabelText(/^Inicial del apellido/)).toHaveValue('R');
   });
 
+  it('does not send photoUrl, so the stored photo is kept (T1102)', async () => {
+    const user = userEvent.setup();
+    renderNew({ initial: SAVED, phoneVerified: true });
+
+    await user.click(screen.getByRole('button', { name: P.save }));
+
+    const payload = mocks.saveMyProfile.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('photoUrl');
+  });
+
   it('keeps discoverable unchecked by default and sends it as false', async () => {
     const user = userEvent.setup();
     renderNew();
