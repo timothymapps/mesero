@@ -12,6 +12,7 @@ import { stripeIdempotencyKey } from '../../lib/stripe';
 import { paymentsTx, type PaymentsTx } from '../../lib/tx';
 import { PaymentsError, parseInput } from '../../server/errors';
 import { post } from '../ledger/ledger';
+import { raiseAlert } from './alerts';
 import { GatewayUnavailableError, type IntentResult, type PaymentsGateway } from './gateway';
 
 export interface PaymentDeps {
@@ -84,10 +85,10 @@ export async function createFromMatch(tx: PaymentsTx, deps: Pick<PaymentDeps, 'a
 
 // ── P2/P3: confirmation ─────────────────────────────────────────────────────────────────────────────
 
-function minutesFor(deps: PaymentDeps, p: Payment, requested: number | undefined, reason: string | undefined) {
+function minutesFor(deps: PaymentDeps, p: Payment, requested: number | undefined, reason: string | undefined, admin = false) {
   const minutes = requested ?? p.proposedMinutes ?? p.scheduledMinutes;
   const adjusted = minutes !== p.scheduledMinutes;
-  if (adjusted && Math.abs(minutes - p.scheduledMinutes) > deps.adjustMaxMinutes) {
+  if (adjusted && !admin && Math.abs(minutes - p.scheduledMinutes) > deps.adjustMaxMinutes) {
     throw new PaymentsError('VALIDATION', 'confirmed minutes are too far from the scheduled shift', {
       confirmedMinutes: `within ${deps.adjustMaxMinutes} minutes of ${p.scheduledMinutes}`,
     });
@@ -98,11 +99,17 @@ function minutesFor(deps: PaymentDeps, p: Payment, requested: number | undefined
 }
 
 /** Fixes the hours and amounts and posts L1 (or cancels for 0 minutes). Idempotent: a confirmed payment is returned as is. */
-async function confirmWith(deps: PaymentDeps, p: Payment, requested: number | undefined, reason: string | undefined): Promise<Payment> {
+export async function confirmWith(
+  deps: PaymentDeps,
+  p: Payment,
+  requested: number | undefined,
+  reason: string | undefined,
+  admin = false,
+): Promise<Payment> {
   if (p.confirmedAt) return p;
   if (p.status !== 'PENDING') throw new PaymentsError('CONFLICT', `payment is ${p.status}`);
   if (p.disputedAt) throw new PaymentsError('CONFLICT', 'payment is disputed');
-  const { minutes, reason: why } = minutesFor(deps, p, requested, reason);
+  const { minutes, reason: why } = minutesFor(deps, p, requested, reason, admin);
   const q = quote({ hourlyRateCents: p.hourlyRateCents, minutes, fee: deps.fee });
   const now = deps.now();
   return paymentsTx(deps.prisma, async (tx) => {
@@ -382,7 +389,7 @@ export async function reconcile(deps: PaymentDeps, limit = 200): Promise<Reconci
     }
     if (intent.amountCents !== p.totalChargeCents) {
       s.mismatches++;
-      console.error('[payments] reconcile mismatch', { paymentId: p.id, kind: 'amount' });
+      await paymentsTx(deps.prisma, (tx) => raiseAlert(tx, 'AMOUNT_MISMATCH', p));
     }
     if (p.status === 'SUCCEEDED') continue;
     if (p.status === 'REQUIRES_ACTION' && intent.status === 'requires_action' && p.confirmedAt && now - p.confirmedAt.getTime() > REQUIRES_ACTION_TIMEOUT_MS) {

@@ -1,5 +1,7 @@
-// Cron (T803, daily): finishes half-done charges/transfers/fees and compares amounts with Stripe. CRON_SECRET.
+// Cron (T803/T805, daily): finishes half-done charges/transfers/fees, compares amounts with Stripe and every
+// recent payment's ledger with its state; mismatches raise payments.alert.raised. CRON_SECRET.
 import { hasCronSecret } from '@mesero/events';
+import { auditLedgers } from '../../../../domain/payments/disputes';
 import { reconcile } from '../../../../domain/payments/payments';
 import { paymentFlowDeps } from '../../../../lib/deps';
 import { env } from '../../../../lib/env';
@@ -10,7 +12,10 @@ export const dynamic = 'force-dynamic';
 async function handle(req: Request): Promise<Response> {
   if (!hasCronSecret(req, env().CRON_SECRET)) return new Response(null, { status: 401 });
   try {
-    return Response.json(await reconcile(paymentFlowDeps()), { headers: { 'cache-control': 'no-store' } });
+    const deps = paymentFlowDeps();
+    const summary = await reconcile(deps);
+    const ledgerMismatches = await auditLedgers(deps);
+    return Response.json({ ...summary, ledgerMismatches }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
     return toProblem(e);
   }

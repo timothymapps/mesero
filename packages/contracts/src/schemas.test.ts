@@ -91,7 +91,7 @@ describe('events', () => {
     expect(() => c.parseEvent(envelope('constructor.x.y', {}))).toThrow();
   });
   it('covers every event in the catalog', () => {
-    expect(c.EVENT_TYPES).toHaveLength(29);
+    expect(c.EVENT_TYPES).toHaveLength(30);
     const phoneEvents = c.EVENT_TYPES.filter((t) =>
       Object.keys((c.EVENT_PAYLOADS[t] as z.AnyZodObject).shape).some((k) => /phone/i.test(k)),
     );

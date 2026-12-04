@@ -87,14 +87,14 @@ export async function confirmSetup(deps: PaymentDeps, actor: PaymentActor, setup
  */
 export async function retryFailedCharges(deps: PaymentDeps, restaurantId: string): Promise<number> {
   const failed = await deps.prisma.payment.findMany({
-    where: { restaurantId, status: 'FAILED', chargeAttempt: { lt: MAX_CHARGE_ATTEMPTS - 1 } },
+    where: { restaurantId, status: 'FAILED', writtenOffAt: null, chargeAttempt: { lt: MAX_CHARGE_ATTEMPTS - 1 } },
     orderBy: { shiftEndAt: 'asc' },
     take: 50,
   });
   let retried = 0;
   for (const p of failed) {
     const r = await deps.prisma.payment.updateMany({
-      where: { id: p.id, version: p.version, status: 'FAILED' },
+      where: { id: p.id, version: p.version, status: 'FAILED', writtenOffAt: null },
       data: { status: 'PENDING', stripePaymentIntentId: null, failureCode: null, chargeAttempt: { increment: 1 }, version: { increment: 1 } },
     });
     if (r.count !== 1) continue;
