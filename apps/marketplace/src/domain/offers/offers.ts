@@ -89,7 +89,7 @@ async function offerEvent(tx: MarketplaceTx, type: OfferEvent, o: Offer): Promis
     aggregateId: o.id,
     aggregateVersion: o.version,
     tenantId: o.restaurantId,
-    data: { offerId: o.id, postingId: o.postingId, restaurantId: o.restaurantId, workerUserId: o.workerUserId, hourlyRateCents: o.hourlyRateCents },
+    data: { offerId: o.id, postingId: o.postingId, restaurantId: o.restaurantId, workerUserId: o.workerUserId, hourlyRateCents: o.hourlyRateCents, kind: o.kind },
   });
 }
 

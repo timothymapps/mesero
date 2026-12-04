@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Cents, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
-import { Engagement, GrantReason, PositionCode, TipPolicy } from './enums';
+import { Engagement, GrantReason, OfferKind, PositionCode, TipPolicy } from './enums';
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
 export const EventEnvelope = z.object({
@@ -56,7 +56,15 @@ const Posting = z.object({
   startAt: IsoDateTime,
   endAt: IsoDateTime,
 });
-const Offer = z.object({ offerId: Id, postingId: Id, restaurantId: Id, workerUserId: Id, hourlyRateCents: RateCents });
+const Offer = z.object({
+  offerId: Id,
+  postingId: Id,
+  restaurantId: Id,
+  workerUserId: Id,
+  hourlyRateCents: RateCents,
+  /** OFFER (restaurant → worker) or APPLICATION (worker → posting); Notifications picks the recipient by it. */
+  kind: OfferKind.optional(),
+});
 const Match = z.object({
   matchId: Id,
   restaurantId: Id,

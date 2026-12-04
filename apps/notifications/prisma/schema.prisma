@@ -1,0 +1,115 @@
+// Notifications service schema (`notifications`). Spec: docs/plan/schemas.md §6.
+// Connection URLs live in prisma.config.ts (migrations) and src/lib/db.ts (runtime).
+// Cross-service references are plain string columns with no foreign key (marked `ref:`).
+// Additive to the spec: Delivery.sendAfter (quiet hours defer instead of dropping), Delivery.title/body/url
+// (the rendered message, so a deferred or retried send does not need the event again), Delivery.urgent.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Channel {
+  PUSH
+  SMS
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model Preference {
+  userId     String  @map("user_id") // ref: core.user
+  channel    Channel
+  enabled    Boolean @default(true)
+  quietStart Int?    @map("quiet_start") // minutes from local midnight
+  quietEnd   Int?    @map("quiet_end")
+  timezone   String  @default("America/Puerto_Rico")
+
+  @@id([userId, channel])
+  @@map("preference")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id") // ref: core.user
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("push_subscription")
+}
+
+model Delivery {
+  id        String         @id @default(uuid())
+  userId    String         @map("user_id") // ref: core.user
+  channel   Channel
+  eventId   String         @map("event_id")
+  template  String
+  status    DeliveryStatus @default(PENDING)
+  attempts  Int            @default(0)
+  error     String?
+  urgent    Boolean        @default(false)
+  title     String
+  body      String
+  url       String?
+  sendAfter DateTime       @default(now()) @map("send_after") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([eventId, userId, channel])
+  @@index([userId, createdAt])
+  @@index([status, sendAfter])
+  @@map("delivery")
+}
+
+/// The ONE sanctioned phone copy outside Core: set only from core.user.phone_verified, used only to send SMS,
+/// never returned by any route (T901 checks).
+model SmsContact {
+  userId    String   @id @map("user_id") // ref: core.user
+  phoneE164 String   @map("phone_e164")
+  optedOut  Boolean  @default(false) @map("opted_out")
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("sms_contact")
+}
+
+// ── Shared tables (docs/plan/schemas.md "Shared tables") ──
+
+model OutboxEvent {
+  id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())
+  type             String
+  schemaVersion    Int       @default(1) @map("schema_version")
+  tenantId         String?   @map("tenant_id")
+  aggregateId      String    @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  payload          Json
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+
+  @@index([publishedAt, seq])
+  @@index([aggregateId, aggregateVersion])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId          String   @id @map("event_id")
+  aggregateId      String   @map("aggregate_id")
+  aggregateVersion Int      @map("aggregate_version")
+  processedAt      DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@index([aggregateId])
+  @@map("processed_event")
+}
