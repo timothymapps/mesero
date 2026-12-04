@@ -35,7 +35,7 @@ vi.mock('server/clients', () => {
   };
 });
 
-const { removeProfilePhoto, useGooglePhoto } = await import('./actions');
+const { removeProfilePhoto, applyGooglePhoto } = await import('./actions');
 const { ServiceError } = await import('server/clients');
 
 const GOOGLE = 'https://lh3.googleusercontent.com/a/ACg8ocK-photo=s96-c';
@@ -73,9 +73,9 @@ beforeEach(() => {
   state.requireUser.mockReset().mockResolvedValue({ id: USER_ID, name: 'Ana Rivera', phoneVerified: true, isPlatformAdmin: false });
 });
 
-describe('useGooglePhoto', () => {
+describe('applyGooglePhoto', () => {
   it('saves the Google photo from the session user row, keeping every other profile field', async () => {
-    const result = await useGooglePhoto();
+    const result = await applyGooglePhoto();
 
     expect(result.ok).toBe(true);
     expect(state.findUnique).toHaveBeenCalledWith({ where: { id: USER_ID }, select: { image: true } });
@@ -103,14 +103,14 @@ describe('useGooglePhoto', () => {
   it('refuses when the user has no Google image (the button is hidden in that case)', async () => {
     state.googleImage = null;
 
-    await expect(useGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_GOOGLE_PHOTO' });
+    await expect(applyGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_GOOGLE_PHOTO' });
     expect(state.putMyProfile).not.toHaveBeenCalled();
   });
 
   it('refuses a stored image whose host fails the image policy', async () => {
     state.googleImage = 'https://evil.example.com/avatar.png';
 
-    await expect(useGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_GOOGLE_PHOTO' });
+    await expect(applyGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_GOOGLE_PHOTO' });
     expect(state.putMyProfile).not.toHaveBeenCalled();
   });
 
@@ -120,7 +120,7 @@ describe('useGooglePhoto', () => {
     formData.set('photoUrl', attacker);
 
     // Called as a Server Action would be, with arguments the signature does not declare.
-    await (useGooglePhoto as unknown as (...args: unknown[]) => Promise<unknown>)(formData, attacker);
+    await (applyGooglePhoto as unknown as (...args: unknown[]) => Promise<unknown>)(formData, attacker);
 
     const body = state.putMyProfile.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(body.photoUrl).toBe(GOOGLE);
@@ -130,14 +130,14 @@ describe('useGooglePhoto', () => {
   it('says to save the profile first when the user has none', async () => {
     state.myProfile.mockRejectedValue(new ServiceError('marketplace', 404, 'NOT_FOUND'));
 
-    await expect(useGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_PROFILE' });
+    await expect(applyGooglePhoto()).resolves.toEqual({ ok: false, code: 'NO_PROFILE' });
     expect(state.putMyProfile).not.toHaveBeenCalled();
   });
 
   it('enforces requireUser before reading anything', async () => {
     state.requireUser.mockRejectedValue(new Error('NEXT_REDIRECT'));
 
-    await expect(useGooglePhoto()).rejects.toThrow('NEXT_REDIRECT');
+    await expect(applyGooglePhoto()).rejects.toThrow('NEXT_REDIRECT');
     expect(state.findUnique).not.toHaveBeenCalled();
     expect(state.putMyProfile).not.toHaveBeenCalled();
   });

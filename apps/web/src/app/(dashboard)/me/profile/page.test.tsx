@@ -16,7 +16,7 @@ vi.mock('lib/session', () => ({
 vi.mock('components/me/profile/actions', () => ({
   loadMyProfile: m.loadMyProfile,
   removeProfilePhoto: vi.fn(),
-  useGooglePhoto: vi.fn(),
+  applyGooglePhoto: vi.fn(),
 }));
 vi.mock('components/me/profile/google-photo', () => ({ googlePhotoOf: m.googlePhotoOf }));
 // The form has its own tests; here only the page's wiring matters.
@@ -67,13 +67,13 @@ describe('Mi perfil photo', () => {
     await renderPage();
 
     expect(m.googlePhotoOf).toHaveBeenCalledWith('w1');
-    expect(screen.getByRole('button', { name: P.useGooglePhoto })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: P.applyGooglePhoto })).toBeInTheDocument();
   });
 
   it('hides the Google button when the user has no Google photo', async () => {
     await renderPage();
 
-    expect(screen.queryByRole('button', { name: P.useGooglePhoto })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: P.applyGooglePhoto })).not.toBeInTheDocument();
   });
 
   it('hides the Google button and skips the lookup before a profile is saved', async () => {
@@ -83,7 +83,7 @@ describe('Mi perfil photo', () => {
     await renderPage();
 
     expect(m.googlePhotoOf).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: P.useGooglePhoto })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: P.applyGooglePhoto })).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Ana Rivera' })).toHaveTextContent('AR');
   });
 

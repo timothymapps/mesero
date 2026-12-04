@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
-import { removeProfilePhoto, useGooglePhoto, type ProfileResult } from './actions';
+import { removeProfilePhoto, applyGooglePhoto, type ProfileResult } from './actions';
 
 const P = esPR.me.profile;
 
@@ -61,10 +61,10 @@ export function PhotoSection({ photoUrl, name, googlePhotoAvailable }: PhotoSect
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => run(useGooglePhoto, P.photoUpdated)}
+                onClick={() => run(applyGooglePhoto, P.photoUpdated)}
                 className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-60"
               >
-                {P.useGooglePhoto}
+                {P.applyGooglePhoto}
               </button>
             ) : null}
             {photo ? (

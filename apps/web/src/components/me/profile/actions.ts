@@ -43,7 +43,7 @@ export async function saveMyProfile(input: unknown): Promise<ProfileResult<Worke
  * Sets the caller's photo to their Google photo (T1102). Takes no input: the URL is read from the session user's row
  * and checked by the image policy, so nothing the client sends can choose it.
  */
-export async function useGooglePhoto(): Promise<ProfileResult<WorkerProfileDto>> {
+export async function applyGooglePhoto(): Promise<ProfileResult<WorkerProfileDto>> {
   const user = await requireUser();
   const photoUrl = await googlePhotoOf(user.id);
   if (!photoUrl) return { ok: false, code: 'NO_GOOGLE_PHOTO' };
