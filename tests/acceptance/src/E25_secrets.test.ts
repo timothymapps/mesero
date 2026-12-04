@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
+/** This file holds the patterns themselves; once tracked it would match them. */
+const SELF = 'tests/acceptance/src/E25_secrets.test.ts';
 
 function git(args: string[]): string {
   try {
@@ -30,7 +32,7 @@ const PATTERNS: [string, string][] = [
 
 describe('E25 secrets scan', () => {
   it.each(PATTERNS)('E25_no_%s_in_tracked_files', (_name, pattern) => {
-    const hits = git(['grep', '-I', '-n', '-E', '-e', pattern, '--', '.', ':!pnpm-lock.yaml'])
+    const hits = git(['grep', '-I', '-n', '-E', '-e', pattern, '--', '.', ':!pnpm-lock.yaml', `:!${SELF}`])
       .split('\n')
       .filter(Boolean)
       .map((l) => l.split(':').slice(0, 2).join(':')); // file:line, never the value
