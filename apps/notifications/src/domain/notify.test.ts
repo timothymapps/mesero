@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeChannel } from '../channels/channel';
 import { createNotificationsTestDb, NOTIFICATIONS_TEST_DB_URL, type NotificationsTestDb } from '../test/notifications-test-db';
 import { handleEvent, LEASE_MS, MAX_ATTEMPTS, sendDue, type NotifyDeps } from './notify';
+import { REMINDER_LEAD_MS } from './templates';
 
 const run = NOTIFICATIONS_TEST_DB_URL ? describe : describe.skip;
 const R = '00000000-0000-4000-8000-0000000000a1';
@@ -16,7 +17,7 @@ const W2 = '00000000-0000-4000-8000-0000000000e2';
 const LATE = new Date('2027-03-07T03:30:00.000Z');
 const NOON = new Date('2027-03-06T16:00:00.000Z');
 
-function shiftEvent(type: string, userId: string, aggregateId = randomUUID(), version = 1): EventEnvelope {
+function shiftEvent(type: string, userId: string | null, aggregateId = randomUUID(), version = 1, startAt = '2027-03-08T22:00:00.000Z'): EventEnvelope {
   return {
     id: randomUUID(),
     type,
@@ -28,10 +29,10 @@ function shiftEvent(type: string, userId: string, aggregateId = randomUUID(), ve
     data: {
       shiftId: aggregateId,
       restaurantId: R,
-      staffId: randomUUID(),
+      staffId: userId ? randomUUID() : null,
       userId,
-      startAt: '2027-03-08T22:00:00.000Z',
-      endAt: '2027-03-09T03:00:00.000Z',
+      startAt,
+      endAt: new Date(new Date(startAt).getTime() + 5 * 3_600_000).toISOString(),
       positionId: randomUUID(),
       version,
     },
@@ -67,7 +68,10 @@ run('notification pipeline (real Postgres)', () => {
     });
   });
 
-  const deliveries = () => t.prisma.delivery.findMany({ orderBy: { createdAt: 'asc' } });
+  // Reminders have their own tests below; the other tests look at the immediate messages only.
+  const deliveries = () =>
+    t.prisma.delivery.findMany({ where: { template: { not: 'shift.reminder' } }, orderBy: [{ createdAt: 'asc' }, { eventId: 'asc' }] });
+  const reminders = () => t.prisma.delivery.findMany({ where: { template: 'shift.reminder' }, orderBy: { sendAfter: 'asc' } });
 
   it('a reachable worker gets one PUSH delivery; the same event delivered twice still makes one', async () => {
     push.reachable.add(W);
@@ -87,7 +91,7 @@ run('notification pipeline (real Postgres)', () => {
     await bus.publish(shiftEvent('workforce.shift.assigned', W));
     await bus.publish(shiftEvent('workforce.shift.assigned', W2));
     await bus.publish(shiftEvent('workforce.shift.assigned', '00000000-0000-4000-8000-0000000000e3'));
-    const rows = await deliveries();
+    const rows = (await deliveries()).sort((a, b) => a.userId.localeCompare(b.userId));
     expect(rows.map((r) => [r.userId.slice(-2), r.channel, r.status])).toEqual([
       ['e1', 'SMS', 'PENDING'],
       ['e2', 'PUSH', 'PENDING'],
@@ -188,5 +192,59 @@ run('notification pipeline (real Postgres)', () => {
     });
     expect(await handleEvent(deps, phone('+17875550100', 1))).toBe('stale');
     expect(await deliveries()).toEqual([]);
+  });
+
+  describe('shift reminders', () => {
+    const SHIFT = '00000000-0000-4000-8000-00000000f001';
+    const START = '2027-03-08T22:00:00.000Z';
+
+    it('an assigned shift gets one urgent reminder two hours before it starts, sent once', async () => {
+      push.reachable.add(W);
+      await bus.publish(shiftEvent('workforce.shift.assigned', W, SHIFT, 1, START));
+      const [r, ...rest] = await reminders();
+      expect(rest).toEqual([]);
+      expect(r).toMatchObject({ userId: W, channel: 'PUSH', status: 'PENDING', urgent: true, eventId: `reminder:${SHIFT}:${START}` });
+      expect(r!.sendAfter.getTime()).toBe(new Date(START).getTime() - REMINDER_LEAD_MS);
+
+      now = r!.sendAfter;
+      await sendDue(deps);
+      await sendDue(deps);
+      expect(push.sent.filter((m) => m.message.template === 'shift.reminder')).toHaveLength(1);
+    });
+
+    it('a moved shift replaces the pending reminder; reassigning moves it to the new person', async () => {
+      push.reachable.add(W);
+      push.reachable.add(W2);
+      await bus.publish(shiftEvent('workforce.shift.assigned', W, SHIFT, 1, START));
+      const later = '2027-03-09T22:00:00.000Z';
+      await bus.publish(shiftEvent('workforce.shift.changed', W, SHIFT, 2, later));
+      expect((await reminders()).map((r) => [r.userId, r.eventId])).toEqual([[W, `reminder:${SHIFT}:${later}`]]);
+      await bus.publish(shiftEvent('workforce.shift.assigned', W2, SHIFT, 3, later));
+      expect((await reminders()).map((r) => r.userId)).toEqual([W2]);
+    });
+
+    it('cancelling or unassigning drops the pending reminder; a sent one is kept as history', async () => {
+      push.reachable.add(W);
+      await bus.publish(shiftEvent('workforce.shift.assigned', W, SHIFT, 1, START));
+      await bus.publish(shiftEvent('workforce.shift.changed', null, SHIFT, 2, START));
+      expect(await reminders()).toEqual([]);
+
+      const other = '00000000-0000-4000-8000-00000000f002';
+      await bus.publish(shiftEvent('workforce.shift.assigned', W, other, 1, START));
+      now = new Date(new Date(START).getTime() - REMINDER_LEAD_MS);
+      await sendDue(deps);
+      await bus.publish(shiftEvent('workforce.shift.cancelled', W, other, 2, START));
+      expect((await reminders()).map((r) => r.status)).toEqual(['SENT']);
+    });
+
+    it('no reminder when the shift starts within the lead time, or nobody is reachable', async () => {
+      push.reachable.add(W);
+      now = new Date(new Date(START).getTime() - REMINDER_LEAD_MS + 60_000);
+      await bus.publish(shiftEvent('workforce.shift.assigned', W, SHIFT, 1, START));
+      expect(await reminders()).toEqual([]);
+      now = NOON;
+      await bus.publish(shiftEvent('workforce.shift.assigned', W2, '00000000-0000-4000-8000-00000000f003', 1, START));
+      expect(await reminders()).toEqual([]);
+    });
   });
 });
