@@ -40,13 +40,14 @@ Any Postgres 16+ works. With the PostgreSQL binaries installed:
 ```bash
 initdb -D <dir> -U postgres -A trust -E UTF8          # trust auth: local only
 pg_ctl -D <dir> -o "-p 54329 -c listen_addresses=localhost" -l <dir>/pg.log start
-psql -h localhost -p 54329 -U postgres -c "create database neondb" -c "create database core_shadow" -c "create database workforce_shadow" -c "create database calendar_shadow" -c "create database events_test"
+psql -h localhost -p 54329 -U postgres -c "create database neondb" -c "create database core_shadow" -c "create database workforce_shadow" -c "create database calendar_shadow" -c "create database marketplace_shadow" -c "create database events_test"
 psql -h localhost -p 54329 -U postgres -d neondb -f sql/00_extensions.sql -f sql/01_roles_schemas.sql
 psql -h localhost -p 54329 -U postgres -d neondb -v core_pw=… (one per service) -f sql/02_role_passwords.sql
 psql -h localhost -p 54329 -U postgres -d core_shadow -f sql/00_extensions.sql
 psql -h localhost -p 54329 -U postgres -d workforce_shadow -f sql/00_extensions.sql
 psql -h localhost -p 54329 -U postgres -d calendar_shadow -f sql/00_extensions.sql
-psql -h localhost -p 54329 -U postgres -d events_test -f sql/00_extensions.sql   # test DB for *_TEST_DATABASE_URL (btree_gist needed by workforce)
+psql -h localhost -p 54329 -U postgres -d marketplace_shadow -f sql/00_extensions.sql
+psql -h localhost -p 54329 -U postgres -d events_test -f sql/00_extensions.sql   # test DB for *_TEST_DATABASE_URL (btree_gist needed by workforce, pg_trgm by marketplace)
 ```
-Then in `apps/web`, `apps/workforce` and `apps/calendar` (same steps; only web has a seed): copy `.env.example` to `.env` and `.env.local`, `pnpm db:migrate:dev`, `pnpm db:generate`, `pnpm db:seed`.
+Then in `apps/web`, `apps/workforce`, `apps/calendar` and `apps/marketplace` (same steps; only web has a seed): copy `.env.example` to `.env` and `.env.local`, `pnpm db:migrate:dev`, `pnpm db:generate`, `pnpm db:seed`.
 Prisma 7 notes: URLs live in `prisma.config.ts`; `migrate dev` no longer runs `generate` or the seed; the runtime client uses `@prisma/adapter-pg` with `schema: 'core'`.

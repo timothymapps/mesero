@@ -1,0 +1,291 @@
+// Marketplace service schema (`marketplace`). Spec: docs/plan/schemas.md §4.
+// Connection URLs live in prisma.config.ts (migrations) and src/lib/db.ts (runtime).
+// Cross-service references are plain string columns with no foreign key (marked `ref:`).
+// Hand-written constraints (CHECKs, GIN/trigram indexes, one live match per shift) are in migration
+// 001_marketplace_manual.
+// Additive to the spec: `version` on the two read models (version-aware consumers, T601).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PositionCode {
+  SERVER
+  BUSSER
+  HOST
+  BARTENDER
+  COOK
+  DISHWASHER
+  MANAGER
+  OTHER
+}
+
+enum TipPolicy {
+  POOLED
+  INDIVIDUAL
+  NONE
+}
+
+enum TimeBand {
+  MORNING
+  LUNCH
+  AFTERNOON
+  DINNER
+  LATE
+}
+
+enum PostingStatus {
+  OPEN
+  FILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum OfferKind {
+  OFFER
+  APPLICATION
+}
+
+enum OfferStatus {
+  OFFERED
+  APPLIED
+  ACCEPTED_BY_WORKER
+  ACCEPTED_BY_RESTAURANT
+  DECLINED
+  EXPIRED
+}
+
+enum MatchStatus {
+  RESERVING
+  CONFIRMED
+  FAILED
+  COMPLETED
+  PAID
+  CANCELLED
+}
+
+enum RaterRole {
+  RESTAURANT
+  WORKER
+}
+
+/// A worker's marketplace profile. Public DTOs show first name + last initial only; never phone, email or surname.
+model WorkerProfile {
+  userId          String         @id @map("user_id") // ref: core.user
+  firstName       String         @map("first_name")
+  lastInitial     String         @map("last_initial") // 1 char; the only part of the surname shown
+  bio             String?
+  photoUrl        String?        @map("photo_url")
+  positions       PositionCode[]
+  townCodes       String[]       @map("town_codes")
+  preferredDays   Int[]          @map("preferred_days") // 0=Mon..6=Sun
+  preferredBands  TimeBand[]     @map("preferred_bands")
+  maxHoursPerWeek Int?           @map("max_hours_per_week")
+  minHourlyCents  Int?           @map("min_hourly_cents")
+  minShiftMinutes Int?           @map("min_shift_minutes")
+  maxShiftMinutes Int?           @map("max_shift_minutes")
+  discoverable    Boolean        @default(false)
+  phoneVerified   Boolean        @default(false) @map("phone_verified") // flag only, never the number
+  ratingAvg       Float?         @map("rating_avg")
+  ratingCount     Int            @default(0) @map("rating_count")
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([discoverable])
+  @@map("worker_profile")
+}
+
+/// Read model of a restaurant's public face, from core.restaurant.updated. No address line, no owner info.
+model RestaurantPublic {
+  restaurantId String    @id @map("restaurant_id") // ref: core.restaurant
+  name         String
+  slug         String    @unique
+  townCode     String    @map("town_code")
+  description  String?
+  logoUrl      String?   @map("logo_url")
+  tipPolicy    TipPolicy @map("tip_policy")
+  tipNote      String?   @map("tip_note")
+  isListed     Boolean   @map("is_listed")
+  ratingAvg    Float?    @map("rating_avg")
+  ratingCount  Int       @default(0) @map("rating_count")
+  /// Core's restaurant version of the last applied event (stale events are ignored).
+  version      Int
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([townCode])
+  @@map("restaurant_public")
+}
+
+/// Read model from calendar.availability.updated: one row per restaurant the worker shared availability with.
+model WorkerAvailability {
+  userId       String   @map("user_id") // ref: core.user
+  restaurantId String   @map("restaurant_id") // ref: core.restaurant
+  windows      Json // [{startAt,endAt}] for the next 60 days
+  /// Calendar's availability version of the last applied event.
+  version      Int
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([userId, restaurantId])
+  @@index([restaurantId])
+  @@map("worker_availability")
+}
+
+model Block {
+  userId       String   @map("user_id") // ref: core.user
+  restaurantId String   @map("restaurant_id") // ref: core.restaurant
+  blockedBy    String   @map("blocked_by") // WORKER | RESTAURANT (CHECK in manual SQL)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, restaurantId])
+  @@index([restaurantId])
+  @@map("block")
+}
+
+/// A gap the restaurant wants filled (backed by an open workforce shift).
+model Posting {
+  id              String        @id @default(uuid())
+  restaurantId    String        @map("restaurant_id") // ref: core.restaurant
+  shiftId         String        @unique @map("shift_id") // ref: workforce.shift (open, GIG)
+  positionCode    PositionCode  @map("position_code")
+  startAt         DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt           DateTime      @map("end_at") @db.Timestamptz(3)
+  hourlyRateCents Int           @map("hourly_rate_cents") // set by the restaurant owner
+  tipPolicy       TipPolicy     @map("tip_policy") // snapshot (restaurant default or override)
+  tipNote         String?       @map("tip_note")
+  note            String?
+  status          PostingStatus @default(OPEN)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  version         Int           @default(1)
+  offers          Offer[]
+
+  @@index([status, startAt])
+  @@index([restaurantId, status])
+  @@map("posting")
+}
+
+model Offer {
+  id              String      @id @default(uuid())
+  postingId       String      @map("posting_id")
+  kind            OfferKind
+  restaurantId    String      @map("restaurant_id") // ref: core.restaurant
+  workerUserId    String      @map("worker_user_id") // ref: core.user
+  status          OfferStatus
+  hourlyRateCents Int         @map("hourly_rate_cents") // frozen at creation
+  tipPolicy       TipPolicy   @map("tip_policy") // frozen at creation
+  message         String?
+  expiresAt       DateTime    @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  version         Int         @default(1)
+  posting         Posting     @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  match           Match?
+
+  @@unique([postingId, workerUserId])
+  @@index([workerUserId, status])
+  @@index([restaurantId, status])
+  @@index([status, expiresAt])
+  @@map("offer")
+}
+
+model Match {
+  id            String      @id @default(uuid())
+  offerId       String      @unique @map("offer_id")
+  restaurantId  String      @map("restaurant_id") // ref: core.restaurant
+  workerUserId  String      @map("worker_user_id") // ref: core.user
+  shiftId       String      @map("shift_id") // ref: workforce.shift
+  status        MatchStatus @default(RESERVING)
+  failureReason String?     @map("failure_reason")
+  confirmedAt   DateTime?   @map("confirmed_at") @db.Timestamptz(3)
+  completedAt   DateTime?   @map("completed_at") @db.Timestamptz(3)
+  version       Int         @default(1)
+  offer         Offer       @relation(fields: [offerId], references: [id])
+  ratings       Rating[]
+
+  @@index([workerUserId, status])
+  @@index([restaurantId, status])
+  @@map("match")
+}
+
+model Rating {
+  id        String    @id @default(uuid())
+  matchId   String    @map("match_id")
+  raterRole RaterRole @map("rater_role")
+  stars     Int // 1..5 (CHECK in manual SQL)
+  comment   String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  match     Match     @relation(fields: [matchId], references: [id])
+
+  @@unique([matchId, raterRole])
+  @@map("rating")
+}
+
+model Report {
+  id                 String   @id @default(uuid())
+  reporterId         String   @map("reporter_id") // ref: core.user
+  targetUserId       String?  @map("target_user_id") // ref: core.user
+  targetRestaurantId String?  @map("target_restaurant_id") // ref: core.restaurant
+  reason             String
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("report")
+}
+
+/// Optional cache, rebuilt nightly.
+model Recommendation {
+  id          String   @id @default(uuid())
+  mode        String // FILL_GAPS | PREFERENCES (CHECK in manual SQL)
+  subjectId   String   @map("subject_id") // postingId (FILL_GAPS) or userId (PREFERENCES)
+  candidateId String   @map("candidate_id") // workerUserId or postingId
+  score       Float
+  reasons     String[]
+  computedAt  DateTime @default(now()) @map("computed_at") @db.Timestamptz(3)
+
+  @@unique([mode, subjectId, candidateId])
+  @@index([mode, subjectId, score])
+  @@map("recommendation")
+}
+
+// ── Shared tables (docs/plan/schemas.md "Shared tables") ──
+
+model OutboxEvent {
+  id               String    @id @default(uuid())
+  seq              BigInt    @unique @default(autoincrement())
+  type             String
+  schemaVersion    Int       @default(1) @map("schema_version")
+  tenantId         String?   @map("tenant_id")
+  aggregateId      String    @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  payload          Json
+  occurredAt       DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+
+  @@index([publishedAt, seq])
+  @@index([aggregateId, aggregateVersion])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId          String   @id @map("event_id")
+  aggregateId      String   @map("aggregate_id")
+  aggregateVersion Int      @map("aggregate_version")
+  processedAt      DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@index([aggregateId])
+  @@map("processed_event")
+}
+
+model IdempotencyKey {
+  key         String   @id
+  requestHash String   @map("request_hash")
+  status      Int
+  response    Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("idempotency_key")
+}

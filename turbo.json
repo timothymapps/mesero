@@ -33,7 +33,8 @@
         "CORE_TEST_DATABASE_URL",
         "EVENTS_TEST_DATABASE_URL",
         "WORKFORCE_TEST_DATABASE_URL",
-        "CALENDAR_TEST_DATABASE_URL"
+        "CALENDAR_TEST_DATABASE_URL",
+        "MARKETPLACE_TEST_DATABASE_URL"
       ],
       "passThroughEnv": [
         "CI"
