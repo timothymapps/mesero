@@ -193,28 +193,66 @@ describe('Enter, Delete and Backspace', () => {
     expect(props.onSelect).toHaveBeenCalledWith('s1');
   });
 
-  it('Delete and Backspace call onDelete once each and hide the shift at once', async () => {
+  const dialog = () => screen.queryByRole('alertdialog');
+  const yes = () => screen.getByRole('button', { name: 'Eliminar' });
+  const no = () => screen.getByRole('button', { name: 'Cancelar' });
+
+  it('Delete only asks: a confirmation opens with focus on "Cancelar" and nothing is deleted yet', async () => {
+    const onDelete = vi.fn(noop);
+    setup({ onDelete });
+    await press('s1', '{Delete}');
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(shiftEl('s1')).not.toBeNull();
+    expect(dialog()).toHaveAccessibleName('Eliminar turno');
+    expect(dialog()).toHaveAccessibleDescription('¿Eliminar el turno Mesero, lun 10:00–14:00, Ana?');
+    expect(no()).toHaveFocus();
+  });
+
+  it('"Eliminar" calls onDelete once and hides the shift at once', async () => {
     let finish!: () => void;
     const onDelete = vi.fn(() => new Promise<void>((r) => (finish = r)));
     setup({ onDelete });
     await press('s1', '{Delete}');
+    await userEvent.click(yes());
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith('s1');
     expect(shiftEl('s1')).toBeNull();
+    expect(dialog()).toBeNull();
     finish();
     await waitFor(() => expect(status()).toHaveTextContent('Turno eliminado'));
   });
 
-  it('Backspace deletes too', async () => {
+  it('"Cancelar" and Escape keep the shift and return focus to it', async () => {
+    const onDelete = vi.fn(noop);
+    setup({ onDelete });
+    await press('s1', '{Delete}');
+    await userEvent.click(no());
+    expect(dialog()).toBeNull();
+    await waitFor(() => expect(shiftEl('s1')).toHaveFocus());
+    expect(status()).toHaveTextContent('Eliminación cancelada');
+
+    await press('s1', '{Backspace}');
+    expect(no()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(dialog()).toBeNull();
+    await waitFor(() => expect(shiftEl('s1')).toHaveFocus());
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('Backspace asks too, and the keyboard alone can confirm (Shift+Tab to "Eliminar", Enter)', async () => {
     const onDelete = vi.fn(noop);
     setup({ onDelete });
     await press('s1', '{Backspace}');
+    await userEvent.tab({ shift: true });
+    expect(yes()).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
     expect(onDelete).toHaveBeenCalledWith('s1');
   });
 
   it('does nothing when onDelete is absent', async () => {
     setup();
     await press('s1', '{Delete}');
+    expect(dialog()).toBeNull();
     expect(shiftEl('s1')).not.toBeNull();
     expect(status().textContent).toBe('');
   });
@@ -223,6 +261,7 @@ describe('Enter, Delete and Backspace', () => {
     const onDelete = vi.fn(() => Promise.reject(new Error('detalle interno 500')));
     setup({ onDelete });
     await press('s1', '{Delete}');
+    await userEvent.click(yes());
     await waitFor(() => expect(status()).toHaveTextContent('No se pudo guardar el cambio'));
     expect(shiftEl('s1')).not.toBeNull();
     expect(status().textContent).not.toContain('detalle interno');
@@ -234,6 +273,7 @@ describe('Enter, Delete and Backspace', () => {
     const onDelete = vi.fn(noop);
     setup({ shifts: [ana, second], onDelete });
     await press('s1', '{Delete}');
+    await userEvent.click(yes());
     await waitFor(() => expect(shiftEl('s2')).toHaveFocus());
     expect(shiftEl('s1')).toBeNull();
   });

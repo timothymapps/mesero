@@ -162,6 +162,29 @@ export function Scheduler(props: SchedulerProps) {
     );
   }
 
+  // Delete confirmation: keyboard Delete only opens it. Focus starts on "Cancelar" (the safe choice); Escape cancels.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const confirmShift = confirming !== null ? byId.get(confirming) : undefined;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmTitleId = useId();
+  const confirmTextId = useId();
+  useEffect(() => {
+    if (confirming !== null) cancelRef.current?.focus();
+  }, [confirming]);
+
+  function cancelDelete() {
+    const id = confirming;
+    setConfirming(null);
+    announce(ES_PR.liveDeleteCancelled);
+    if (id !== null) keepFocus(id);
+  }
+
+  function confirmDelete() {
+    const id = confirming;
+    setConfirming(null);
+    if (id !== null && !busy) removeShift(id);
+  }
+
   function focusKey(key: string) {
     const el = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-key]') ?? []).find(
       (e) => e.dataset.key === key,
@@ -191,7 +214,7 @@ export function Scheduler(props: SchedulerProps) {
     if (cmd.type === 'delete') {
       if (!editable || !props.onDelete) return;
       event.preventDefault();
-      removeShift(id);
+      setConfirming(id);
       return;
     }
     // Arrow keys belong to the grid: they never scroll the page while a shift has focus, even when they do nothing.
@@ -257,6 +280,35 @@ export function Scheduler(props: SchedulerProps) {
         <div role="status" aria-live="polite" className="msu-sr-only">
           {announcement.seq % 2 ? announcement.text + SR_PAD : announcement.text}
         </div>
+        {confirmShift ? (
+          <div
+            role="alertdialog"
+            aria-labelledby={confirmTitleId}
+            aria-describedby={confirmTextId}
+            className="msu-confirm"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                cancelDelete();
+              }
+            }}
+          >
+            <span id={confirmTitleId} className="msu-confirm-title">
+              {ES_PR.confirmDeleteTitle}
+            </span>
+            <p id={confirmTextId} className="msu-confirm-text">
+              {ES_PR.confirmDeleteText(
+                `${confirmShift.label}, ${whenText(confirmShift.start, confirmShift.end, timezone)}, ${rowNameText(confirmShift.resourceId, labels)}`,
+              )}
+            </p>
+            <button type="button" className="msu-confirm-yes" disabled={busy} onClick={confirmDelete}>
+              {ES_PR.confirmDeleteYes}
+            </button>
+            <button type="button" ref={cancelRef} onClick={cancelDelete}>
+              {ES_PR.confirmDeleteNo}
+            </button>
+          </div>
+        ) : null}
         <div
           ref={rootRef}
           role="grid"

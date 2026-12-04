@@ -15,7 +15,13 @@ export const ES_PR = {
   keysHelp:
     'Teclas con un turno enfocado: flechas izquierda y derecha mueven el turno un intervalo; flechas arriba y abajo lo pasan a la fila anterior o siguiente (Turnos abiertos primero). ' +
     'Mayús más flecha izquierda o derecha ajusta el final; Alt más Mayús más flecha izquierda o derecha ajusta el inicio. ' +
-    'Intro abre el turno. Suprimir o Retroceso lo elimina. Inicio y Fin van al primer y último turno de la fila.',
+    'Intro abre el turno. Suprimir o Retroceso pide confirmación para eliminarlo. Inicio y Fin van al primer y último turno de la fila.',
+  // Delete confirmation (keyboard Delete never removes a shift without it).
+  confirmDeleteTitle: 'Eliminar turno',
+  confirmDeleteText: (what: string) => `¿Eliminar el turno ${what}?`,
+  confirmDeleteYes: 'Eliminar',
+  confirmDeleteNo: 'Cancelar',
+  liveDeleteCancelled: 'Eliminación cancelada',
   // Live region announcements (T524). No raw error text is ever shown.
   liveMoved: (when: string, who: string) => `Turno movido a ${when}, ${who}`,
   liveResized: (range: string) => `Turno ajustado a ${range}`,
