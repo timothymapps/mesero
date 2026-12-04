@@ -1069,6 +1069,14 @@ export const esPR = {
   common: {
     skipToContent: 'Saltar al contenido',
     perHour: 'por hora',
+    close: 'Cerrar',
+    /** StatusPill labels (M12 style guide); each maps to an existing shift state, see MIGRATION_PLAN M12. */
+    shiftStatus: {
+      open: 'Abierto',
+      confirmed: 'Confirmado',
+      pending: 'Pendiente',
+      cancelled: 'Cancelado',
+    },
   },
   errors: {
     notFoundTitle: 'Página no encontrada',
