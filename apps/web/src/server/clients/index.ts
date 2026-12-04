@@ -1,10 +1,10 @@
 // Request-side entry point for service clients (T500). Server-only: holds Core's signing key.
-// The Payments client is added with that service (M8).
 import 'server-only';
 import { env } from '../../lib/env';
 import { calendarClient } from './calendar';
 import { marketplaceClient } from './marketplace';
 import { notificationsClient } from './notifications';
+import { paymentsClient } from './payments';
 import { workforceClient } from './workforce';
 
 export { restaurantContext, restaurantScopes, workerContext } from './actor';
@@ -28,4 +28,9 @@ export function marketplace() {
 export function notifications() {
   const cfg = env();
   return notificationsClient({ baseUrl: cfg.NOTIFICATIONS_URL, privateKeyPem: cfg.SERVICE_JWT_PRIVATE_KEY });
+}
+
+export function payments() {
+  const cfg = env();
+  return paymentsClient({ baseUrl: cfg.PAYMENTS_URL, privateKeyPem: cfg.SERVICE_JWT_PRIVATE_KEY });
 }

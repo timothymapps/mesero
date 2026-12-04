@@ -8,6 +8,7 @@ import { calendarClient } from './calendar';
 import { ServiceError, ServiceUnavailableError } from './http';
 import { marketplaceClient } from './marketplace';
 import { notificationsClient } from './notifications';
+import { paymentsClient } from './payments';
 import { workforceClient } from './workforce';
 
 const R = '00000000-0000-4000-8000-0000000000a1';
@@ -552,5 +553,34 @@ describe('notifications client (M7)', () => {
       ['POST', '/api/v1/push-subscriptions'],
       ['DELETE', '/api/v1/push-subscriptions'],
     ]);
+  });
+});
+
+describe('payments client (M8)', () => {
+  it('startOnboarding: POST /accounts as the worker (payments:write, no tenant); myAccount: GET /accounts/me', async () => {
+    const s = fakeServer((req) =>
+      req.method === 'POST'
+        ? Response.json({ onboardingUrl: 'https://connect.stripe.com/setup/e/acct_1/abc' })
+        : Response.json({ detailsSubmitted: true, chargesEnabled: false, payoutsEnabled: true }),
+    );
+    const p = paymentsClient({ baseUrl: 'https://pay.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    expect(await p.startOnboarding(workerContext(U))).toEqual({ onboardingUrl: 'https://connect.stripe.com/setup/e/acct_1/abc' });
+    expect(await p.myAccount(workerContext(U))).toMatchObject({ payoutsEnabled: true });
+    expect(s.seen.map((r) => [r.method, new URL(r.url).pathname])).toEqual([
+      ['POST', '/api/v1/accounts'],
+      ['GET', '/api/v1/accounts/me'],
+    ]);
+    const t = await claims(s.seen[0]!, 'payments');
+    expect(t.userId).toBe(U);
+    expect(t.tenantId ?? null).toBeNull();
+    expect(t.scopes).toEqual(expect.arrayContaining(['payments:read', 'payments:write']));
+  });
+
+  it('an onboarding link that is not https on stripe.com is rejected by the contract', async () => {
+    for (const onboardingUrl of ['javascript:alert(1)', 'http://connect.stripe.com/x', 'https://stripe.com.evil.test/x', 'https://evil.test/connect.stripe.com']) {
+      const s = fakeServer(() => Response.json({ onboardingUrl }));
+      const p = paymentsClient({ baseUrl: 'https://pay.test', privateKeyPem: priv, fetch: s.fetchImpl });
+      await expect(p.startOnboarding(workerContext(U))).rejects.toBeInstanceOf(ServiceUnavailableError);
+    }
   });
 });

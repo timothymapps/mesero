@@ -10,6 +10,7 @@ export default function MeLayout({ children }: { children: ReactNode }) {
     { href: '/me/hours', label: esPR.me.nav.hours },
     { href: '/me/profile', label: esPR.me.nav.profile },
     { href: '/me/notifications', label: esPR.me.nav.notifications },
+    { href: '/me/payouts', label: esPR.me.nav.payouts },
   ];
   return (
     <div className="flex flex-col gap-6">
