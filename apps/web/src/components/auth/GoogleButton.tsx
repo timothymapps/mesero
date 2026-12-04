@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { authClient } from 'lib/auth/client';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { safeNext } from './safe-next';
 
 type GoogleButtonProps = {
@@ -38,12 +39,13 @@ export function GoogleButton({ next, disabled = false }: GoogleButtonProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <button
+      <Button
         type="button"
+        size="lg"
         onClick={handleClick}
         disabled={pending || disabled}
         aria-busy={pending}
-        className="flex w-full items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full"
       >
         {pending ? (
           <>
@@ -53,9 +55,9 @@ export function GoogleButton({ next, disabled = false }: GoogleButtonProps) {
         ) : (
           <span>{esPR.auth.google.cta}</span>
         )}
-      </button>
+      </Button>
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

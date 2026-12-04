@@ -7,6 +7,7 @@ export const esPR = {
     home: 'Inicio',
     gigs: 'Gigs',
     about: 'Sobre nosotros',
+    howItWorks: 'Cómo funciona',
     login: 'Iniciar sesión',
     account: 'Mi cuenta',
     signOut: 'Cerrar sesión',
@@ -98,9 +99,14 @@ export const esPR = {
   },
   auth: {
     metaTitle: 'Iniciar sesión',
-    title: 'Inicia sesión',
+    title: 'Iniciar sesión',
     subtitle: 'Continúa a tu cuenta de MeseroPR.',
     or: 'o',
+    destination: {
+      legend: '¿Qué buscas hoy?',
+      gigs: 'Busco turnos',
+      restaurant: 'Tengo un restaurante',
+    },
     google: {
       cta: 'Continuar con Google',
       pending: 'Conectando con Google…',

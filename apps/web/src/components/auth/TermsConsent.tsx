@@ -21,12 +21,12 @@ export function TermsConsent({ checked, onChange }: TermsConsentProps) {
   }
 
   return (
-    <label className="flex items-start gap-3 text-sm text-gray-700">
+    <label className="flex items-start gap-3 text-sm text-ink">
       <input
         type="checkbox"
         checked={checked}
         onChange={handleChange}
-        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-gray-900 focus:ring-2 focus:ring-gray-900"
+        className="mt-0.5 size-5 shrink-0 rounded-[4px] border-2 border-input accent-cobalt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
       />
       <span>
         {esPR.legal.consent.labelStart}
@@ -34,7 +34,7 @@ export function TermsConsent({ checked, onChange }: TermsConsentProps) {
           href="/terminos"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-gray-900 underline underline-offset-2"
+          className="font-semibold text-ink underline underline-offset-2 hover:text-cobalt"
         >
           {esPR.legal.consent.terms}
         </a>
@@ -43,7 +43,7 @@ export function TermsConsent({ checked, onChange }: TermsConsentProps) {
           href="/privacidad"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-gray-900 underline underline-offset-2"
+          className="font-semibold text-ink underline underline-offset-2 hover:text-cobalt"
         >
           {esPR.legal.consent.privacy}
         </a>
