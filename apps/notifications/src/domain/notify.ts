@@ -1,0 +1,148 @@
+// The notification pipeline (T700).
+//
+// handleEvent: one inbound event → zero or more Delivery rows, inside consumeOnce (a redelivered event id
+//   changes nothing). For each recipient, ONE channel is chosen: the first of PUSH, SMS that the user has not
+//   switched off and can be reached on. Nobody reachable → a SKIPPED row, so the attempt is visible and deduped.
+//   The (eventId, userId, channel) unique key is the second dedupe line. Non-urgent messages created inside the
+//   user's quiet hours get send_after = the end of the window.
+// core.user.phone_verified is the only phone input: it upserts SmsContact and is never echoed anywhere.
+//
+// sendDue: the cron sender. Claims due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (send_after moves
+//   forward while a send is in flight), sends outside the transaction, then marks SENT, retries with backoff,
+//   or FAILED after MAX_ATTEMPTS. A crash mid-send means at most one extra attempt after the lease.
+import { consumeOnce, type ConsumeResult } from '@mesero/events';
+import { EVENT_PAYLOADS, type EventEnvelope } from '@mesero/contracts';
+import type { Channel, ChannelName } from '../channels/channel';
+import type { Prisma, PrismaClient } from '../generated/prisma/client';
+import { schemaOf } from '../lib/db';
+import { notificationsEventsDb } from '../lib/events';
+import { sendAfter } from './quiet-hours';
+import { notificationsFor, type Message } from './templates';
+
+/** Order of preference: push first (free, instant), SMS as the fallback. Email is not a channel yet. */
+export const CHANNEL_ORDER: readonly ChannelName[] = ['PUSH', 'SMS'];
+export const MAX_ATTEMPTS = 5;
+export const LEASE_MS = 5 * 60_000;
+export const SEND_BATCH = 50;
+
+export interface NotifyDeps {
+  prisma: PrismaClient;
+  channels: Partial<Record<ChannelName, Channel>>;
+  now: () => Date;
+}
+
+/** Applies one event. 'ignored' for types that notify nobody (and are not the phone event). */
+export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promise<ConsumeResult | 'ignored'> {
+  const db = notificationsEventsDb(deps.prisma);
+  if (event.type === 'core.user.phone_verified') {
+    const p = EVENT_PAYLOADS['core.user.phone_verified'].parse(event.data);
+    return consumeOnce(db, event, async (tx) => {
+      await tx.smsContact.upsert({
+        where: { userId: p.userId },
+        // A new number is a fresh consent: opting out was for the old one.
+        create: { userId: p.userId, phoneE164: p.phoneE164, version: event.aggregateVersion },
+        update: { phoneE164: p.phoneE164, optedOut: false, version: event.aggregateVersion },
+      });
+    });
+  }
+
+  const notifications = notificationsFor(event);
+  if (notifications.length === 0) return 'ignored';
+
+  // Channel choice reads other tables (subscriptions, contacts), so it happens before the transaction.
+  const now = deps.now();
+  const rows: Prisma.DeliveryCreateManyInput[] = [];
+  for (const n of notifications) {
+    const choice = await chooseChannel(deps, n.userId);
+    rows.push({
+      userId: n.userId,
+      eventId: event.id,
+      template: n.message.template,
+      title: n.message.title,
+      body: n.message.body,
+      url: n.message.url,
+      urgent: n.message.urgent,
+      channel: choice?.channel ?? 'PUSH',
+      status: choice ? ('PENDING' as const) : ('SKIPPED' as const),
+      error: choice ? null : 'NO_CHANNEL',
+      sendAfter: choice && !n.message.urgent ? sendAfter(now, choice.quiet) : now,
+      createdAt: now,
+    });
+  }
+  return consumeOnce(db, event, async (tx) => {
+    await tx.delivery.createMany({ data: rows, skipDuplicates: true });
+  });
+}
+
+interface Choice {
+  channel: ChannelName;
+  quiet: { quietStart: number | null; quietEnd: number | null; timezone: string } | null;
+}
+
+async function chooseChannel(deps: NotifyDeps, userId: string): Promise<Choice | null> {
+  const prefs = await deps.prisma.preference.findMany({ where: { userId } });
+  for (const name of CHANNEL_ORDER) {
+    const channel = deps.channels[name];
+    if (!channel) continue;
+    const pref = prefs.find((p) => p.channel === name);
+    if (pref && !pref.enabled) continue;
+    if (!(await channel.available(userId))) continue;
+    return { channel: name, quiet: pref ?? prefs[0] ?? null };
+  }
+  return null;
+}
+
+export interface SendSummary {
+  sent: number;
+  retried: number;
+  failed: number;
+}
+
+/** Sends the due deliveries (at most `limit`). */
+export async function sendDue(deps: NotifyDeps, limit = SEND_BATCH): Promise<SendSummary> {
+  const now = deps.now();
+  const table = `"${schemaOf(deps.prisma)}"."delivery"`;
+  const claimed = await deps.prisma.$transaction(async (tx) => {
+    const due = await tx.$queryRawUnsafe<{ id: string }[]>(
+      `SELECT id FROM ${table} WHERE status = 'PENDING' AND send_after <= $1
+       ORDER BY send_after, id LIMIT $2 FOR UPDATE SKIP LOCKED`,
+      now,
+      limit,
+    );
+    if (due.length === 0) return [];
+    const ids = due.map((d) => d.id);
+    await tx.delivery.updateMany({
+      where: { id: { in: ids } },
+      data: { attempts: { increment: 1 }, sendAfter: new Date(now.getTime() + LEASE_MS) },
+    });
+    return tx.delivery.findMany({ where: { id: { in: ids } } });
+  });
+
+  const summary: SendSummary = { sent: 0, retried: 0, failed: 0 };
+  for (const d of claimed) {
+    const channel = deps.channels[d.channel as ChannelName];
+    const message: Message = { template: d.template, title: d.title, body: d.body, url: d.url ?? '/', urgent: d.urgent };
+    let result: Awaited<ReturnType<Channel['send']>>;
+    try {
+      result = channel ? await channel.send(d.userId, message) : { ok: false, retryable: false, error: 'CHANNEL_NOT_CONFIGURED' };
+    } catch (e) {
+      result = { ok: false, retryable: true, error: e instanceof Error ? e.name : 'SEND_ERROR' };
+    }
+    if (result.ok) {
+      await deps.prisma.delivery.update({ where: { id: d.id }, data: { status: 'SENT', error: null } });
+      summary.sent++;
+    } else if (result.retryable && d.attempts < MAX_ATTEMPTS) {
+      // Backoff: 1, 2, 4, 8 minutes after attempts 1..4.
+      const wait = 60_000 * 2 ** (d.attempts - 1);
+      await deps.prisma.delivery.update({
+        where: { id: d.id },
+        data: { error: result.error.slice(0, 200), sendAfter: new Date(now.getTime() + wait) },
+      });
+      summary.retried++;
+    } else {
+      await deps.prisma.delivery.update({ where: { id: d.id }, data: { status: 'FAILED', error: result.error.slice(0, 200) } });
+      summary.failed++;
+    }
+  }
+  return summary;
+}

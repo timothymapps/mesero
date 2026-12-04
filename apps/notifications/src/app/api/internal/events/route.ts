@@ -1,0 +1,23 @@
+// Inbound events from QStash (T700). Signature verified (current + next key, subject = this URL); fails closed.
+// Every event goes through the notification pipeline; types that notify nobody are acknowledged and ignored.
+import { eventsIngestRoute, verifyQStashSignature } from '@mesero/events';
+import { handleEvent } from '../../../../domain/notify';
+import { notifyDeps } from '../../../../lib/deps';
+import { env } from '../../../../lib/env';
+
+export const dynamic = 'force-dynamic';
+
+export const POST = eventsIngestRoute({
+  verify: async (req, body) => {
+    const cfg = env();
+    if (!cfg.QSTASH_CURRENT_SIGNING_KEY || !cfg.QSTASH_NEXT_SIGNING_KEY) throw new Error('QStash signing keys missing');
+    await verifyQStashSignature({
+      signature: req.headers.get('upstash-signature'),
+      body,
+      currentSigningKey: cfg.QSTASH_CURRENT_SIGNING_KEY,
+      nextSigningKey: cfg.QSTASH_NEXT_SIGNING_KEY,
+      url: `${cfg.APP_URL.replace(/\/$/, '')}/api/internal/events`,
+    });
+  },
+  handle: (event) => handleEvent(notifyDeps(), event),
+});
