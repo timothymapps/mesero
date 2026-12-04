@@ -70,7 +70,8 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(workerContext(U).scopes.some((s) => s.startsWith('postings:'))).toBe(false);
     expect(workerContext(U).scopes).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
     expect(restaurantScopes('MANAGER')).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
-    expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:'))).toBe(false);
+    expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:') || s.startsWith('ratings:'))).toBe(false);
+    expect(workerContext(U).scopes).not.toContain('matches:write');
     // Only Marketplace may book a gig shift.
     expect([...restaurantScopes('OWNER'), ...workerContext(U).scopes]).not.toContain('shifts:book');
     expect(workerContext(U).scopes).not.toContain('search:read');
@@ -343,6 +344,101 @@ describe('marketplace postings client', () => {
     const t = await claims(s.seen[0]!, 'marketplace');
     expect(t.tenantId).toBe(R);
     expect(t.scopes).toContain('postings:write');
+  });
+});
+
+describe('marketplace ratings, blocks and reports client (T611)', () => {
+  const MATCH = '00000000-0000-4000-8000-000000000031';
+  const OTHER_WORKER = '00000000-0000-4000-8000-0000000000e2';
+  const RATING = {
+    id: '00000000-0000-4000-8000-0000000000b1',
+    matchId: MATCH,
+    raterRole: 'WORKER',
+    stars: 4,
+    comment: null,
+    createdAt: '2027-03-06T04:00:00.000Z',
+  };
+  const BLOCK = { userId: U, restaurantId: R, blockedBy: 'WORKER', createdAt: '2027-03-01T12:00:00.000Z' };
+
+  it('rate POSTs the body to /ratings with ratings:write, and parses the rating', async () => {
+    const s = fakeServer(() => Response.json(RATING, { status: 201 }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const res = await mp.rate(workerContext(U), { matchId: MATCH, stars: 4 });
+    expect(res).toEqual(RATING);
+    expect(s.seen[0]!.method).toBe('POST');
+    expect(new URL(s.seen[0]!.url).pathname).toBe('/api/v1/ratings');
+    expect(await s.seen[0]!.json()).toEqual({ matchId: MATCH, stars: 4 });
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.userId).toBe(U);
+    expect(t.tenantId).toBeNull();
+    expect(t.scopes).toContain('ratings:write');
+  });
+
+  it('ratingsForMatch GETs /ratings?matchId= and parses the list', async () => {
+    const s = fakeServer(() => Response.json([RATING]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.ratingsForMatch(workerContext(U), MATCH)).resolves.toEqual([RATING]);
+    expect(s.seen[0]!.method).toBe('GET');
+    expect(Object.fromEntries(new URL(s.seen[0]!.url).searchParams)).toEqual({ matchId: MATCH });
+  });
+
+  it('a rating response that breaks its contract is not passed on', async () => {
+    const s = fakeServer(() => Response.json([{ ...RATING, stars: 9 }]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.ratingsForMatch(workerContext(U), MATCH)).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+
+  it('blockRestaurant is the worker side: user-level profile:write, body { restaurantId }', async () => {
+    const s = fakeServer(() => Response.json(BLOCK, { status: 201 }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.blockRestaurant(workerContext(U), R)).resolves.toEqual(BLOCK);
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/blocks');
+    expect(await s.seen[0]!.json()).toEqual({ restaurantId: R });
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBeNull();
+    expect(t.scopes).toContain('profile:write');
+  });
+
+  it('blockWorker is the restaurant side: POST /blocks/restaurant with the tenant and postings:write', async () => {
+    const s = fakeServer(() => Response.json({ ...BLOCK, userId: U, blockedBy: 'RESTAURANT' }, { status: 201 }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await mp.blockWorker(restaurantContext({ userId: U, restaurantId: R, role: 'MANAGER' }), U);
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/blocks/restaurant');
+    expect(await s.seen[0]!.json()).toEqual({ workerUserId: U });
+    const t = await claims(s.seen[0]!, 'marketplace');
+    expect(t.tenantId).toBe(R);
+    expect(t.scopes).toEqual(expect.arrayContaining(['profile:write', 'postings:write']));
+  });
+
+  it('unblockRestaurant and unblockWorker DELETE /blocks with their own query key and return { removed }', async () => {
+    const s = fakeServer(() => Response.json({ removed: true }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.unblockRestaurant(workerContext(U), R)).resolves.toEqual({ removed: true });
+    await expect(mp.unblockWorker(restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' }), U)).resolves.toEqual({ removed: true });
+    expect(s.seen[0]!.method).toBe('DELETE');
+    expect(Object.fromEntries(new URL(s.seen[0]!.url).searchParams)).toEqual({ restaurantId: R });
+    expect(Object.fromEntries(new URL(s.seen[1]!.url).searchParams)).toEqual({ workerUserId: U });
+  });
+
+  it('listBlocks sends the side as a query value and parses the list', async () => {
+    const s = fakeServer(() => Response.json([BLOCK]));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.listBlocks(workerContext(U), 'worker')).resolves.toEqual([BLOCK]);
+    expect(new URL(s.seen[0]!.url).searchParams.get('side')).toBe('worker');
+  });
+
+  it('report POSTs one target to /reports and returns only id and createdAt', async () => {
+    const s = fakeServer(() => Response.json({ id: 'r1', createdAt: '2027-03-06T04:00:00.000Z' }, { status: 201 }));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.report(workerContext(U), { restaurantId: R, reason: 'Pagos tardíos' })).resolves.toEqual({ id: 'r1', createdAt: '2027-03-06T04:00:00.000Z' });
+    expect(s.seen[0]!.url).toBe('https://mp.test/api/v1/reports');
+    expect(await s.seen[0]!.json()).toEqual({ restaurantId: R, reason: 'Pagos tardíos' });
+  });
+
+  it('a 429 on report is a ServiceError RATE_LIMITED the caller can show', async () => {
+    const s = fakeServer(() => problem(429, 'RATE_LIMITED'));
+    const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    await expect(mp.report(workerContext(U), { subjectUserId: OTHER_WORKER, reason: 'x' })).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
   });
 });
 

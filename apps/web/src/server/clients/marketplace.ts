@@ -1,8 +1,12 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RespondOfferResult, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
 type In<T> = T extends { _input: infer I } ? I : never;
+
+/** DELETE /blocks answers `{ removed }`; there is no contract schema for it, so the client checks the shape here. */
+const Removed = z.object({ removed: z.boolean() });
 
 export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
   const c: ServiceConfig = { ...cfg, service: 'marketplace' };
@@ -64,8 +68,35 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
       callService(c, ctx, { method: 'POST', path: `/offers/${encodeURIComponent(id)}/respond`, json: { action }, schema: RespondOfferResult }),
     listOffers: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: OfferStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/offers', query: { role: q.role, status: q.status }, schema: OfferDto.array() }),
+    /** Owner/manager (restaurantContext): the booked shift was worked. Body optional (minutes adjustment + reason). */
+    completeMatch: (ctx: CallContext, id: string, body: { confirmedMinutes?: number; adjustmentReason?: string } = {}) =>
+      callService(c, ctx, { method: 'POST', path: `/matches/${encodeURIComponent(id)}/complete`, json: body, schema: MatchDto }),
     listMatches: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: MatchStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/matches', query: { role: q.role, status: q.status }, schema: MatchDto.array() }),
+    /** Either party (ratings:write) rates a COMPLETED or PAID match; a second call within 24 h edits the rating. */
+    rate: (ctx: CallContext, body: In<typeof CreateRatingBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/ratings', json: body, schema: RatingDto }),
+    /** The match's ratings, for its two parties only (404 to anyone else). Each rating names its side by role. */
+    ratingsForMatch: (ctx: CallContext, matchId: string) =>
+      callService(c, ctx, { method: 'GET', path: '/ratings', query: { matchId }, schema: RatingDto.array() }),
+    /** Worker (workerContext): block a restaurant. Idempotent. Expires the pending offers between the two. */
+    blockRestaurant: (ctx: CallContext, restaurantId: string) =>
+      callService(c, ctx, { method: 'POST', path: '/blocks', json: { restaurantId }, schema: BlockDto }),
+    /** Restaurant (restaurantContext, postings:write): block a worker for the token's restaurant. */
+    blockWorker: (ctx: CallContext, workerUserId: string) =>
+      callService(c, ctx, { method: 'POST', path: '/blocks/restaurant', json: { workerUserId }, schema: BlockDto }),
+    /** Removes the worker's own block of a restaurant. A block the restaurant made is not removable here ({ removed: false }). */
+    unblockRestaurant: (ctx: CallContext, restaurantId: string) =>
+      callService(c, ctx, { method: 'DELETE', path: '/blocks', query: { restaurantId }, schema: Removed }),
+    /** Removes the restaurant's own block of a worker (restaurantContext). */
+    unblockWorker: (ctx: CallContext, workerUserId: string) =>
+      callService(c, ctx, { method: 'DELETE', path: '/blocks', query: { workerUserId }, schema: Removed }),
+    /** The caller's own blocks: `worker` for the worker's blocks, `restaurant` for the token's restaurant (postings:write). */
+    listBlocks: (ctx: CallContext, side: 'worker' | 'restaurant') =>
+      callService(c, ctx, { method: 'GET', path: '/blocks', query: { side }, schema: BlockDto.array() }),
+    /** Report a worker or a restaurant: exactly one target. Write-only; 429 after five in a day. */
+    report: (ctx: CallContext, body: In<typeof CreateReportBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/reports', json: body, schema: ReportDto }),
     /** Owner/manager (restaurantContext, search:read + postings:write): ranked workers for one of its open postings (T606, FILL_GAPS). */
     recommendGaps: (ctx: CallContext, postingId: string) =>
       callService(c, ctx, { method: 'GET', path: `/recommendations/gaps/${encodeURIComponent(postingId)}`, schema: RankedWorkerDto.array() }),

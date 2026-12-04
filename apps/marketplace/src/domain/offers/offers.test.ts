@@ -8,6 +8,7 @@ import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestD
 import { MarketplaceError } from '../../server/errors';
 import {
   createApplication,
+  completeMatch,
   createOffer,
   expireOffers,
   listMatches,
@@ -245,5 +246,19 @@ run('offers and matches (real Postgres)', () => {
     await t.query(`UPDATE restaurant_public SET is_listed = false`);
     await t.query(`DELETE FROM block`);
     await expect(applyAs(W2)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('complete: owner only, after start, CONFIRMED → COMPLETED once, match.completed with minutes', async () => {
+    const o = await offerTo(W1);
+    const { match } = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    await expect(completeMatch(deps, owner, match!.id, {})).rejects.toMatchObject({ code: 'CONFLICT' }); // not started
+    const after = { ...deps, now: () => new Date('2027-03-06T04:00:00.000Z') };
+    await expect(completeMatch(after, worker(W1), match!.id, {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(completeMatch(after, owner, match!.id, { confirmedMinutes: 240 })).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect((await completeMatch(after, owner, match!.id, {})).status).toBe('COMPLETED');
+    expect((await completeMatch(after, owner, match!.id, {})).status).toBe('COMPLETED');
+    expect(await events('marketplace.match.completed')).toBe(1);
+    const payload = (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.match.completed'`)).rows[0].payload as { data: { confirmedMinutes: number } };
+    expect(JSON.stringify(payload)).toContain('"confirmedMinutes":300');
   });
 });

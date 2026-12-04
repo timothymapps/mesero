@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Cents, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
-import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, TimeBand, TipPolicy } from '../enums';
+import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
 const Rating = z.number().min(1).max(5).nullable();
 const Message = z.string().max(500);
@@ -173,6 +173,27 @@ export const CreateReportBody = z.object({
   reason: z.string().trim().min(1).max(1000),
 });
 
+/** A rating as its parties see it. The rater is named by role only, never by user id. */
+export const RatingDto = z.object({
+  id: Id,
+  matchId: Id,
+  raterRole: RaterRole,
+  stars: z.number().int().min(1).max(5),
+  comment: z.string().max(1000).nullable(),
+  createdAt: IsoDateTime,
+});
+/** A block: `blockedBy` is the side that created it; only that side can remove it. */
+export const BlockDto = z.object({
+  userId: Id,
+  restaurantId: Id,
+  blockedBy: z.enum(['WORKER', 'RESTAURANT']),
+  createdAt: IsoDateTime,
+});
+/** Restaurant side: block a worker (the restaurant is the token's tenant). */
+export const RestaurantBlockBody = z.object({ workerUserId: Id });
+/** Reports are write-only: the reporter gets back the id and time, nothing else. */
+export const ReportDto = z.object({ id: Id, createdAt: IsoDateTime });
+
 export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
 export type PostingDto = z.infer<typeof PostingDto>;
 export type GigsQuery = z.infer<typeof GigsQuery>;
@@ -184,3 +205,6 @@ export type OfferDto = z.infer<typeof OfferDto>;
 export type MatchDto = z.infer<typeof MatchDto>;
 export type RespondOfferResult = z.infer<typeof RespondOfferResult>;
 export type CompleteMatchBody = z.infer<typeof CompleteMatchBody>;
+export type RatingDto = z.infer<typeof RatingDto>;
+export type BlockDto = z.infer<typeof BlockDto>;
+export type ReportDto = z.infer<typeof ReportDto>;
