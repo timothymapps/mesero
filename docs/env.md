@@ -27,6 +27,7 @@ Preview separately; mark **Sensitive** ones as Sensitive in Vercel. `SERVICE_NAM
 | `QSTASH_TOKEN` | ● | ● | ● | ● | ● | ● | yes | if `EVENT_BUS=qstash` |  |
 | `QSTASH_CURRENT_SIGNING_KEY` | ● | ● | ● | ● | ● | ● | yes | if `EVENT_BUS=qstash` |  |
 | `QSTASH_NEXT_SIGNING_KEY` | ● | ● | ● | ● | ● | ● | yes | if `EVENT_BUS=qstash` |  |
+| `QSTASH_URL` | ● | ● | ● | ● | ● | ● |  |  |  |
 | `DATABASE_URL` | ● | ● | ● | ● | ● | ● | yes | yes |  |
 | `DIRECT_URL` | ● | ● | ● | ● | ● | ● | yes | yes |  |
 | `BETTER_AUTH_SECRET` | ● |  |  |  |  |  | yes | yes |  |

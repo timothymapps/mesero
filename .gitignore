@@ -64,3 +64,6 @@ apps/*/src/generated/
 # Playwright (T527)
 test-results/
 playwright-report/
+
+# Local demo (scripts/demo): generated keys, secrets and logs
+.demo/

@@ -36,6 +36,7 @@
 | `CRON_SECRET` | shared secret that scheduled routes require |
 | `EVENT_BUS` | `qstash` \| `memory` |
 | `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | when `EVENT_BUS=qstash` |
+| `QSTASH_URL` | optional | QStash API base URL. Unset in deployed environments (https://qstash.upstash.io); the local demo points it at its relay (`scripts/demo`). |
 
 ## Per app
 | App | Variables |

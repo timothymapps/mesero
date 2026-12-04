@@ -37,6 +37,8 @@ export interface EnvVars {
   QSTASH_TOKEN?: string;
   QSTASH_CURRENT_SIGNING_KEY?: string;
   QSTASH_NEXT_SIGNING_KEY?: string;
+  /** QStash API base URL. Unset = https://qstash.upstash.io. Local dev points it at a relay (scripts/demo). */
+  QSTASH_URL?: string;
 
   // Product switches
   PLATFORM_FEE_ENABLED: boolean;
@@ -120,6 +122,7 @@ const SHARED_VARS = [
   "QSTASH_TOKEN",
   "QSTASH_CURRENT_SIGNING_KEY",
   "QSTASH_NEXT_SIGNING_KEY",
+  "QSTASH_URL",
 ] as const satisfies readonly (keyof EnvVars)[];
 
 const DB_VARS = ["DATABASE_URL", "DIRECT_URL"] as const satisfies readonly (keyof EnvVars)[];
@@ -340,6 +343,7 @@ const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   QSTASH_TOKEN: secret({ when: "EVENT_BUS", is: "qstash" }),
   QSTASH_CURRENT_SIGNING_KEY: secret({ when: "EVENT_BUS", is: "qstash" }),
   QSTASH_NEXT_SIGNING_KEY: secret({ when: "EVENT_BUS", is: "qstash" }),
+  QSTASH_URL: url(),
 
   PLATFORM_FEE_ENABLED: bool("false"),
   PLATFORM_FEE_BPS: int(0, 0, 10000),
