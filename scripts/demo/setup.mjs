@@ -55,6 +55,23 @@ async function secrets() {
   return s;
 }
 
+/**
+ * Your Stripe TEST keys, if you pasted them into .demo/stripe.env (git-ignored; see DEMO.md §5). Only these names
+ * are read; anything else in the file is ignored. Live keys are refused here as well as by @mesero/env.
+ */
+const STRIPE_NAMES = ['STRIPE_SECRET_KEY', 'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_CONNECT_WEBHOOK_SECRET'];
+export function stripeKeys() {
+  const file = join(demoDir, 'stripe.env');
+  if (!existsSync(file)) return {};
+  const out = {};
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.+?)\s*$/);
+    if (m && STRIPE_NAMES.includes(m[1]) && !m[2].startsWith('<')) out[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+  if (Object.values(out).some((v) => /^(sk|rk|pk)_live_/.test(v))) throw new Error('.demo/stripe.env holds a LIVE key; the demo uses test mode only');
+  return out;
+}
+
 /** The full environment for one app. Values not set here fall through to the app's own .env files (Next/dotenv
  * never override variables that are already set), e.g. your local Google OAuth client for web. */
 export function envFor(app, s) {
@@ -100,6 +117,12 @@ export function envFor(app, s) {
       STRIPE_PRICE_ID_LARGE: 'price_demo_large',
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: s.vapid.publicKey,
     });
+  }
+  // Real Stripe test keys replace the placeholders when present (web and payments only).
+  if (app === 'web' || app === 'payments') {
+    const k = stripeKeys();
+    for (const name of STRIPE_NAMES) if (k[name] && name in env) env[name] = k[name];
+    if (app === 'web' && k.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = k.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
   }
   if (app === 'calendar') env.FEED_TOKEN_PEPPER = s.feedPepper;
   if (app === 'notifications') {

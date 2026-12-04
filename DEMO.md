@@ -108,13 +108,23 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 
 ## 5. Unblocking payments (Stripe test mode)
 
-You paste the keys; they never go through chat:
-- `apps/web/.env.local`: `STRIPE_SECRET_KEY=sk_test_…`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`
-- `apps/payments/.env`: `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_WEBHOOK_SECRET` (from
-  `stripe listen --forward-to localhost:3005/api/webhooks/stripe`) and `STRIPE_CONNECT_WEBHOOK_SECRET` (from a
-  second `stripe listen --forward-connect-to localhost:3005/api/webhooks/stripe-connect`)
-- `scripts/demo/setup.mjs` currently forces placeholder Stripe values; it must stop overriding them when real
-  test keys are present (small change, to do when the keys are in).
+Everything goes in one git-ignored file, `.demo/stripe.env` (a template with `<...>` placeholders is created for
+you). The demo passes those values to web and payments only; live keys (`sk_live_`, `rk_live_`, `pk_live_`) are
+refused. You paste the values; they never go through chat.
+
+1. Stripe dashboard → switch to **Test mode** (or a sandbox).
+2. **Developers → API keys**: copy the *Publishable key* (`pk_test_…`) and reveal the *Secret key* (`sk_test_…`)
+   into `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` and `STRIPE_SECRET_KEY`.
+3. **Connect**: payouts use Express accounts, so Connect must be set up on the account in test mode
+   (Connect → Get started; platform profile; in test mode no real business details are needed).
+4. **Webhooks** need the Stripe CLI (`winget install Stripe.StripeCLI`, then `stripe login`). Run, and keep running:
+   `stripe listen --forward-to localhost:3005/api/webhooks/stripe --forward-connect-to localhost:3005/api/webhooks/stripe-connect`
+   It prints one `whsec_…` signing secret; it goes in **both** `STRIPE_WEBHOOK_SECRET` and
+   `STRIPE_CONNECT_WEBHOOK_SECRET`. To write it without showing it:
+   `stripe listen --print-secret` gives just the secret.
+5. Restart the demo (`node scripts/demo/run.mjs`). Subscription price ids stay placeholders: the subscription is off.
+6. Test data: card `4242 4242 4242 4242`, any future date, any CVC; Connect onboarding in test mode accepts the
+   test values Stripe pre-fills (e.g. SSN `000-00-0000`, phone code `000000`).
 
 ## 6. Run log
 
