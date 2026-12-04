@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { MatchDto, OfferDto, page, PostingDto, RespondOfferResult, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RespondOfferResult, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
 type In<T> = T extends { _input: infer I } ? I : never;
@@ -66,6 +66,12 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
       callService(c, ctx, { method: 'GET', path: '/offers', query: { role: q.role, status: q.status }, schema: OfferDto.array() }),
     listMatches: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: MatchStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/matches', query: { role: q.role, status: q.status }, schema: MatchDto.array() }),
+    /** Owner/manager (restaurantContext, search:read + postings:write): ranked workers for one of its open postings (T606, FILL_GAPS). */
+    recommendGaps: (ctx: CallContext, postingId: string) =>
+      callService(c, ctx, { method: 'GET', path: `/recommendations/gaps/${encodeURIComponent(postingId)}`, schema: RankedWorkerDto.array() }),
+    /** Worker (workerContext, profile:read): ranked open postings for the caller (T606, PREFERENCES). */
+    recommendForMe: (ctx: CallContext) =>
+      callService(c, ctx, { method: 'GET', path: '/recommendations/for-me', schema: RankedPostingDto.array() }),
   };
 }
 
