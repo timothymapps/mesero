@@ -1,43 +1,45 @@
 /* Scheduler widget. Each tone pairs a colour with a non-colour signal (border style, weight, or the visible
-   tag text from strings.ts), so colour is never the only cue. Text pairs are chosen for WCAG AA (>= 4.5:1). */
-.msu-grid { display: grid; font: 14px/1.3 system-ui, sans-serif; color: #1b1f24; background: #fff; border: 1px solid #8a919c; }
-.msu-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid #d5d9df; }
+   tag text from strings.ts), so colour is never the only cue. Colours are the MeseroPR brand tokens (CSS variables
+   declared by apps/web src/styles/global.css, with the same values as fallbacks so the widget stands alone); their
+   text pairs are checked for WCAG AA (>= 4.5:1) by apps/web src/styles/tokens.test.ts. */
+.msu-grid { display: grid; font: 14px/1.3 system-ui, sans-serif; color: rgb(var(--foreground, 20 39 71)); background: rgb(var(--card, 255 255 255)); border: 1px solid rgb(var(--input, 129 118 107)); }
+.msu-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid rgb(var(--border, 229 217 202)); }
 .msu-header { min-height: 2.75rem; }
-.msu-rowheader { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 0 .5rem; background: #f3f5f8; font-weight: 600; }
-.msu-day { position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; padding: .25rem .5rem 1.25rem; border-left: 1px solid #d5d9df; overflow: hidden; }
+.msu-rowheader { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 0 .5rem; background: rgb(var(--muted, 245 233 219)); font-weight: 600; }
+.msu-day { position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; padding: .25rem .5rem 1.25rem; border-left: 1px solid rgb(var(--border, 229 217 202)); overflow: hidden; }
 .msu-ruler { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; }
-.msu-tick { position: absolute; top: 0; padding-left: 2px; border-left: 1px solid #8a919c; font-size: 10px; line-height: 1; color: #3b424c; white-space: nowrap; }
+.msu-tick { position: absolute; top: 0; padding-left: 2px; border-left: 1px solid rgb(var(--input, 129 118 107)); font-size: 10px; line-height: 1; color: rgb(var(--muted-foreground, 82 94 112)); white-space: nowrap; }
 .msu-track { position: relative; }
 .msu-cell { position: static; }
 .msu-shift {
   position: absolute; top: calc(var(--msu-lane, 0) * 2.25rem + .125rem); height: 2rem; overflow: hidden;
   display: flex; align-items: center; gap: .25rem; box-sizing: border-box; min-width: 0;
-  border: 1px solid #1f4e8c; border-radius: 4px; background: #dce8f8; color: #102a4c; text-align: left;
+  border: 1px solid rgb(var(--primary, 29 70 173)); border-radius: 4px; background: rgb(var(--status-open, 234 240 255)); color: rgb(var(--foreground, 20 39 71)); text-align: left;
   padding: 0 .25rem; white-space: nowrap; cursor: pointer; font: inherit;
 }
 .msu-shift .msu-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Keyboard focus (T524): raised above sibling lanes so the ring is never painted over by a neighbour. */
-.msu-shift:focus-visible { outline: 3px solid #f2a900; outline-offset: 1px; z-index: 4; }
+.msu-shift:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; z-index: 4; }
 /* Visually hidden, still read by screen readers: the key help text and the live region (T524). */
 .msu-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .msu-scheduler { position: relative; }
-.msu-confirm { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; padding: 10px 12px; border: 2px solid #b3261e; border-radius: 6px; background: #fff; color: #1b1f24; font-size: 14px; }
+.msu-confirm { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; padding: 10px 12px; border: 2px solid rgb(var(--destructive, 191 34 43)); border-radius: 6px; background: rgb(var(--card, 255 255 255)); color: rgb(var(--foreground, 20 39 71)); font-size: 14px; }
 .msu-confirm-title { font-weight: 600; }
 .msu-confirm-text { flex: 1 1 12rem; margin: 0; }
-.msu-confirm button { padding: 6px 12px; border-radius: 4px; border: 1px solid #51606f; background: #fff; color: #1b1f24; font: inherit; cursor: pointer; }
-.msu-confirm .msu-confirm-yes { border-color: #b3261e; background: #b3261e; color: #fff; }
-.msu-confirm button:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+.msu-confirm button { padding: 6px 12px; border-radius: 4px; border: 1px solid rgb(var(--input, 129 118 107)); background: rgb(var(--card, 255 255 255)); color: rgb(var(--foreground, 20 39 71)); font: inherit; cursor: pointer; }
+.msu-confirm .msu-confirm-yes { border-color: rgb(var(--destructive, 191 34 43)); background: rgb(var(--destructive, 191 34 43)); color: rgb(var(--primary-foreground, 255 255 255)); }
+.msu-confirm button:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; }
 @media print { .msu-confirm { display: none; } }
 .msu-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 1; padding: 2px 3px; border: 1px solid currentColor; border-radius: 3px; }
 .msu-total { font-weight: 600; font-size: 12px; white-space: nowrap; }
-.msu-tone-gig { background: #e5f4e3; border-color: #2f6b29; color: #163a12; }
-.msu-tone-open { background: repeating-linear-gradient(45deg, #fff 0 4px, #eef1f5 4px 8px); border: 1px dashed #51606f; color: #1b1f24; }
-.msu-tone-draft { background: #f4f7fc; border-style: dotted; border-width: 2px; color: #102a4c; }
-.msu-tone-conflict { border: 2px solid #b3261e; background: #fbe3e1; color: #5c100c; }
-.msu-tone-cancelled { background: #eeeeee; border-color: #6b6b6b; color: #4a4a4a; }
+.msu-tone-gig { background: rgb(var(--status-confirmed, 231 244 236)); border-color: rgb(var(--status-confirmed-foreground, 33 96 68)); color: rgb(var(--status-confirmed-foreground, 33 96 68)); }
+.msu-tone-open { background: repeating-linear-gradient(45deg, rgb(var(--card, 255 255 255)) 0 4px, rgb(var(--muted, 245 233 219)) 4px 8px); border: 1px dashed rgb(var(--input, 129 118 107)); color: rgb(var(--foreground, 20 39 71)); }
+.msu-tone-draft { background: rgb(var(--status-pending, 255 240 207)); border-color: rgb(var(--status-pending-foreground, 118 74 13)); border-style: dotted; border-width: 2px; color: rgb(var(--status-pending-foreground, 118 74 13)); }
+.msu-tone-conflict { border: 2px solid rgb(var(--destructive, 191 34 43)); background: rgb(var(--status-cancelled, 251 233 232)); color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
+.msu-tone-cancelled { background: rgb(var(--muted, 245 233 219)); border-color: rgb(var(--input, 129 118 107)); color: rgb(var(--muted-foreground, 82 94 112)); }
 .msu-tone-cancelled .msu-label { text-decoration: line-through; }
 /* Read-only: lighter fill (dark text gains contrast on it) and a dashed outline of its own. */
-.msu-readonly { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .45); outline: 1px dashed #51606f; outline-offset: -4px; cursor: default; }
+.msu-readonly { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .45); outline: 1px dashed rgb(var(--input, 129 118 107)); outline-offset: -4px; cursor: default; }
 .msu-clip-start { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
 .msu-clip-end { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
 .msu-grid[aria-busy="true"] .msu-shift { cursor: progress; }
@@ -50,7 +52,7 @@
 .msu-handle::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 2px; background: currentColor; opacity: .6; }
 .msu-ghost {
   position: absolute; top: calc(.125rem); height: 2rem; box-sizing: border-box; padding: 0 .25rem;
-  border: 2px dashed #1f4e8c; border-radius: 4px; background: rgba(220, 232, 248, .6); color: #102a4c;
+  border: 2px dashed rgb(var(--primary, 29 70 173)); border-radius: 4px; background: rgb(var(--status-open, 234 240 255) / .6); color: rgb(var(--foreground, 20 39 71));
   font-size: 12px; line-height: 2rem; white-space: nowrap; overflow: hidden; pointer-events: none; z-index: 1;
 }
 .msu-pending { opacity: .75; cursor: progress; }
@@ -75,13 +77,13 @@
 
 /* Agenda (below 768 px): one section per day, tap to edit. Base look is :where() (zero specificity) so the
    msu-tone-* classes above still win. */
-.msu-agenda { font: 14px/1.3 system-ui, sans-serif; color: #1b1f24; background: #fff; }
-.msu-agenda-day { border-top: 1px solid #d5d9df; padding-bottom: .5rem; }
-.msu-agenda-day > h3 { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: 0; padding: .375rem .5rem; background: #f3f5f8; font-size: 15px; }
+.msu-agenda { font: 14px/1.3 system-ui, sans-serif; color: rgb(var(--foreground, 20 39 71)); background: rgb(var(--card, 255 255 255)); }
+.msu-agenda-day { border-top: 1px solid rgb(var(--border, 229 217 202)); padding-bottom: .5rem; }
+.msu-agenda-day > h3 { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: 0; padding: .375rem .5rem; background: rgb(var(--muted, 245 233 219)); font-size: 15px; }
 .msu-agenda-list { list-style: none; margin: 0; padding: 0 .5rem; display: grid; gap: .375rem; }
-.msu-agenda-empty { margin: 0; padding: .25rem .5rem; color: #3b424c; }
-:where(.msu-agenda-item) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid #1f4e8c; border-radius: 4px; background: #dce8f8; color: #102a4c; font: inherit; text-align: left; cursor: pointer; }
-.msu-agenda-item:focus-visible { outline: 3px solid #f2a900; outline-offset: 1px; }
+.msu-agenda-empty { margin: 0; padding: .25rem .5rem; color: rgb(var(--muted-foreground, 82 94 112)); }
+:where(.msu-agenda-item) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid rgb(var(--primary, 29 70 173)); border-radius: 4px; background: rgb(var(--status-open, 234 240 255)); color: rgb(var(--foreground, 20 39 71)); font: inherit; text-align: left; cursor: pointer; }
+.msu-agenda-item:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; }
 .msu-agenda-time { font-weight: 600; white-space: nowrap; }
 .msu-agenda-label { font-weight: 600; }
 .msu-agenda-who { flex: 1 1 auto; min-width: 0; }

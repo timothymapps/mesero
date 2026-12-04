@@ -2,30 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-    --foreground-rgb: 0, 0, 0;
-    --background-start-rgb: 214, 219, 220;
-    --background-end-rgb: 255, 255, 255;
+/* Brand tokens as shadcn/ui CSS variables (space-separated RGB channels, read as rgb(var(--x) / alpha)).
+   Source of truth: src/styles/tokens.ts; tokens.test.ts fails if the two drift. */
+@layer base {
+  :root {
+    --background: 255 247 234; /* canvas #FFF7EA */
+    --foreground: 20 39 71; /* ink #142747 */
+    --card: 255 255 255; /* surface #FFFFFF */
+    --card-foreground: 20 39 71;
+    --popover: 255 255 255;
+    --popover-foreground: 20 39 71;
+    --primary: 29 70 173; /* cobalt #1D46AD */
+    --primary-foreground: 255 255 255;
+    --primary-hover: 22 55 134; /* cobalt hover #163786 */
+    --secondary: 245 233 219; /* warm #F5E9DB */
+    --secondary-foreground: 20 39 71;
+    --muted: 245 233 219;
+    --muted-foreground: 82 94 112; /* muted ink #525E70 */
+    --accent: 245 233 219;
+    --accent-foreground: 20 39 71;
+    --destructive: 191 34 43; /* flag red #BF222B */
+    --destructive-foreground: 255 255 255;
+    --destructive-hover: 159 27 36; /* red hover #9F1B24 */
+    --marketing: 191 34 43;
+    --marketing-foreground: 255 255 255;
+    --marketing-hover: 159 27 36;
+    --border: 229 217 202; /* divider #E5D9CA */
+    --input: 129 118 107; /* control border #81766B */
+    --ring: 29 70 173;
+    --ink: 20 39 71;
+    --terracotta: 197 110 85; /* #C56E55, decoration only */
+    --status-open: 234 240 255; /* Abierto #EAF0FF / #1D46AD */
+    --status-open-foreground: 29 70 173;
+    --status-confirmed: 231 244 236; /* Confirmado #E7F4EC / #216044 */
+    --status-confirmed-foreground: 33 96 68;
+    --status-pending: 255 240 207; /* Pendiente #FFF0CF / #764A0D */
+    --status-pending-foreground: 118 74 13;
+    --status-cancelled: 251 233 232; /* Cancelado #FBE9E8 / #9B242A */
+    --status-cancelled-foreground: 155 36 42;
+    --radius: 10px;
+    --radius-panel: 16px;
+  }
+
+  /* Times line up in columns wherever they are marked up as <time>; elsewhere use `tabular-nums`. */
+  time {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --foreground-rgb: 255, 255, 255;
-        --background-start-rgb: 0, 0, 0;
-        --background-end-rgb: 0, 0, 0;
-    }
-}
-
-body {
-    color: rgb(var(--foreground-rgb));
-    background: linear-gradient(
-            to bottom,
-            transparent,
-            rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
-}
-
-.btnNormal {
-    @apply rounded-md bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
+/* Focus (style guide, Forms): 2 px cobalt outline, 2 px offset, on every focusable element. Unlayered and after the
+   utilities so it also beats the @tailwindcss/forms base rule (`[type='text']:focus { outline: transparent }`);
+   elements that opt out with a `focus*:outline-none` utility still win on specificity. */
+:focus-visible,
+[type]:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
 }
