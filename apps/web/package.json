@@ -19,7 +19,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.3.4",
+    "@hookform/resolvers": "^5.2.2",
     "@mesero/contracts": "workspace:*",
     "@mesero/env": "workspace:*",
     "@mesero/events": "workspace:*",
@@ -41,7 +41,7 @@
     "react-hook-form": "^7.51.0",
     "server-only": "^0.0.1",
     "stripe": "^23.2.0",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@mesero/eslint-config": "workspace:*",

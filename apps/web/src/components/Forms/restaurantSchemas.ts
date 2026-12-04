@@ -12,8 +12,8 @@ export type InviteRoleValue = (typeof INVITE_ROLES)[number];
 
 const msg = esPR.owner.validation;
 
-const townCodeSchema = z.enum(TOWN_CODES, { errorMap: () => ({ message: msg.townCode }) });
-const tipPolicySchema = z.enum(TIP_POLICIES, { errorMap: () => ({ message: msg.tipPolicy }) });
+const townCodeSchema = z.enum(TOWN_CODES, { error: msg.townCode });
+const tipPolicySchema = z.enum(TIP_POLICIES, { error: msg.tipPolicy });
 const nameSchema = z.string().trim().min(2, msg.name).max(120, msg.name);
 
 /** Form-level shape: strings only, so the react-hook-form input type equals the output type. */
@@ -60,5 +60,5 @@ export const updateRestaurantInputSchema = z
   .partial();
 
 export const createInviteInputSchema = z.object({
-  role: z.enum(INVITE_ROLES, { errorMap: () => ({ message: msg.role }) }).default('STAFF'),
+  role: z.enum(INVITE_ROLES, { error: msg.role }).default('STAFF'),
 });

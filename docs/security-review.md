@@ -8,7 +8,7 @@ Every check below lists what was looked at, what was found and its status.
 | # | Area | Result | Status |
 |---|------|--------|--------|
 | F1 | CSP / security headers | Web sent **no** CSP, framing, HSTS or nosniff headers | **Fixed** in T901 |
-| F2 | Dependencies (`zod` < 4.6.6, GHSA-mrhx-c7xc-m3w5) | Memory exhaustion on oversized constrained collections; no 3.x patch | **Being fixed**: user chose the zod 4 migration with array caps (2026-12-04) |
+| F2 | Dependencies (`zod` < 4.6.6, GHSA-mrhx-c7xc-m3w5) | Memory exhaustion on oversized constrained collections; no 3.x patch | **Fixed** (2026-12-04): zod 4.6.7 everywhere; every input array capped, enforced by a test |
 | F3 | Dependencies (dev/CLI only) | eslint chain (brace-expansion, flatted), vitest (esbuild, terser), Prisma CLI (lodash, effect) | Accepted: not in the runtime bundle |
 | F4 | ICS feed has no rate limit | Unguessable token, one indexed lookup per request | **Accepted** by the user (2026-12-04), with the Vercel WAF rule in `docs/deploy.md` |
 | F5 | `payments:admin` has no issuer | Admin dispute/write-off routes unreachable in practice | Accepted (recorded in T805); refunds via Stripe Dashboard |
@@ -95,16 +95,26 @@ Every `phoneNumber` / `phoneE164` reference outside tests was read:
 
 ## Dependency audit (`pnpm audit --prod`, 2026-12-04)
 
-17 advisories. Runtime-relevant: **zod** only (F2): `@mesero/contracts`, `@mesero/env` and `apps/web` use zod 3.22.4,
+17 advisories at review time. Runtime-relevant: **zod** only (F2, since fixed; see below): `@mesero/contracts`, `@mesero/env` and `apps/web` use zod 3.22.4,
 and the advisory is fixed only in 4.6.6. Exposure is bounded: Vercel caps function request bodies at 4.5 MB, server
 actions at 1 MB (Next default) and ICS uploads by the streamed cap. Most contract arrays (24, e.g. availability
 `rules`, `sharedWith`, profile `positions` / `townCodes`) have **no** `.max()`; adding caps is cheap hardening for
 the zod 4 card. Follow-up: migrate to zod 4 (contracts + env + web) and add array caps, as its own card. The rest (F3) come in through eslint, vitest and the
 Prisma CLI, which do not ship in the deployed functions.
 
+### F2 fix (2026-12-04)
+
+`@mesero/contracts`, `@mesero/env` and `apps/web` moved to zod 4.6.7 (`@hookform/resolvers` 5); every resolved
+`zod` in the lockfile is 4.6.7 and `pnpm audit --prod` no longer lists it (15 advisories left, all F3, dev-only).
+Behavior kept from zod 3 on purpose: `Uuid` and event ids use `z.guid()` (zod 4's `uuid()` is RFC-strict);
+notification `channels` is a `z.partialRecord` (an enum-keyed `z.record` is exhaustive in zod 4). The four uncapped
+input arrays (`PutProfileBody` positions, towns, days, bands) are capped at the number of distinct values, and
+`packages/contracts/src/input-caps.test.ts` fails if any `*Body` / `*Query` / `*Input` schema gains an uncapped
+array. The privacy walker was ported to zod 4 internals, with self-tests for every wrapper it must see through.
+
 ## Follow-ups
 
 1. Done 2026-12-04: F4 accepted; F2 goes to the zod 4 migration.
 2. T903: Vercel WAF rate-limit rule for `/api/feed/*` on calendar; confirm HSTS on the custom domain.
-3. zod 4 migration card, with `.max()` on contract input arrays.
+3. Done 2026-12-04: zod 4 migration with input array caps (F2).
 4. Live Stripe run: confirm the card form and 3-D Secure work under the CSP.

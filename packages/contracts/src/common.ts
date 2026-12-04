@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TOWN_CODES } from './municipios';
 
 export const Id = z.string().min(1).max(64);
-export const Uuid = z.string().uuid();
+export const Uuid = z.guid(); // any 8-4-4-4-12 hex id, as zod 3's uuid(); zod 4's uuid() is RFC-strict
 /** ISO-8601 UTC timestamp with offset, e.g. 2026-01-31T22:00:00.000Z. */
 export const IsoDateTime = z.string().datetime({ offset: true });
 /** Integer cents, never negative. */
@@ -18,7 +18,7 @@ export const TipNote = z.string().max(280);
 /** Start must be before end. Use with `.superRefine(startBeforeEnd)` on objects with startAt/endAt. */
 export function startBeforeEnd(v: { startAt?: string; endAt?: string }, ctx: z.RefinementCtx): void {
   if (v.startAt && v.endAt && Date.parse(v.startAt) >= Date.parse(v.endAt)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endAt'], message: 'endAt must be after startAt' });
+    ctx.addIssue({ code: 'custom', path: ['endAt'], message: 'endAt must be after startAt' });
   }
 }
 
@@ -53,7 +53,7 @@ export const Problem = z.object({
   status: z.number().int().min(400).max(599),
   detail: z.string().optional(),
   code: ErrorCode,
-  fields: z.record(z.string()).optional(),
+  fields: z.record(z.string(), z.string()).optional(),
 });
 export type Problem = z.infer<typeof Problem>;
 

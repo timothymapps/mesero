@@ -44,7 +44,7 @@ export const AvailabilityRuleInput = z
   ])
   .superRefine((r, ctx) => {
     if (r.kind === 'WEEKLY' && r.startMinute >= r.endMinute) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endMinute'], message: 'endMinute must be after startMinute' });
+      ctx.addIssue({ code: 'custom', path: ['endMinute'], message: 'endMinute must be after startMinute' });
     }
     if (r.kind === 'ONE_OFF') startBeforeEnd(r, ctx);
   });

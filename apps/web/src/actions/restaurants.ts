@@ -35,10 +35,12 @@ function parseId(value: unknown): string | null {
 }
 
 function invalid(error: z.ZodError): ActionFailure {
-  const raw = error.flatten().fieldErrors;
+  // Top-level field -> messages (what zod 3's flatten().fieldErrors gave), built from the issues directly.
   const fieldErrors: Record<string, string[]> = {};
-  for (const [field, messages] of Object.entries(raw)) {
-    if (messages && messages.length > 0) fieldErrors[field] = messages;
+  for (const issue of error.issues) {
+    const field = issue.path[0];
+    if (typeof field !== 'string') continue;
+    (fieldErrors[field] ??= []).push(issue.message);
   }
   return { ok: false, error: esPR.owner.errors.invalid, fieldErrors };
 }

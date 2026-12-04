@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Channel } from '../enums';
 
 export const NotificationPreferencesDto = z.object({
-  channels: z.record(Channel, z.boolean()),
+  channels: z.partialRecord(Channel, z.boolean()), // partial, as in zod 3 (an enum-keyed z.record is exhaustive in zod 4)
   quietHours: z
     .object({ startMinute: z.number().int().min(0).max(1439), endMinute: z.number().int().min(0).max(1439) })
     .nullable(),
