@@ -27,7 +27,8 @@ Each service has its own README under `apps/<service>/README.md` with its routes
 ### Target architecture
 
 Target architecture from the planning docs. It shows Core, Workforce, Calendar and Notifications. Marketplace and
-Payments are built now and follow the same rules, but this diagram does not show them.
+Payments are built now and follow the same rules, but this diagram does not show them (Marketplace consumes
+`calendar.availability.updated`, `core.restaurant.updated` and the payments events; see its README).
 
 ```mermaid
 flowchart TB
@@ -49,7 +50,7 @@ flowchart TB
     subgraph WF["apps/workforce (Vercel project 2)"]
         direction TB
         WFapi["REST API v1"]
-        WFdom["Shifts, availability, time off, swaps,<br/>conflict rules, recommendations"]
+        WFdom["Shifts, positions, time off, swaps,<br/>conflict rules"]
         WFout["Transactional outbox"]
     end
 
@@ -117,8 +118,8 @@ flowchart TB
     CALg <--> GCal
     CALproj -. "ICS feed URL" .-> Staff
     Staff -- "upload calendar" --> CALimp
-    CALimp -- "calendar.availability.updated" --> Bus
-    Bus -- "calendar.availability.updated" --> WFdom
+    CALimp --> CALproj
+    CALapi -- "calendar.availability.updated (to Marketplace)" --> Bus
     NOTrx --> NOTout
     NOTout -. "push / SMS" .-> Staff
     Contracts -.-> Core
@@ -146,7 +147,8 @@ stateDiagram-v2
     ENDED --> ACTIVE: rehired
     REJECTED --> [*]
     note right of ACTIVE
-        Phone number visible to the owner only
+        Phone visible to the owner
+        only with a live contact grant
         Every view is logged
     end note
     note right of ENDED

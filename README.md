@@ -82,7 +82,8 @@ psql -d neondb \
   -f infra/sql/02_role_passwords.sql
 ```
 
-`localdev` is a throwaway password for this machine. The app `.env.example` files already use it. Do not reuse it
+`localdev` is a throwaway password for this machine. The other apps' `.env.example` files already use it; the web
+example has `CHANGE_ME` (step 4). Do not reuse it
 anywhere else. The scripts are in `infra/sql`; see [infra/README.md](infra/README.md) for the table of schemas
 and roles.
 
@@ -93,7 +94,8 @@ cp apps/web/.env.example apps/web/.env
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-Prisma reads `.env` and Next.js reads `.env.local`, so keep them identical. Both files are git-ignored. Then edit
+Prisma (`prisma.config.ts`) reads `.env`; Next.js reads `.env` and lets `.env.local` override it. Keeping both
+identical avoids surprises. Both files are git-ignored. Then edit
 `apps/web/.env.local` and `apps/web/.env`:
 
 | Variable | What to set |
