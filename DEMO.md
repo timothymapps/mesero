@@ -59,8 +59,8 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 6. ⬜ Invites `/restaurants/<id>/invites` — create an invite link; open it as another user (`/join/<token>`).
 7. ⬜ Settings `/restaurants/<id>/settings` — tip policy and note; listing on the public board.
 8. ⬜ Positions `/restaurants/<id>/positions` ("Puestos" on Mis restaurantes) — "Agregar puestos comunes",
-   add one, rename, archive and restore (T1000–T1001). Without positions the board says "Esta cuenta no tiene
-   puestos…" (T1002 adds a link from there and an onboarding step after "Crear restaurante").
+   add one, rename, archive and restore. A new restaurant lands here after "Crear restaurante" (welcome line);
+   with no positions the schedule shows a banner linking here (M10, T1000–T1002).
 9. ✅ Weekly schedule `/schedule/<id>` — drag on a row to create a shift, pick the position, "Publicar semana".
    ⚠️ The week grid is cramped (7 × 24 h in ~370 px); see §4.
 10. ⬜ Move / resize a shift, drag an open shift onto a person, "Copiar semana anterior".
@@ -139,7 +139,7 @@ Done:
   For the run, positions Mesero, Bartender and Cocinero were created for La Placita through the workforce API.
 
 Still to do for full coverage:
-- M10: positions API (T1000), positions screen (T1001), onboarding and empty states (T1002).
+- ~~M10~~ done (T1000–T1002 merged 2026-12-04).
 - Weekly schedule week view (decision in §4, then a card).
 - Stripe test keys (§5) → B17, C3, E1–E3.
 - Every ⬜ row above.
