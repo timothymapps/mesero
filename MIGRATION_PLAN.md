@@ -640,6 +640,48 @@ Specs: `docs/plan/schemas.md` §1, `docs/plan/api.md` Core.
 
 **Done when:** Appendix E is green, the security review is closed, legacy code is gone, the checklist is signed.
 
+## M10 — Positions screen (found in the 2026-12-04 local demo)
+
+A new restaurant cannot schedule anyone: the scheduler needs at least one position, and no screen creates one
+(`createPosition` exists in `apps/web/src/server/clients/workforce.ts` but nothing calls it). The owner sees
+"Esta cuenta no tiene puestos. Crea uno antes de programar turnos." with no way forward. Positions are rows in
+`workforce.position` (`code` from `PositionCode`, free-text `label`, unique per restaurant on code + label);
+shifts reference them by `positionId`, so a position is never deleted, only archived.
+
+### T1000 · OPUS · Positions API: rename and archive
+- **Depends on:** —
+- **Files:** `packages/contracts/src/api/workforce.ts`, `apps/workforce/prisma/{schema.prisma,migrations/**}`, `apps/workforce/src/server/positions/**`, `apps/workforce/src/app/api/v1/positions/**`, `apps/web/src/server/clients/workforce.ts`
+- **Steps:**
+  1. Migration: nullable `archived_at timestamptz` on `workforce.position`. Additive, so the live code keeps working (release workflow runs it before deploy).
+  2. Contracts: `PositionDto` gains `archived: boolean`; `UpdatePositionBody = { name?: string (1..60, trimmed), archived?: boolean }` with at least one field; `ListPositionsQuery` gains `includeArchived?: 'true' | 'false'` (default false).
+  3. `PATCH /api/v1/positions/:id` (`shifts:write`): load by id, 404 unless `restaurantId === actor.tenantId`; rename keeps the unique rule (409 `CONFLICT` on a duplicate code + name); archive/restore sets or clears `archived_at`.
+  4. `GET /positions` hides archived rows unless `includeArchived=true`. Creating or moving a shift onto an archived position returns 422 `POSITION_ARCHIVED`; existing shifts on it still list and publish.
+  5. Web client: `updatePosition(ctx, id, body)`; `listPositions` passes `includeArchived`.
+- **Verify:** route tests for tenant isolation (other restaurant's id → 404), rename conflict, archive hides from the list, archived position rejected for a new shift but its existing shifts still returned; `prisma migrate diff` empty; contracts tests green.
+
+### T1001 · HAIKU · Positions screen
+- **Depends on:** T1000
+- **Files:** `apps/web/src/app/(dashboard)/restaurants/[id]/positions/**`, `apps/web/src/components/positions/**`, `apps/web/src/app/(dashboard)/restaurants/page.tsx`, `packages/ui/src/i18n/es-PR.ts`
+- **Steps:**
+  1. Page `/restaurants/[id]/positions` (Server Component): `requireUser` + `requireMembership(OWNER | MANAGER)`; lists active positions (code label from `PositionCode` Spanish names + the custom name), and a collapsed "Archivados" section.
+  2. Add form: `PositionCode` select (Mesero/a, Ayudante de mesero, Anfitrión/a, Bartender, Cocinero/a, Lavaplatos, Gerente, Otro) and a name field that defaults to the code's Spanish name. Server Action re-checks the membership, validates with the contract schema, maps `CONFLICT` to "Ya existe un puesto con ese nombre."
+  3. "Agregar puestos comunes": one click creates Mesero/a, Bartender, Cocinero/a and Anfitrión/a, skipping any that exist (idempotent).
+  4. Per row: rename inline, archive, and restore (from the archived section). Archiving warns that existing shifts keep the position.
+  5. "Puestos" link on each row of "Mis restaurantes" next to Configuración / Invitaciones / Pagos.
+  6. All copy in `es-PR.ts`; same form styling as the posting form (Turnos publicados y ofertas).
+- **Verify:** component and action tests (STAFF gets 403/redirect, duplicate shows the message, common-positions button is idempotent); `pnpm turbo run lint test typecheck --filter=@mesero/web`; manual check in the local demo (`scripts/demo`).
+
+### T1002 · HAIKU · Onboarding and empty states
+- **Depends on:** T1001
+- **Files:** `apps/web/src/actions/restaurants.ts`, `apps/web/src/app/(dashboard)/schedule/[restaurantId]/**`, `apps/web/src/components/schedule/board/ScheduleBoard.tsx`, `apps/web/src/app/(dashboard)/offers/[restaurantId]/**`, `packages/ui/src/i18n/es-PR.ts`, `tests/acceptance/src/matrix.ts`
+- **Steps:**
+  1. After "Crear restaurante" succeeds, go to `/restaurants/[id]/positions?nuevo=1`, which shows a short welcome line and the "Agregar puestos comunes" button first.
+  2. Schedule page: when the restaurant has no active positions, show a banner above the board, "Antes de programar, crea los puestos de tu restaurante." with a link to the positions screen; the existing `noPositions` alert gets the same link.
+  3. Matrix row **E33 · New restaurant · owner adds positions on the positions screen, then creates a shift on the board** (Vitest over the actions + board callback; no Playwright needed) and its test.
+- **Verify:** E33 green; the acceptance guard passes; demo walk-through: create a restaurant → add common positions → drag a shift.
+
+**Done when:** a brand-new owner can go from "Crear restaurante" to a published shift without leaving the UI.
+
 ---
 
 # APPENDICES
@@ -711,6 +753,7 @@ See `docs/plan/api.md` (authoritative).
 | E30 | Posting below `MIN_HOURLY_RATE_CENTS` | 422 `RATE_BELOW_MINIMUM` |
 | E31 | Restaurant changes its tip policy | new postings snapshot it; existing offers keep the frozen value |
 | E32 | Scheduler | acceptance list 1–12 in `docs/plan/scheduler.md` |
+| E33 | New restaurant | owner adds positions on the positions screen, then creates a shift (T1002) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.
