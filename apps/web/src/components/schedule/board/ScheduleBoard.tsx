@@ -7,6 +7,7 @@ import '@mesero/scheduler-ui/styles.css';
 import { ResponsiveScheduler, type SchedulerShift } from '@mesero/scheduler-ui';
 import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toSchedulerResources, toSchedulerShift, type MoveInput, type ResizeInput } from 'components/schedule/adapter';
 import { formatTime, RESTAURANT_TZ, weekBounds } from 'components/schedule/gaps/zone';
@@ -31,6 +32,8 @@ export interface ScheduleBoardProps {
   initialShifts: ShiftDto[];
   staff: StaffDto[];
   positions: PositionDto[];
+  /** Where to create positions when there are none (the positions screen). Adds a link to the no-positions alert. */
+  positionsHref?: string;
 }
 
 interface PendingCreate {
@@ -50,7 +53,7 @@ function failureError(result: ActionFailure, show: (message: string) => void, ap
   return new Error(result.message);
 }
 
-export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, positions }: ScheduleBoardProps) {
+export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, positions, positionsHref }: ScheduleBoardProps) {
   const [shifts, setShifts] = useState<ShiftDto[]>(initialShifts);
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -205,6 +208,14 @@ export function ScheduleBoard({ restaurantId, weekStart, initialShifts, staff, p
       {alert ? (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {alert}
+          {alert === copy.noPositions && positionsHref ? (
+            <>
+              {' '}
+              <Link href={positionsHref} className="font-medium underline">
+                {esPR.owner.schedule.createPositions}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       <div role="status" className="text-sm text-gray-700">

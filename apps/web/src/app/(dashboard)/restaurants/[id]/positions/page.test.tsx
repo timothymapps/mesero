@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { esPR } from '@mesero/ui/i18n';
 
 const m = vi.hoisted(() => ({ requireMembership: vi.fn(), listPositions: vi.fn() }));
 
@@ -50,14 +51,14 @@ describe('/restaurants/[id]/positions page', () => {
 
   it('lets an OWNER or MANAGER in and asks for both active and archived positions', async () => {
     m.listPositions.mockResolvedValue({ items: [item({ id: 'a' })] });
-    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }) }));
+    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({}) }));
     expect(m.requireMembership).toHaveBeenCalledWith(R, ['OWNER', 'MANAGER']);
     expect(m.listPositions).toHaveBeenCalledWith(expect.anything(), { restaurantId: R, includeArchived: true });
   });
 
   it('a STAFF member or a non-member gets notFound and nothing is loaded', async () => {
     m.requireMembership.mockRejectedValueOnce(new AuthzError('FORBIDDEN'));
-    await expect(RestaurantPositionsPage({ params: Promise.resolve({ id: R }) })).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_NOT_FOUND');
     expect(notFound).toHaveBeenCalled();
     expect(m.listPositions).not.toHaveBeenCalled();
   });
@@ -66,7 +67,7 @@ describe('/restaurants/[id]/positions page', () => {
     m.listPositions.mockResolvedValue({
       items: [item({ id: 'a', name: 'Salón' }), item({ id: 'b', code: 'COOK', name: 'Cocina vieja', archived: true })],
     });
-    const { container } = render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }) }));
+    const { container } = render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({}) }));
     const details = container.querySelector('details');
     expect(details).not.toBeNull();
     expect(details).not.toHaveAttribute('open');
@@ -76,10 +77,22 @@ describe('/restaurants/[id]/positions page', () => {
     expect(within(details as HTMLElement).queryByText('Salón')).not.toBeInTheDocument();
   });
 
+  it('E33 after creating a restaurant (?nuevo=1) shows the welcome line and the emphasized common-positions button', async () => {
+    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({ nuevo: '1' }) }));
+    expect(screen.getByText(esPR.owner.positions.welcome)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: esPR.owner.positions.addCommon })).toHaveAttribute('data-emphasized', 'true');
+  });
+
+  it('without ?nuevo the welcome line is not shown and the button keeps the plain style', async () => {
+    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({}) }));
+    expect(screen.queryByText(esPR.owner.positions.welcome)).toBeNull();
+    expect(screen.getByRole('button', { name: esPR.owner.positions.addCommon })).not.toHaveAttribute('data-emphasized');
+  });
+
   it('shows the generic message when the workforce service is down', async () => {
     const { ServiceUnavailableError } = await import('../../../../../server/clients');
     m.listPositions.mockRejectedValueOnce(new (ServiceUnavailableError as unknown as new () => Error)());
-    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }) }));
+    render(await RestaurantPositionsPage({ params: Promise.resolve({ id: R }), searchParams: Promise.resolve({}) }));
     expect(screen.getByRole('alert')).toHaveTextContent('No pudimos completar la acción ahora. Intenta de nuevo.');
   });
 });

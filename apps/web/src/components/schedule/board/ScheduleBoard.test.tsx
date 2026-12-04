@@ -154,6 +154,32 @@ describe('ScheduleBoard', () => {
     expect(actions.createShift).not.toHaveBeenCalled();
   });
 
+  it('links the no-positions alert to the positions screen when no positions exist', async () => {
+    render(
+      <ScheduleBoard
+        restaurantId="r1"
+        weekStart="2026-12-07"
+        initialShifts={[]}
+        staff={staff}
+        positions={[]}
+        positionsHref="/restaurants/r1/positions"
+      />,
+    );
+
+    let settled: Promise<string> = Promise.resolve('');
+    act(() => {
+      settled = handler('onCreate')({ resourceId: 'p1', start: '2026-12-08T14:00:00.000Z', end: '2026-12-08T22:00:00.000Z' }).then(
+        () => 'created',
+        (error: Error) => error.message,
+      ) as Promise<string>;
+    });
+
+    expect(await settled).toBe(copy.noPositions);
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.noPositions);
+    expect(screen.getByRole('link', { name: copy.createPositions })).toHaveAttribute('href', '/restaurants/r1/positions');
+    expect(actions.createShift).not.toHaveBeenCalled();
+  });
+
   it('groups each row under the position its person works most, with the no-position label otherwise', () => {
     renderBoard();
     const resources = (captured.props?.resources ?? []) as Array<{ id: string; group?: string }>;

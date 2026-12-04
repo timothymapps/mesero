@@ -10,10 +10,16 @@ import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } f
 
 export const metadata = { title: esPR.owner.positions.title };
 
-type PositionsPageProps = { params: Promise<{ id: string }> };
+type PositionsPageProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ nuevo?: string | string[] }>;
+};
 
-export default async function RestaurantPositionsPage({ params }: PositionsPageProps) {
+export default async function RestaurantPositionsPage({ params, searchParams }: PositionsPageProps) {
   const { id } = await params;
+  // `nuevo=1` is set by the new-restaurant form: show the welcome line and emphasize the common-positions button.
+  const { nuevo } = await searchParams;
+  const isNew = nuevo === '1';
   const user = await requireUser();
 
   // OWNER and MANAGER only. STAFF and non-members get a 404, as on the offers page.
@@ -52,7 +58,9 @@ export default async function RestaurantPositionsPage({ params }: PositionsPageP
         </p>
       ) : null}
 
-      <AddCommonPositionsButton restaurantId={id} />
+      {isNew ? <p className="text-base font-medium text-gray-900">{copy.welcome}</p> : null}
+
+      <AddCommonPositionsButton restaurantId={id} emphasized={isNew} />
 
       <PositionForm restaurantId={id} />
 
