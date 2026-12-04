@@ -79,6 +79,11 @@ export const PutProfileBody = WorkerProfileDto.omit({
   firstName: z.string().trim().min(1).max(60),
   lastInitial: z.string().trim().length(1),
   photoUrl: z.string().url().nullable().optional(),
+  // Bounded by the number of distinct values (security review F2: every input array has a max).
+  positions: z.array(PositionCode).max(PositionCode.options.length),
+  townCodes: z.array(TownCode).max(TownCode.options.length),
+  preferredDays: z.array(Weekday).max(7), // Weekday is 0..6
+  preferredBands: z.array(TimeBand).max(TimeBand.options.length),
 });
 
 export const BlockBody = z.object({ restaurantId: Id });

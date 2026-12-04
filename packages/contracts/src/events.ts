@@ -4,7 +4,7 @@ import { Engagement, GrantReason, OfferKind, PositionCode, TipPolicy } from './e
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
 export const EventEnvelope = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   type: z.string().regex(/^[a-z]+\.[a-z_]+\.[a-z_]+$/),
   schemaVersion: z.number().int().min(1),
   occurredAt: IsoDateTime,

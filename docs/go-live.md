@@ -23,7 +23,7 @@ rewriting history is optional and needs a decision (it rewrites every commit has
       posting until settled; the platform absorbs Stripe processing fees while the platform fee is off.
 
 ## 3. Security review follow-ups (T901, `docs/security-review.md`)
-- [x] F2: decided 2026-12-04: migrate to zod 4 (see the security review for status).
+- [x] F2: fixed 2026-12-04 (zod 4 migration, input arrays capped).
 - [x] F4: accepted 2026-12-04; add the WAF rule in step 4.
 
 ## 4. Accounts and infrastructure (G3, G7, T903; steps in `docs/deploy.md`)

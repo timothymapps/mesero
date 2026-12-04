@@ -44,7 +44,7 @@ export const CreateShiftBody = z
   .superRefine(startBeforeEnd)
   .superRefine((v, ctx) => {
     if (v.source === 'GIG' && v.hourlyRateCents === undefined) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hourlyRateCents'], message: 'required for GIG' });
+      ctx.addIssue({ code: 'custom', path: ['hourlyRateCents'], message: 'required for GIG' });
     }
   });
 

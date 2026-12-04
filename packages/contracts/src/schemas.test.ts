@@ -93,7 +93,7 @@ describe('events', () => {
   it('covers every event in the catalog', () => {
     expect(c.EVENT_TYPES).toHaveLength(30);
     const phoneEvents = c.EVENT_TYPES.filter((t) =>
-      Object.keys((c.EVENT_PAYLOADS[t] as z.AnyZodObject).shape).some((k) => /phone/i.test(k)),
+      Object.keys((c.EVENT_PAYLOADS[t] as z.ZodObject).shape).some((k) => /phone/i.test(k)),
     );
     expect(phoneEvents).toEqual(['core.user.phone_verified']);
   });

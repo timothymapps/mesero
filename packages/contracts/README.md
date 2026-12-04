@@ -1,6 +1,6 @@
 # @mesero/contracts
 
-Single source of truth for cross-service shapes (Zod 3). If `docs/plan/api.md` disagrees, this package wins and the doc gets fixed.
+Single source of truth for cross-service shapes (Zod 4). If `docs/plan/api.md` disagrees, this package wins and the doc gets fixed.
 
 - `enums` — every enum in `docs/plan/schemas.md` (a test enforces parity); `labels` — Spanish display labels.
 - `municipios` — the 78 municipios as `{ code, name }`; `code` (e.g. `SAN_JUAN`) is the persisted `townCode`.
