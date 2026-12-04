@@ -727,15 +727,18 @@ offered) a restaurant's gig shares the worker card with that restaurant even whe
 - **Steps:** use `Avatar` (or a square variant) with `PostingDto.restaurant.logoUrl`, restaurant initials as fallback, on the gig board, the gig page and "Para ti"; the public restaurant page uses the same fallback.
 - **Verify:** component tests for logo and fallback; `pnpm turbo run lint test typecheck --filter=@mesero/web`.
 
-### T1104 · OPUS · Photo and logo uploads (Vercel Blob)
+### T1104 · OPUS · Photo and logo uploads (private Vercel Blob)
 - **Depends on:** T1100, T1101
-- **Files:** `packages/env/src/index.ts`, `apps/web/src/server/uploads/**` (new), `apps/web/src/components/me/profile/**`, `apps/web/src/app/(dashboard)/restaurants/[id]/settings/**`, `packages/deploy-config/**`, `docs/{env,deploy,security-review}.md`
+- **Files:** `packages/env/src/index.ts`, `apps/web/src/server/uploads/**` (new), `apps/web/src/app/api/images/**` (new), `apps/web/src/components/me/profile/**`, `apps/web/src/app/(dashboard)/restaurants/[id]/settings/**`, `docs/{env,deploy,security-review}.md`
+- **Decision (owner, 2026-12-04):** the store is **private** (`mesero-blob`, see `docs/deploy.md` §8): no image or schedule is reachable by URL alone. Only `mesero-web` holds `BLOB_READ_WRITE_TOKEN`.
 - **Steps:**
-  1. Vercel Blob store (public, one per environment); `BLOB_READ_WRITE_TOKEN` through `@mesero/env`; its host joins `IMAGE_URL_HOSTS`.
-  2. Server Action upload (re-checks `requireUser`; logo also `requireMembership(OWNER)`): JPEG/PNG/WebP/AVIF by magic bytes, ≤ 2 MB, stored under a random path (`photos/<uuid>`, `logos/<uuid>`), metadata stripped by re-encoding (sharp) to 512 px WebP; the old blob is deleted on replace.
-  3. "Subir foto" on Mi perfil (phone-only users get a photo too) and "Logo" on restaurant settings (Core update → `core.restaurant.updated` carries `logoUrl`).
-  4. Rate limit uploads per user; document in the security review.
-- **Verify:** upload tests with a fake Blob client (type, size, membership, old blob deleted); matrix row **E35 · Owner uploads a logo; it shows on the gig board** and its test; demo walk-through. Needs the user to create the Blob store (G-item in `docs/go-live.md`).
+  1. `BLOB_READ_WRITE_TOKEN` (web only, Sensitive) through `@mesero/env`; optional in development (uploads disabled without it).
+  2. Upload Server Actions (re-check `requireUser`; logo also `requireMembership(OWNER)`): JPEG/PNG/WebP/AVIF by magic bytes, ≤ 2 MB, re-encoded to 512 px WebP (strips metadata), stored under a random pathname (`photos/<uuid>.webp`, `logos/<uuid>.webp`) with `access: 'private'`; the old blob is deleted on replace; per-user rate limit.
+  3. Stored value: `photoUrl` / `logoUrl` hold the app's own image route, `https://<web host>/api/images/<kind>/<uuid>` (the web host joins `IMAGE_URL_HOSTS`); the Blob URL never leaves web.
+  4. `GET /api/images/[kind]/[id]`: signed-in users only (no session → 404); worker photos only to the worker, and to OWNER/MANAGER of a restaurant that has an offer, application or match with that worker or finds the worker in Buscar personal/Cubrir turnos (discoverable); logos to any signed-in user. Streams the blob with `Cache-Control: private, max-age=300`, `X-Content-Type-Options: nosniff`, `Content-Type: image/webp`. Signed-out visitors (public gig board, `/r/<slug>`) see initials.
+  5. "Subir foto" on Mi perfil (phone-only users get a photo too), "Logo" on restaurant settings (Core update → `core.restaurant.updated` carries `logoUrl`).
+  6. Security review entry: private store, access matrix above, no token outside web.
+- **Verify:** upload tests with a fake Blob client (type by magic bytes, size, membership, old blob deleted); image route tests (signed out → 404, unrelated owner → 404, worker self → 200, related owner → 200, logo any signed-in → 200); matrix row **E35** (owner uploads a logo; signed-in workers see it on the gig board, signed-out visitors see initials) and its test.
 
 ### T1105 · HAIKU · Pago automático (automatic payment per worker)
 - **Depends on:** T1100 (`worker` summary on `MatchDto`), T1101 (`Avatar`)
@@ -830,7 +833,7 @@ See `docs/plan/api.md` (authoritative).
 | E32 | Scheduler | acceptance list 1–12 in `docs/plan/scheduler.md` |
 | E33 | New restaurant | owner adds positions on the positions screen, then creates a shift (T1002) |
 | E34 | Owner reviews an applicant | name, rating, positions and photo shown; never the phone (T1101) |
-| E35 | Owner uploads a logo | it shows on the gig board (T1104) |
+| E35 | Owner uploads a logo | signed-in workers see it on the gig board; signed-out visitors see initials (T1104) |
 | E36 | Owner turns on Pago automático for a worker | their completed shift is charged and paid without confirming hours (T1105) |
 
 ## F — Orchestrator checklist per merged task
