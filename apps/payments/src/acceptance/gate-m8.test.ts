@@ -30,7 +30,9 @@ vi.mock('../lib/env', () => ({
   }),
 }));
 vi.mock('../lib/db', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/db')>()), db: () => state.prisma }));
-vi.mock('../lib/deps', () => ({ paymentFlowDeps: () => state.deps, consumerDeps: () => state.deps }));
+// The consumer also gets the Stripe-backed flow (Pago automático), built only for an auto-paid match.
+const consumer = () => ({ ...(state.deps as PaymentDeps), flow: () => state.deps as PaymentDeps });
+vi.mock('../lib/deps', () => ({ paymentFlowDeps: () => state.deps, consumerDeps: () => consumer() }));
 
 const webhook = await import('../app/api/webhooks/stripe/route');
 const confirm = await import('../app/api/v1/payments/[matchId]/confirm/route');
@@ -89,7 +91,7 @@ run('Gate M8: test-mode payment cycle', () => {
 
   it('E24/E26: $17.25/h × 7:45 → charge → payout; the worker gets exactly rate × hours; fee 0 and no fee anywhere', async () => {
     const matchId = randomUUID();
-    expect(await handleEvent(state.deps as PaymentDeps, completed(matchId, 1725, 465))).toBe('processed');
+    expect(await handleEvent(consumer(), completed(matchId, 1725, 465))).toBe('processed');
     const quote = await (await quoteRoute.GET(apiRequest('GET', '/pricing/quote?hourlyRateCents=1725&minutes=465', { headers: await authFor(keys, OWNER, RW, R) }), noParams())).json();
     expect(quote).toEqual({ payCents: 13369, feeCents: 0, totalChargeCents: 13369, feeEnabled: false }); // 133.6875 → 133.69
     expect(await doConfirm(matchId)).toMatchObject({ status: 'SUCCEEDED', payCents: 13369, feeCents: 0, totalChargeCents: 13369 });
@@ -105,7 +107,7 @@ run('Gate M8: test-mode payment cycle', () => {
   it('E24: a delayed authentication completes by webhook; the duplicate webhook is ignored; a failed charge is flagged', async () => {
     stripe.nextCharge = 'requires_action';
     const a = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completed(a, 1800, 300));
+    await handleEvent(consumer(), completed(a, 1800, 300));
     expect(await doConfirm(a)).toMatchObject({ status: 'REQUIRES_ACTION' });
     const p = await t.prisma.payment.findUniqueOrThrow({ where: { matchId: a } });
     stripe.setIntent(p.stripePaymentIntentId!, { status: 'succeeded', chargeId: `ch_${stripe.tag}_auth` });
@@ -118,7 +120,7 @@ run('Gate M8: test-mode payment cycle', () => {
 
     stripe.nextCharge = 'declined';
     const b = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completed(b, 1800, 300));
+    await handleEvent(consumer(), completed(b, 1800, 300));
     expect(await doConfirm(b)).toMatchObject({ status: 'FAILED', failureCode: 'card_declined' });
     const flagged = await t.query(`SELECT count(*)::int AS n FROM outbox_event WHERE type = 'payments.charge.failed'`);
     expect(flagged.rows[0].n).toBe(1);
@@ -129,7 +131,7 @@ run('Gate M8: test-mode payment cycle', () => {
     state.feeEnabled = true;
     (state.deps as PaymentDeps).fee = { enabled: true, bps: 1000, minCents: 0, maxCents: 0 };
     const matchId = randomUUID();
-    await handleEvent(state.deps as PaymentDeps, completed(matchId, 1800, 300));
+    await handleEvent(consumer(), completed(matchId, 1800, 300));
     expect(await doConfirm(matchId)).toMatchObject({ payCents: 9000, feeCents: 900, totalChargeCents: 9900 });
     expect(stripe.transfers.at(-1)!.req.amountCents).toBe(9000);
     state.feeEnabled = false;

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   charges: vi.fn(),
   paymentMethod: vi.fn(),
+  autoPay: vi.fn(),
+  listMatches: vi.fn(),
   requireMembership: vi.fn(),
   notFound: vi.fn(),
   AuthzError: null as unknown as new (code: string) => Error,
@@ -41,10 +43,16 @@ vi.mock('../../../../server/clients', () => {
     ServiceError,
     ServiceUnavailableError,
     restaurantContext: (membership: { userId: string; restaurantId: string }) => ({ userId: membership.userId, tenantId: membership.restaurantId, scopes: [] }),
-    payments: () => ({ charges: m.charges, paymentMethod: m.paymentMethod }),
+    payments: () => ({ charges: m.charges, paymentMethod: m.paymentMethod, autoPay: m.autoPay }),
+    marketplace: () => ({ listMatches: m.listMatches }),
   };
 });
-vi.mock('components/payments/actions', () => ({ confirmHoursAction: vi.fn(), startCardSetupAction: vi.fn(), finishCardSetupAction: vi.fn() }));
+vi.mock('components/payments/actions', () => ({
+  confirmHoursAction: vi.fn(),
+  startCardSetupAction: vi.fn(),
+  finishCardSetupAction: vi.fn(),
+  setAutoPayAction: vi.fn(),
+}));
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn() }));
 vi.mock('@stripe/react-stripe-js', () => ({ Elements: ({ children }: { children: unknown }) => children, PaymentElement: () => null, useStripe: () => null, useElements: () => null }));
 
@@ -95,6 +103,8 @@ describe('/payments/[restaurantId] page', () => {
     vi.stubEnv('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY', 'pk_test_abc');
     m.requireMembership.mockResolvedValue({ user: { id: 'u1' }, membership: { role: 'OWNER', restaurantId: R, userId: 'u1' } });
     m.paymentMethod.mockResolvedValue({ brand: 'visa', last4: '4242' });
+    m.autoPay.mockResolvedValue({ mode: 'OFF', workerUserIds: [], hasPaymentMethod: true, updatedAt: null });
+    m.listMatches.mockResolvedValue([]);
   });
   afterEach(() => {
     cleanup();
@@ -162,5 +172,40 @@ describe('/payments/[restaurantId] page', () => {
     m.charges.mockRejectedValue(new m.ServiceError('UNAVAILABLE'));
     render(await page());
     expect(screen.getByRole('alert')).toHaveTextContent('No pudimos cargar los pagos ahora.');
+  });
+
+  describe('Pago automático', () => {
+    it('the owner sees the card, with the saved setting and the checklist for SELECTED', async () => {
+      m.charges.mockResolvedValue({ feeEnabled: false, items: [{ ...paid, workerUserId: 'w1' }] });
+      m.autoPay.mockResolvedValue({ mode: 'SELECTED', workerUserIds: ['w1'], hasPaymentMethod: true, updatedAt: '2027-03-01T10:00:00.000Z' });
+      m.listMatches.mockResolvedValue([
+        { workerUserId: 'w1', worker: { userId: 'w1', firstName: 'Ana', lastInitial: 'R', photoUrl: null, positions: [], ratingAvg: null, ratingCount: 0 } },
+      ]);
+      render(await page());
+      expect(m.autoPay).toHaveBeenCalled();
+      expect(screen.getByRole('heading', { name: 'Pago automático' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Trabajadores seleccionados' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /Ana R\./ })).toBeChecked();
+    });
+
+    it('a manager does not see the card and its setting is not read', async () => {
+      m.requireMembership.mockResolvedValue({ user: { id: 'u1' }, membership: { role: 'MANAGER', restaurantId: R, userId: 'u1' } });
+      m.charges.mockResolvedValue({ feeEnabled: false, items: [paid] });
+      render(await page());
+      expect(screen.queryByRole('heading', { name: 'Pago automático' })).toBeNull();
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(m.autoPay).not.toHaveBeenCalled();
+      // The rest of the page is still there for a manager.
+      expect(screen.getByRole('heading', { name: 'Método de pago' })).toBeInTheDocument();
+    });
+
+    it('a charge paid automatically shows the badge; a manually confirmed one does not', async () => {
+      m.charges.mockResolvedValue({ feeEnabled: false, items: [{ ...paid, autoPaid: true }, { ...failed, matchId: '55555555-5555-4555-8555-555555555555', autoPaid: false }] });
+      render(await page());
+      const autoRow = screen.getAllByRole('row').find((row) => row.textContent?.includes('Pagado')) as HTMLElement;
+      expect(within(autoRow).getByText('Pago automático')).toBeInTheDocument();
+      const manualRow = screen.getByText('Falló').closest('tr') as HTMLElement;
+      expect(within(manualRow).queryByText('Pago automático')).toBeNull();
+    });
   });
 });

@@ -58,6 +58,8 @@ export const ChargesDto = z.object({
       autoConfirmAt: IsoDateTime.nullable(),
       confirmedAt: IsoDateTime.nullable(),
       disputed: z.boolean(),
+      /** Pago automático (T1105): the payment was created under an auto-pay setting that charged it. */
+      autoPaid: z.boolean().default(false),
     }),
   ),
 });
@@ -87,6 +89,36 @@ export const PaymentDto = z.object({
   confirmedAt: IsoDateTime.nullable(),
 });
 export type PaymentDto = z.infer<typeof PaymentDto>;
+
+/** Pago automático (T1105): OFF (default), every worker, or only the workers listed in the setting. */
+export const AutoPayMode = z.enum(['OFF', 'ALL', 'SELECTED']);
+/**
+ * The restaurant's automatic-payment setting (T1105). workerUserIds is set only under SELECTED. updatedAt is null
+ * while no setting was ever saved (OFF). hasPaymentMethod tells the owner whether ALL/SELECTED can be enabled.
+ */
+export const AutoPaySettingDto = z.object({
+  mode: AutoPayMode,
+  workerUserIds: z.array(Id).max(500),
+  hasPaymentMethod: z.boolean(),
+  updatedAt: IsoDateTime.nullable(),
+});
+/** SELECTED needs 1–500 workers; OFF and ALL take no list at all. */
+export const PutAutoPayBody = z
+  .object({
+    mode: AutoPayMode,
+    workerUserIds: z.array(Id).min(1).max(500).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === 'SELECTED' && v.workerUserIds === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['workerUserIds'], message: 'required when mode is SELECTED' });
+    }
+    if (v.mode !== 'SELECTED' && v.workerUserIds !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['workerUserIds'], message: 'only allowed when mode is SELECTED' });
+    }
+  });
+export type AutoPayMode = z.infer<typeof AutoPayMode>;
+export type AutoPaySettingDto = z.infer<typeof AutoPaySettingDto>;
+export type PutAutoPayBody = z.infer<typeof PutAutoPayBody>;
 
 export const DisputeBody = z.object({ reason: z.string().trim().min(1).max(1000) });
 

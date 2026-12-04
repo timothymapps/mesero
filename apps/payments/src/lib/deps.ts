@@ -4,6 +4,7 @@ import type Stripe from 'stripe';
 import type { StripeAccountSnapshot, StripeAccounts, AccountsDeps } from '../domain/accounts/accounts';
 import { StripeGateway } from '../domain/payments/gateway';
 import type { PaymentDeps } from '../domain/payments/payments';
+import type { ConsumerDeps } from '../server/events/consumer';
 import { db } from './db';
 import { env } from './env';
 import { stripeClient } from './stripe';
@@ -54,10 +55,10 @@ export function paymentFlowDeps(): PaymentDeps {
   };
 }
 
-/** Event consumption only needs the database and the auto-confirm delay: no Stripe key required. */
-export function consumerDeps() {
+/** Event consumption needs the database and the auto-confirm delay; Stripe (`flow`) only for an auto-paid match. */
+export function consumerDeps(): ConsumerDeps {
   const cfg = env();
-  return { prisma: db(), autoConfirmHours: cfg.PAY_AUTO_CONFIRM_HOURS, now: () => new Date() };
+  return { prisma: db(), autoConfirmHours: cfg.PAY_AUTO_CONFIRM_HOURS, now: () => new Date(), flow: paymentFlowDeps };
 }
 
 /** The payment flow plus the dispute window (T805). */

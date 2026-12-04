@@ -21,6 +21,13 @@ enum PaymentStatus {
   CANCELLED
 }
 
+/// Pago automático (T1105): OFF (no row) | ALL workers | SELECTED workers only.
+enum AutoPayMode {
+  OFF
+  ALL
+  SELECTED
+}
+
 enum LedgerAccount {
   RESTAURANT_RECEIVABLE
   WORKER_PAYABLE
@@ -71,6 +78,7 @@ model Payment {
   stripeChargeId        String?       @map("stripe_charge_id") // the PaymentIntent's charge (source_transaction)
   stripeFeeCents        Int?          @map("stripe_fee_cents") // set when ledger posting L3 is made
   chargeAttempt         Int           @default(0) @map("charge_attempt")
+  autoPaid              Boolean       @default(false) @map("auto_paid") // set on create only (match.completed), from auto_pay_*
   shiftEndAt            DateTime      @map("shift_end_at") @db.Timestamptz(3)
   paidOutAt             DateTime?     @map("paid_out_at") @db.Timestamptz(3)
   failureCode           String?       @map("failure_code")
@@ -90,6 +98,26 @@ model Payment {
   @@index([workerUserId, status])
   @@index([status, autoConfirmAt])
   @@map("payment")
+}
+
+/// The restaurant's automatic-payment setting (T1105). No row means OFF. Changing it never touches existing payments.
+model AutoPaySetting {
+  restaurantId String      @id @map("restaurant_id") // ref: core.restaurant
+  mode         AutoPayMode
+  updatedBy    String      @map("updated_by") // ref: core.user (the owner who changed it)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("auto_pay_setting")
+}
+
+/// The workers chosen under SELECTED (T1105). Rows exist only while the restaurant's mode is SELECTED.
+model AutoPayWorker {
+  restaurantId String   @map("restaurant_id") // ref: core.restaurant
+  workerUserId String   @map("worker_user_id") // ref: core.user
+  addedAt      DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  @@id([restaurantId, workerUserId])
+  @@map("auto_pay_worker")
 }
 
 /// Double entry: for each paymentId the sum of debits equals the sum of credits (deferred trigger).

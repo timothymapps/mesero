@@ -6,9 +6,11 @@ const m = vi.hoisted(() => ({
   confirmPaymentMethod: vi.fn(),
   charges: vi.fn(),
   confirmPayment: vi.fn(),
+  setAutoPay: vi.fn(),
+  requireUser: vi.fn(),
 }));
 
-vi.mock('lib/session', () => ({ requireUser: vi.fn(async () => ({ id: 'u1', name: 'Ana R', phoneVerified: true, isPlatformAdmin: false })) }));
+vi.mock('lib/session', () => ({ requireUser: m.requireUser }));
 
 vi.mock('server/authz', () => {
   class AuthzError extends Error {}
@@ -31,16 +33,20 @@ vi.mock('server/clients', () => {
       confirmPaymentMethod: m.confirmPaymentMethod,
       charges: m.charges,
       confirmPayment: m.confirmPayment,
+      setAutoPay: m.setAutoPay,
     }),
+    marketplace: () => ({ listMatches: vi.fn(async () => []) }),
   };
 });
 
 import { ServiceError, ServiceUnavailableError } from 'server/clients';
 import { AuthzError } from 'server/authz';
-import { confirmHoursAction, finishCardSetupAction, startCardSetupAction } from './actions';
+import { confirmHoursAction, finishCardSetupAction, setAutoPayAction, startCardSetupAction } from './actions';
 
 const R = '11111111-1111-4111-8111-111111111111';
 const M = '22222222-2222-4222-8222-222222222222';
+const W = '33333333-3333-4333-8333-333333333333';
+const W_OTHER = '44444444-4444-4444-8444-444444444444';
 const CTX = { userId: 'u1', tenantId: R, scopes: [] };
 
 // The mocked classes are typed by the real ones, whose constructors take more arguments.
@@ -65,6 +71,8 @@ describe('payment actions', () => {
     m.confirmPaymentMethod.mockResolvedValue({ saved: true });
     m.charges.mockResolvedValue({ feeEnabled: false, items: [pendingItem] });
     m.confirmPayment.mockResolvedValue({});
+    m.requireUser.mockResolvedValue({ id: 'u1', name: 'Ana R', phoneVerified: true, isPlatformAdmin: false });
+    m.setAutoPay.mockResolvedValue({ mode: 'ALL', workerUserIds: [], hasPaymentMethod: true, updatedAt: null });
   });
 
   describe('startCardSetupAction', () => {
@@ -152,6 +160,76 @@ describe('payment actions', () => {
 
       m.confirmPayment.mockRejectedValue(unavailableError('payments ECONNREFUSED 10.0.0.7 secret'));
       const res = await confirmHoursAction(R, M, hoursForm('5', '00'));
+      expect(res).toEqual({ ok: false, code: 'UNAVAILABLE' });
+      expect(JSON.stringify(res)).not.toMatch(/ECONNREFUSED|secret/);
+    });
+  });
+
+  describe('setAutoPayAction', () => {
+    // A ServiceError with the HTTP status and the problem fields, as the real client builds it.
+    const problem = (code: string, status: number, fields?: Record<string, string>): Error =>
+      Object.assign(serviceError(code), { status, fields });
+
+    beforeEach(() => {
+      m.charges.mockResolvedValue({ feeEnabled: false, items: [{ ...pendingItem, workerUserId: W }] });
+    });
+
+    it('reads the signed-in user first', async () => {
+      await setAutoPayAction(R, { mode: 'OFF' });
+      expect(m.requireUser).toHaveBeenCalled();
+    });
+
+    it('a manager is refused with FORBIDDEN and Payments is never called', async () => {
+      m.requireMembership.mockResolvedValue({ user: { id: 'u1' }, membership: { role: 'MANAGER', restaurantId: R, userId: 'u1' } });
+      m.requireMembership.mockRejectedValue(new AuthzError('FORBIDDEN'));
+      expect(await setAutoPayAction(R, { mode: 'ALL' })).toEqual({ ok: false, code: 'FORBIDDEN' });
+      expect(m.requireMembership).toHaveBeenCalledWith(R, ['OWNER']);
+      expect(m.setAutoPay).not.toHaveBeenCalled();
+      expect(m.charges).not.toHaveBeenCalled();
+    });
+
+    it('a non-member is refused with FORBIDDEN', async () => {
+      m.requireMembership.mockRejectedValue(new AuthzError('NOT_FOUND'));
+      expect(await setAutoPayAction(R, { mode: 'OFF' })).toEqual({ ok: false, code: 'FORBIDDEN' });
+      expect(m.setAutoPay).not.toHaveBeenCalled();
+    });
+
+    it('a bad restaurant id, mode or worker id is VALIDATION and makes no call', async () => {
+      expect(await setAutoPayAction('not-a-uuid', { mode: 'OFF' })).toEqual({ ok: false, code: 'VALIDATION' });
+      expect(await setAutoPayAction(R, { mode: 'SOMETIMES' })).toEqual({ ok: false, code: 'VALIDATION' });
+      expect(await setAutoPayAction(R, { mode: 'SELECTED', workerUserIds: ['pi_123'] })).toEqual({ ok: false, code: 'VALIDATION' });
+      expect(await setAutoPayAction(R, { mode: 'ALL', workerUserIds: [W] })).toEqual({ ok: false, code: 'VALIDATION' });
+      expect(m.requireMembership).not.toHaveBeenCalled();
+      expect(m.setAutoPay).not.toHaveBeenCalled();
+    });
+
+    it('SELECTED with an id that has no charges here is refused before Payments is asked to save', async () => {
+      expect(await setAutoPayAction(R, { mode: 'SELECTED', workerUserIds: [W, W_OTHER] })).toEqual({ ok: false, code: 'VALIDATION' });
+      expect(m.setAutoPay).not.toHaveBeenCalled();
+    });
+
+    it('SELECTED with listed workers saves them through Payments with the owner context', async () => {
+      expect(await setAutoPayAction(R, { mode: 'SELECTED', workerUserIds: [W] })).toEqual({ ok: true });
+      expect(m.setAutoPay).toHaveBeenCalledWith(CTX, R, { mode: 'SELECTED', workerUserIds: [W] });
+    });
+
+    it('ALL is saved without reading the worker list', async () => {
+      expect(await setAutoPayAction(R, { mode: 'ALL' })).toEqual({ ok: true });
+      expect(m.setAutoPay).toHaveBeenCalledWith(CTX, R, { mode: 'ALL' });
+      expect(m.charges).not.toHaveBeenCalled();
+    });
+
+    it('a 422 with a paymentMethod field maps to PAYMENT_METHOD_REQUIRED', async () => {
+      m.setAutoPay.mockRejectedValue(problem('VALIDATION', 422, { paymentMethod: 'required' }));
+      expect(await setAutoPayAction(R, { mode: 'ALL' })).toEqual({ ok: false, code: 'PAYMENT_METHOD_REQUIRED' });
+    });
+
+    it('another 422 is not the card message: it maps to UNAVAILABLE like other unexpected errors, without service text', async () => {
+      m.setAutoPay.mockRejectedValue(problem('VALIDATION', 422, { mode: 'invalid' }));
+      expect(await setAutoPayAction(R, { mode: 'ALL' })).toEqual({ ok: false, code: 'UNAVAILABLE' });
+
+      m.setAutoPay.mockRejectedValue(unavailableError('payments ECONNREFUSED 10.0.0.7 secret'));
+      const res = await setAutoPayAction(R, { mode: 'ALL' });
       expect(res).toEqual({ ok: false, code: 'UNAVAILABLE' });
       expect(JSON.stringify(res)).not.toMatch(/ECONNREFUSED|secret/);
     });

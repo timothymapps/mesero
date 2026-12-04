@@ -3,11 +3,14 @@
 // a restaurantId from the form is never trusted. Card data never reaches this file: the card is entered only in
 // Stripe's PaymentElement, and this module only handles the SetupIntent id and the clientSecret. Results carry codes
 // only; the client maps them to Spanish copy. Service text and stack traces are dropped here.
+import { PutAutoPayBody } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { payments, restaurantContext, ServiceError, type CallContext } from 'server/clients';
+import { workerShiftCounts } from './autoPayWorkers';
 
 const MANAGER_ROLES = ['OWNER', 'MANAGER'] as const;
+const OWNER_ROLES = ['OWNER'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SETUP_INTENT_ID = /^seti_[A-Za-z0-9_]{1,200}$/;
 const MAX_MINUTES = 1440;
@@ -25,6 +28,9 @@ export type PaymentCode =
 export type CardSetupResult = { ok: true; clientSecret: string } | { ok: false; code: PaymentCode };
 export type CardSaveResult = { ok: true } | { ok: false; code: PaymentCode };
 export type ConfirmHoursResult = { ok: true } | { ok: false; code: PaymentCode };
+/** PAYMENT_METHOD_REQUIRED: Payments refused ALL or SELECTED because the restaurant has no saved card (422). */
+export type AutoPayCode = PaymentCode | 'PAYMENT_METHOD_REQUIRED';
+export type AutoPayResult = { ok: true } | { ok: false; code: AutoPayCode };
 
 function codeOf(e: unknown): PaymentCode {
   if (e instanceof ServiceError && e.code === 'NOT_FOUND') return 'NOT_FOUND';
@@ -118,6 +124,50 @@ export async function confirmHoursAction(restaurantId: string, matchId: string, 
     await payments().confirmPayment(ctx, matchId, { confirmedMinutes, adjustmentReason: reason });
     return { ok: true };
   } catch (e) {
+    return { ok: false, code: codeOf(e) };
+  }
+}
+
+/**
+ * Saves the Pago automático setting. Owner only: a manager gets FORBIDDEN before anything else is read. SELECTED ids
+ * must be workers that have charges at this restaurant (the same list the checklist shows); anything else is refused
+ * here, before Payments is called. Payments checks the saved card itself and answers 422 when there is none.
+ */
+export async function setAutoPayAction(restaurantId: string, input: unknown): Promise<AutoPayResult> {
+  const user = await requireUser();
+  if (typeof restaurantId !== 'string' || !UUID.test(restaurantId)) return { ok: false, code: 'VALIDATION' };
+  const parsed = PutAutoPayBody.safeParse(input);
+  if (!parsed.success) return { ok: false, code: 'VALIDATION' };
+  const body = parsed.data;
+  if (body.workerUserIds?.some((id) => !UUID.test(id))) return { ok: false, code: 'VALIDATION' };
+
+  let ctx: CallContext;
+  try {
+    const { membership } = await requireMembership(restaurantId, OWNER_ROLES);
+    ctx = restaurantContext({ userId: user.id, restaurantId, role: membership.role });
+  } catch (e) {
+    if (e instanceof AuthzError) return { ok: false, code: 'FORBIDDEN' };
+    throw e;
+  }
+
+  if (body.mode === 'SELECTED') {
+    let allowed: Set<string>;
+    try {
+      const { items } = await payments().charges(ctx, restaurantId);
+      allowed = new Set(workerShiftCounts(items).keys());
+    } catch (e) {
+      return { ok: false, code: codeOf(e) };
+    }
+    if ((body.workerUserIds ?? []).some((id) => !allowed.has(id))) return { ok: false, code: 'VALIDATION' };
+  }
+
+  try {
+    await payments().setAutoPay(ctx, restaurantId, body);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ServiceError && e.status === 422 && e.fields?.paymentMethod !== undefined) {
+      return { ok: false, code: 'PAYMENT_METHOD_REQUIRED' };
+    }
     return { ok: false, code: codeOf(e) };
   }
 }

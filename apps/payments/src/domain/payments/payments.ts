@@ -62,9 +62,22 @@ export interface CompletedMatch {
   endAt?: string;
 }
 
+/**
+ * Pago automático (T1105): whether this new payment is auto-paid, from the restaurant's setting at this moment. Only
+ * the create branch of createFromMatch calls it: changing the setting never changes an existing payment.
+ */
+export async function autoPaidAtCreation(tx: PaymentsTx, restaurantId: string, workerUserId: string): Promise<boolean> {
+  const setting = await tx.autoPaySetting.findUnique({ where: { restaurantId } });
+  if (!setting || setting.mode === 'OFF') return false;
+  if (setting.mode === 'ALL') return true;
+  const chosen = await tx.autoPayWorker.findUnique({ where: { restaurantId_workerUserId: { restaurantId, workerUserId } } });
+  return chosen !== null;
+}
+
 /** Inside the event consumer's transaction. A second event for the same match changes nothing. */
 export async function createFromMatch(tx: PaymentsTx, deps: Pick<PaymentDeps, 'autoConfirmHours' | 'now'>, m: CompletedMatch): Promise<void> {
   const end = m.endAt ? new Date(m.endAt) : deps.now();
+  const autoPaid = await autoPaidAtCreation(tx, m.restaurantId, m.workerUserId);
   await tx.payment.upsert({
     where: { matchId: m.matchId },
     update: {},
@@ -79,6 +92,7 @@ export async function createFromMatch(tx: PaymentsTx, deps: Pick<PaymentDeps, 'a
       adjustmentReason: m.reason ?? null,
       shiftEndAt: end,
       autoConfirmAt: new Date(end.getTime() + deps.autoConfirmHours * 3_600_000),
+      autoPaid,
     },
   });
 }
@@ -147,7 +161,16 @@ export async function confirmPayment(deps: PaymentDeps, actor: PaymentActor, mat
   const body = parseInput(ConfirmPaymentBody, input ?? {});
   const p = await deps.prisma.payment.findUnique({ where: { matchId } });
   if (!p || actor.tenantId !== p.restaurantId || !actor.scopes.includes('payments:write')) throw new PaymentsError('NOT_FOUND');
-  const confirmed = await confirmWith(deps, p, body.confirmedMinutes, body.adjustmentReason);
+  return confirmAndCharge(deps, p, body.confirmedMinutes, body.adjustmentReason);
+}
+
+/**
+ * THE charging path (P2 then P4–P8): fix the hours, then charge off-session. confirmPayment (the owner's button),
+ * autoConfirm (the cron) and the Pago automático path (auto-pay.ts) all go through here; nothing else calls charge()
+ * after a confirmation.
+ */
+export async function confirmAndCharge(deps: PaymentDeps, p: Payment, requested: number | undefined, reason: string | undefined): Promise<Payment> {
+  const confirmed = await confirmWith(deps, p, requested, reason);
   return charge(deps, confirmed.id);
 }
 
@@ -162,8 +185,7 @@ export async function autoConfirm(deps: PaymentDeps, limit = 100): Promise<{ con
   let skipped = 0;
   for (const p of due) {
     try {
-      const c = await confirmWith(deps, p, undefined, undefined);
-      await charge(deps, c.id);
+      await confirmAndCharge(deps, p, undefined, undefined);
       confirmed++;
     } catch (e) {
       // Out-of-bounds proposals need a person (or an admin) to confirm; they stay PENDING.
