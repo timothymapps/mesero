@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { page, PostingDto, WorkerCardDto, WorkerProfileDto, type CreatePostingBody, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { MatchDto, OfferDto, page, PostingDto, RespondOfferResult, WorkerCardDto, WorkerProfileDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
 type In<T> = T extends { _input: infer I } ? I : never;
@@ -53,6 +53,19 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
         },
         schema: page(WorkerCardDto),
       }),
+    /** Owner/manager (restaurantContext): offer the posting to a worker. Rate and tip policy come from the posting. */
+    createOffer: (ctx: CallContext, body: In<typeof CreateOfferBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/offers', json: body, schema: OfferDto }),
+    /** Worker (workerContext): apply to a public posting. 422 PAYOUTS_NOT_ENABLED once Payments is on. */
+    apply: (ctx: CallContext, body: In<typeof CreateApplicationBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/applications', json: body, schema: OfferDto }),
+    /** The answering side: the worker for an OFFER (workerContext), owner/manager for an APPLICATION (restaurantContext). */
+    respondToOffer: (ctx: CallContext, id: string, action: 'ACCEPT' | 'DECLINE') =>
+      callService(c, ctx, { method: 'POST', path: `/offers/${encodeURIComponent(id)}/respond`, json: { action }, schema: RespondOfferResult }),
+    listOffers: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: OfferStatus }) =>
+      callService(c, ctx, { method: 'GET', path: '/offers', query: { role: q.role, status: q.status }, schema: OfferDto.array() }),
+    listMatches: (ctx: CallContext, q: { role: 'restaurant' | 'worker'; status?: MatchStatus }) =>
+      callService(c, ctx, { method: 'GET', path: '/matches', query: { role: q.role, status: q.status }, schema: MatchDto.array() }),
   };
 }
 

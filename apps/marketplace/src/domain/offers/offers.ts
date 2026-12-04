@@ -1,0 +1,399 @@
+// Offers, applications and the mutual match (T609). Appendix D + docs/marketplace-matching.md.
+//
+// An OFFER is the restaurant's yes (owner/manager → worker); an APPLICATION is the worker's yes. The other side's
+// ACCEPT is the second yes: the offer becomes ACCEPTED_BY_WORKER / ACCEPTED_BY_RESTAURANT and a Match is created in
+// RESERVING. Then:
+//   Workforce book (key = match id) ok      → CONFIRMED, posting FILLED, other pending offers EXPIRED,
+//                                             marketplace.match.confirmed (Core creates the BOOKING contact grant)
+//   Workforce refuses (busy / shift taken)  → FAILED with the reason, marketplace.match.failed (notify both)
+//   Workforce unreachable / uncertain       → stays RESERVING; the retry cron calls book again with the same key
+// Rate and tip policy are frozen on the offer when it is created. Accepting needs the posting OPEN and in the
+// future; accepts on one posting are serialised by a row lock, and the partial unique index
+// match_one_confirmed_per_shift is the last line of defence (E17).
+import {
+  CreateApplicationBody,
+  CreateOfferBody,
+  ListMatchesQuery,
+  ListOffersQuery,
+  RespondOfferBody,
+  type MatchDto,
+  type OfferDto,
+  type RespondOfferResult,
+} from '@mesero/contracts';
+import { enqueue, prismaTx } from '@mesero/events';
+import type { Match, Offer, Posting, PrismaClient } from '../../generated/prisma/client';
+import type { PayoutsGate } from '../../lib/payouts';
+import { marketplaceTx, type MarketplaceTx } from '../../lib/tx';
+import type { WorkforceGateway } from '../../lib/workforce-http';
+import { isUniqueViolation, MarketplaceError, parseInput } from '../../server/errors';
+
+export interface OfferActor {
+  userId: string;
+  tenantId: string | undefined;
+  /** Token scopes; `postings:write` marks an owner/manager acting for the token's restaurant. */
+  scopes: readonly string[];
+}
+
+export interface OfferDeps {
+  prisma: PrismaClient;
+  workforce: (actor: { userId: string; tenantId: string }) => WorkforceGateway;
+  payouts: PayoutsGate;
+  offerTtlHours: number;
+  now: () => Date;
+}
+
+const PENDING = ['OFFERED', 'APPLIED'] as const;
+const LIVE_MATCH = ['RESERVING', 'CONFIRMED', 'COMPLETED', 'PAID'] as const;
+export const RETRY_BATCH = 25;
+
+type MatchWithOffer = Match & { offer: Offer & { posting: Posting } };
+
+// ── DTOs and events ─────────────────────────────────────────────────────────────────────────────────
+
+export function toOfferDto(o: Offer): OfferDto {
+  return {
+    id: o.id,
+    postingId: o.postingId,
+    kind: o.kind,
+    restaurantId: o.restaurantId,
+    workerUserId: o.workerUserId,
+    status: o.status,
+    hourlyRateCents: o.hourlyRateCents,
+    tipPolicy: o.tipPolicy,
+    message: o.message,
+    expiresAt: o.expiresAt.toISOString(),
+  };
+}
+
+export function toMatchDto(m: MatchWithOffer): MatchDto {
+  return {
+    id: m.id,
+    offerId: m.offerId,
+    postingId: m.offer.postingId,
+    restaurantId: m.restaurantId,
+    workerUserId: m.workerUserId,
+    shiftId: m.shiftId,
+    status: m.status,
+    startAt: m.offer.posting.startAt.toISOString(),
+    endAt: m.offer.posting.endAt.toISOString(),
+    hourlyRateCents: m.offer.hourlyRateCents,
+  };
+}
+
+type OfferEvent = 'marketplace.offer.created' | 'marketplace.offer.accepted' | 'marketplace.offer.declined' | 'marketplace.offer.expired';
+type MatchEvent = 'marketplace.match.created' | 'marketplace.match.confirmed' | 'marketplace.match.failed';
+
+async function offerEvent(tx: MarketplaceTx, type: OfferEvent, o: Offer): Promise<void> {
+  await enqueue(prismaTx(tx), {
+    type,
+    aggregateId: o.id,
+    aggregateVersion: o.version,
+    tenantId: o.restaurantId,
+    data: { offerId: o.id, postingId: o.postingId, restaurantId: o.restaurantId, workerUserId: o.workerUserId, hourlyRateCents: o.hourlyRateCents },
+  });
+}
+
+async function matchEvent(tx: MarketplaceTx, type: MatchEvent, m: Match, endAt: Date): Promise<void> {
+  await enqueue(prismaTx(tx), {
+    type,
+    aggregateId: m.id,
+    aggregateVersion: m.version,
+    tenantId: m.restaurantId,
+    data: {
+      matchId: m.id,
+      restaurantId: m.restaurantId,
+      workerUserId: m.workerUserId,
+      shiftId: m.shiftId,
+      endAt: endAt.toISOString(),
+      ...(m.failureReason ? { reason: m.failureReason } : {}),
+    },
+  });
+}
+
+// ── helpers ─────────────────────────────────────────────────────────────────────────────────────────
+
+const actsForRestaurant = (actor: OfferActor, restaurantId: string) =>
+  actor.tenantId === restaurantId && actor.scopes.includes('postings:write');
+
+function expiryFor(deps: OfferDeps, posting: Posting): Date {
+  const ttl = new Date(deps.now().getTime() + deps.offerTtlHours * 3_600_000);
+  return ttl < posting.startAt ? ttl : posting.startAt;
+}
+
+function requireOpen(deps: OfferDeps, posting: Posting): void {
+  if (posting.status !== 'OPEN' || posting.startAt.getTime() <= deps.now().getTime()) {
+    throw new MarketplaceError('CONFLICT', 'posting is not open');
+  }
+}
+
+async function blocked(prisma: PrismaClient, workerUserId: string, restaurantId: string): Promise<boolean> {
+  return (await prisma.block.count({ where: { userId: workerUserId, restaurantId } })) > 0;
+}
+
+async function requirePayouts(deps: OfferDeps, userId: string): Promise<void> {
+  if (!(await deps.payouts.payoutsEnabled(userId))) throw new MarketplaceError('PAYOUTS_NOT_ENABLED');
+}
+
+async function insertOffer(deps: OfferDeps, data: Parameters<MarketplaceTx['offer']['create']>[0]['data']): Promise<Offer> {
+  try {
+    return await marketplaceTx(deps.prisma, async (tx) => {
+      const o = await tx.offer.create({ data });
+      await offerEvent(tx, 'marketplace.offer.created', o);
+      return o;
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new MarketplaceError('CONFLICT', 'there is already an offer for this worker and posting');
+    throw e;
+  }
+}
+
+// ── create ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** Restaurant → worker. Owner/manager of the posting's restaurant; the worker must have a discoverable profile. */
+export async function createOffer(deps: OfferDeps, actor: OfferActor, input: unknown): Promise<OfferDto> {
+  const body = parseInput(CreateOfferBody, input);
+  const posting = await deps.prisma.posting.findUnique({ where: { id: body.postingId } });
+  if (!posting || !actsForRestaurant(actor, posting.restaurantId)) throw new MarketplaceError('NOT_FOUND');
+  requireOpen(deps, posting);
+  if (body.workerUserId === actor.userId) throw new MarketplaceError('UNPROCESSABLE', 'cannot send an offer to yourself');
+  const profile = await deps.prisma.workerProfile.findUnique({ where: { userId: body.workerUserId } });
+  // Hidden, missing or blocked (either direction) all look the same.
+  if (!profile || !profile.discoverable || (await blocked(deps.prisma, body.workerUserId, posting.restaurantId))) {
+    throw new MarketplaceError('NOT_FOUND');
+  }
+  const o = await insertOffer(deps, {
+    postingId: posting.id,
+    kind: 'OFFER',
+    restaurantId: posting.restaurantId,
+    workerUserId: body.workerUserId,
+    status: 'OFFERED',
+    hourlyRateCents: posting.hourlyRateCents,
+    tipPolicy: posting.tipPolicy,
+    message: body.message ?? null,
+    expiresAt: expiryFor(deps, posting),
+  });
+  return toOfferDto(o);
+}
+
+/** Worker → posting. Public postings only (open, future, listed restaurant); needs a profile and payouts. */
+export async function createApplication(deps: OfferDeps, actor: OfferActor, input: unknown): Promise<OfferDto> {
+  const body = parseInput(CreateApplicationBody, input);
+  const posting = await deps.prisma.posting.findUnique({ where: { id: body.postingId }, include: { restaurant: true } });
+  if (!posting || !posting.restaurant.isListed || (await blocked(deps.prisma, actor.userId, posting.restaurantId))) {
+    throw new MarketplaceError('NOT_FOUND');
+  }
+  requireOpen(deps, posting);
+  const profile = await deps.prisma.workerProfile.findUnique({ where: { userId: actor.userId } });
+  if (!profile) throw new MarketplaceError('UNPROCESSABLE', 'create your worker profile first');
+  await requirePayouts(deps, actor.userId);
+  const o = await insertOffer(deps, {
+    postingId: posting.id,
+    kind: 'APPLICATION',
+    restaurantId: posting.restaurantId,
+    workerUserId: actor.userId,
+    status: 'APPLIED',
+    hourlyRateCents: posting.hourlyRateCents,
+    tipPolicy: posting.tipPolicy,
+    message: body.message ?? null,
+    expiresAt: expiryFor(deps, posting),
+  });
+  return toOfferDto(o);
+}
+
+// ── respond ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * ACCEPT or DECLINE by the party who did not create the offer: the worker answers an OFFER, the owner/manager an
+ * APPLICATION. Anyone else: NOT_FOUND (not a party) or FORBIDDEN (a party, but this is not their move).
+ */
+export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId: string, input: unknown): Promise<RespondOfferResult> {
+  const { action } = parseInput(RespondOfferBody, input);
+  const offer = await deps.prisma.offer.findUnique({ where: { id: offerId } });
+  const isWorker = !!offer && offer.workerUserId === actor.userId;
+  const isRestaurant = !!offer && actsForRestaurant(actor, offer.restaurantId);
+  if (!offer || (!isWorker && !isRestaurant)) throw new MarketplaceError('NOT_FOUND');
+  const mover = offer.kind === 'OFFER' ? isWorker : isRestaurant;
+  if (!mover) throw new MarketplaceError('FORBIDDEN', 'the other side has to answer this');
+  if (!(PENDING as readonly string[]).includes(offer.status)) throw new MarketplaceError('CONFLICT', `offer is ${offer.status}`);
+  if (offer.expiresAt.getTime() <= deps.now().getTime()) {
+    await expireOne(deps.prisma, offer);
+    throw new MarketplaceError('CONFLICT', 'offer has expired');
+  }
+
+  if (action === 'DECLINE') {
+    const declined = await marketplaceTx(deps.prisma, async (tx) => {
+      const r = await tx.offer.updateMany({ where: { id: offer.id, version: offer.version }, data: { status: 'DECLINED', version: { increment: 1 } } });
+      if (r.count !== 1) throw new MarketplaceError('CONFLICT', 'offer changed; reload');
+      const o = await tx.offer.findUniqueOrThrow({ where: { id: offer.id } });
+      await offerEvent(tx, 'marketplace.offer.declined', o);
+      return o;
+    });
+    return { offer: toOfferDto(declined), match: null };
+  }
+
+  if (offer.kind === 'OFFER') await requirePayouts(deps, offer.workerUserId);
+  const accepted = offer.kind === 'OFFER' ? 'ACCEPTED_BY_WORKER' : 'ACCEPTED_BY_RESTAURANT';
+
+  const { o, m } = await marketplaceTx(deps.prisma, async (tx) => {
+    // Serialise every accept on this posting (E17): the second waits, then sees the first match.
+    await tx.$queryRaw`SELECT id FROM posting WHERE id = ${offer.postingId} FOR UPDATE`;
+    const posting = await tx.posting.findUniqueOrThrow({ where: { id: offer.postingId } });
+    requireOpen(deps, posting);
+    const r = await tx.offer.updateMany({
+      where: { id: offer.id, version: offer.version, status: offer.status },
+      data: { status: accepted, version: { increment: 1 } },
+    });
+    if (r.count !== 1) throw new MarketplaceError('CONFLICT', 'offer changed; reload');
+    const o = await tx.offer.findUniqueOrThrow({ where: { id: offer.id } });
+    await offerEvent(tx, 'marketplace.offer.accepted', o);
+    const taken = await tx.match.count({ where: { shiftId: posting.shiftId, status: { in: [...LIVE_MATCH] } } });
+    const m = await tx.match.create({
+      data: {
+        offerId: o.id,
+        restaurantId: o.restaurantId,
+        workerUserId: o.workerUserId,
+        shiftId: posting.shiftId,
+        status: taken > 0 ? 'FAILED' : 'RESERVING',
+        failureReason: taken > 0 ? 'SHIFT_TAKEN' : null,
+      },
+    });
+    await matchEvent(tx, taken > 0 ? 'marketplace.match.failed' : 'marketplace.match.created', m, posting.endAt);
+    return { o, m };
+  });
+
+  const match = m.status === 'RESERVING' ? await settleMatch(deps, m.id) : await loadMatch(deps.prisma, m.id);
+  return { offer: toOfferDto(o), match: toMatchDto(match) };
+}
+
+// ── the booking step ────────────────────────────────────────────────────────────────────────────────
+
+async function loadMatch(prisma: PrismaClient | MarketplaceTx, id: string): Promise<MatchWithOffer> {
+  return prisma.match.findUniqueOrThrow({ where: { id }, include: { offer: { include: { posting: true } } } });
+}
+
+/**
+ * Books the worker on the GIG shift and settles the match. Safe to call again for the same RESERVING match (the
+ * Workforce key is the match id). Returns the match as it stands afterwards; RESERVING means "try again later".
+ */
+export async function settleMatch(deps: OfferDeps, matchId: string): Promise<MatchWithOffer> {
+  const m = await loadMatch(deps.prisma, matchId);
+  if (m.status !== 'RESERVING') return m;
+  const profile = await deps.prisma.workerProfile.findUnique({ where: { userId: m.workerUserId } });
+  const displayName = profile ? `${profile.firstName} ${profile.lastInitial}.` : 'Trabajador';
+
+  let outcome: Awaited<ReturnType<WorkforceGateway['bookShift']>>;
+  try {
+    // sub = the worker: the same identity on every retry, so Workforce's per-user idempotency scope is stable.
+    outcome = await deps
+      .workforce({ userId: m.workerUserId, tenantId: m.restaurantId })
+      .bookShift(m.shiftId, { userId: m.workerUserId, displayName }, m.id);
+  } catch (e) {
+    if (e instanceof MarketplaceError && e.code === 'UNAVAILABLE') return m;
+    throw e;
+  }
+
+  const posting = m.offer.posting;
+  await marketplaceTx(deps.prisma, async (tx) => {
+    if (outcome.ok) {
+      const r = await tx.match.updateMany({
+        where: { id: m.id, status: 'RESERVING' },
+        data: { status: 'CONFIRMED', confirmedAt: deps.now(), version: { increment: 1 } },
+      });
+      if (r.count !== 1) return; // a concurrent settle got here first
+      const confirmed = await tx.match.findUniqueOrThrow({ where: { id: m.id } });
+      await matchEvent(tx, 'marketplace.match.confirmed', confirmed, posting.endAt);
+      const p = await tx.posting.updateMany({ where: { id: posting.id, status: 'OPEN' }, data: { status: 'FILLED', version: { increment: 1 } } });
+      if (p.count === 1) {
+        const filled = await tx.posting.findUniqueOrThrow({ where: { id: posting.id }, include: { restaurant: true } });
+        await enqueue(prismaTx(tx), {
+          type: 'marketplace.posting.filled',
+          aggregateId: filled.id,
+          aggregateVersion: filled.version,
+          tenantId: filled.restaurantId,
+          data: {
+            postingId: filled.id,
+            restaurantId: filled.restaurantId,
+            positionCode: filled.positionCode,
+            townCode: filled.restaurant.townCode as never,
+            hourlyRateCents: filled.hourlyRateCents,
+            tipPolicy: filled.tipPolicy,
+            startAt: filled.startAt.toISOString(),
+            endAt: filled.endAt.toISOString(),
+          },
+        });
+      }
+      const others = await tx.offer.findMany({ where: { postingId: posting.id, status: { in: [...PENDING] } } });
+      for (const o of others) {
+        await tx.offer.update({ where: { id: o.id }, data: { status: 'EXPIRED', version: { increment: 1 } } });
+        await offerEvent(tx, 'marketplace.offer.expired', { ...o, status: 'EXPIRED', version: o.version + 1 });
+      }
+    } else {
+      const r = await tx.match.updateMany({
+        where: { id: m.id, status: 'RESERVING' },
+        data: { status: 'FAILED', failureReason: outcome.reason, version: { increment: 1 } },
+      });
+      if (r.count !== 1) return;
+      const failed = await tx.match.findUniqueOrThrow({ where: { id: m.id } });
+      await matchEvent(tx, 'marketplace.match.failed', failed, posting.endAt);
+    }
+  });
+  return loadMatch(deps.prisma, m.id);
+}
+
+/** Cron: settles RESERVING matches left behind by a Workforce outage. Returns how many were settled. */
+export async function retryReserving(deps: OfferDeps): Promise<{ settled: number; pending: number }> {
+  const rows = await deps.prisma.match.findMany({ where: { status: 'RESERVING' }, select: { id: true }, take: RETRY_BATCH, orderBy: { id: 'asc' } });
+  let settled = 0;
+  for (const r of rows) {
+    const m = await settleMatch(deps, r.id);
+    if (m.status !== 'RESERVING') settled++;
+  }
+  return { settled, pending: rows.length - settled };
+}
+
+// ── expiry ──────────────────────────────────────────────────────────────────────────────────────────
+
+async function expireOne(prisma: PrismaClient, o: Offer): Promise<void> {
+  await marketplaceTx(prisma, async (tx) => {
+    const r = await tx.offer.updateMany({ where: { id: o.id, version: o.version, status: o.status }, data: { status: 'EXPIRED', version: { increment: 1 } } });
+    if (r.count === 1) await offerEvent(tx, 'marketplace.offer.expired', { ...o, status: 'EXPIRED', version: o.version + 1 });
+  });
+}
+
+/** Cron: pending offers past expiresAt become EXPIRED (one event each). Returns how many changed. */
+export async function expireOffers(prisma: PrismaClient, now: Date, batch = 200): Promise<number> {
+  const due = await prisma.offer.findMany({ where: { status: { in: [...PENDING] }, expiresAt: { lte: now } }, take: batch, orderBy: { expiresAt: 'asc' } });
+  for (const o of due) await expireOne(prisma, o);
+  return due.length;
+}
+
+// ── lists ───────────────────────────────────────────────────────────────────────────────────────────
+
+function sideFilter(actor: OfferActor, role: 'restaurant' | 'worker') {
+  if (role === 'worker') return { workerUserId: actor.userId };
+  if (!actor.tenantId || !actor.scopes.includes('postings:read')) throw new MarketplaceError('FORBIDDEN_TENANT');
+  return { restaurantId: actor.tenantId };
+}
+
+export async function listOffers(prisma: PrismaClient, actor: OfferActor, input: unknown): Promise<OfferDto[]> {
+  const q = parseInput(ListOffersQuery, input);
+  const rows = await prisma.offer.findMany({
+    where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    take: 200,
+  });
+  return rows.map(toOfferDto);
+}
+
+export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown): Promise<MatchDto[]> {
+  const q = parseInput(ListMatchesQuery, input);
+  const rows = await prisma.match.findMany({
+    where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
+    include: { offer: { include: { posting: true } } },
+    orderBy: [{ id: 'asc' }],
+    take: 200,
+  });
+  return rows
+    .map(toMatchDto)
+    .sort((a, b) => b.startAt.localeCompare(a.startAt));
+}

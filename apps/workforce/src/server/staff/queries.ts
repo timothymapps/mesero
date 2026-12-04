@@ -12,7 +12,8 @@ export async function listStaff(
   const q = parseInput(ListStaffQuery, rawQuery);
   if (!actor.tenantId || actor.tenantId !== q.restaurantId) throw new WorkforceError('FORBIDDEN_TENANT');
   const rows = await prisma.staffRef.findMany({
-    where: { restaurantId: q.restaurantId, ...(q.status ? { status: q.status } : {}) },
+    // Marketplace BOOKING refs (T609) are not staff: never listed.
+    where: { restaurantId: q.restaurantId, ...(q.status ? { status: q.status } : { status: { not: 'BOOKING' } }) },
     orderBy: { displayName: 'asc' },
   });
   return {

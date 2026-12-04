@@ -36,6 +36,9 @@ class FakeWorkforce implements WorkforceGateway {
     this.shifts.set(key, { shiftId, input, cancelled: false });
     return Promise.resolve({ shiftId });
   }
+  bookShift() {
+    return Promise.resolve({ ok: true as const });
+  }
   cancelShift(shiftId: string) {
     this.calls.push(`cancel:${shiftId}`);
     if (this.failNext) {

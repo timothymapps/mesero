@@ -63,6 +63,8 @@ const Match = z.object({
   workerUserId: Id,
   shiftId: Id.nullable(),
   reason: z.string().max(200).optional(),
+  /** Shift end; Core uses it for the BOOKING grant's expiry on match.confirmed. */
+  endAt: IsoDateTime.optional(),
 });
 const Charge = z.object({ matchId: Id, restaurantId: Id, cents: Cents });
 

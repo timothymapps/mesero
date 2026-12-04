@@ -68,6 +68,11 @@ describe('scopes per role (Workforce authorizes from scopes alone)', () => {
     expect(restaurantScopes('OWNER')).toEqual(expect.arrayContaining(['postings:read', 'postings:write']));
     expect(restaurantScopes('STAFF').some((s) => s.startsWith('postings:'))).toBe(false);
     expect(workerContext(U).scopes.some((s) => s.startsWith('postings:'))).toBe(false);
+    expect(workerContext(U).scopes).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
+    expect(restaurantScopes('MANAGER')).toEqual(expect.arrayContaining(['offers:read', 'offers:write', 'matches:read']));
+    expect(restaurantScopes('STAFF').some((s) => s.startsWith('offers:') || s.startsWith('matches:'))).toBe(false);
+    // Only Marketplace may book a gig shift.
+    expect([...restaurantScopes('OWNER'), ...workerContext(U).scopes]).not.toContain('shifts:book');
     expect(workerContext(U).scopes).not.toContain('search:read');
   });
   it('worker context has no tenant', () => {

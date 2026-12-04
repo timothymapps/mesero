@@ -63,6 +63,12 @@ export const AssignShiftBody = z.union([
   z.object({ version: Version, userId: Id }).strict(),
 ]);
 export const UnassignShiftBody = z.object({ version: Version });
+/**
+ * Marketplace → Workforce only (T609): put a booked marketplace worker on an open GIG shift. The worker is not a
+ * member of the restaurant; Workforce keeps a non-ACTIVE `BOOKING` staff_ref for them so they can never be
+ * scheduled on anything else.
+ */
+export const BookGigShiftBody = z.object({ userId: Id, displayName: z.string().trim().min(1).max(80) }).strict();
 export const PublishShiftsBody = z.object({ restaurantId: Id, from: IsoDateTime, to: IsoDateTime });
 export const PublishShiftsResult = z.object({ published: z.array(ShiftDto) });
 
@@ -123,6 +129,7 @@ export type ListShiftsQuery = z.infer<typeof ListShiftsQuery>;
 export type CreateShiftBody = z.infer<typeof CreateShiftBody>;
 export type PatchShiftBody = z.infer<typeof PatchShiftBody>;
 export type AssignShiftBody = z.infer<typeof AssignShiftBody>;
+export type BookGigShiftBody = z.infer<typeof BookGigShiftBody>;
 export type StaffDto = z.infer<typeof StaffDto>;
 export type ListStaffQuery = z.infer<typeof ListStaffQuery>;
 export type PublishShiftsResult = z.infer<typeof PublishShiftsResult>;

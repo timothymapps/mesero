@@ -147,6 +147,8 @@ export const MatchDto = z.object({
   endAt: IsoDateTime,
   hourlyRateCents: RateCents,
 });
+/** POST /offers/{id}/respond (T609): the offer after the action, and the match when both sides said yes. */
+export const RespondOfferResult = z.object({ offer: OfferDto, match: MatchDto.nullable() });
 export const ListMatchesQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: MatchStatus.optional() });
 export const CompleteMatchBody = z
   .object({
@@ -178,4 +180,5 @@ export type CreatePostingBody = z.infer<typeof CreatePostingBody>;
 export type SearchWorkersQuery = z.infer<typeof SearchWorkersQuery>;
 export type OfferDto = z.infer<typeof OfferDto>;
 export type MatchDto = z.infer<typeof MatchDto>;
+export type RespondOfferResult = z.infer<typeof RespondOfferResult>;
 export type CompleteMatchBody = z.infer<typeof CompleteMatchBody>;
