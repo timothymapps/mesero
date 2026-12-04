@@ -76,8 +76,7 @@ export function stripeKeys() {
 export function blobToken() {
   const file = join(demoDir, 'blob.env');
   if (!existsSync(file)) return undefined;
-  for (const line of readFileSync(file, 'utf8').split(/?
-/)) {
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*BLOB_READ_WRITE_TOKEN\s*=\s*(.+?)\s*$/);
     if (m && !m[1].startsWith('<')) return m[1].replace(/^["']|["']$/g, '');
   }
