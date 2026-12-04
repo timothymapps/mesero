@@ -7,6 +7,8 @@
 import type { PrismaClient } from '../../generated/prisma/client';
 import { isUniqueViolation, PaymentsError } from '../../server/errors';
 import { GatewayUnavailableError } from '../payments/gateway';
+import { paymentsTx } from '../../lib/tx';
+import { raiseAlert } from '../payments/alerts';
 import { applySetupSucceeded } from '../payments/methods';
 import { applyIntent, applyRefund, settleTransfer, type PaymentDeps } from '../payments/payments';
 
@@ -58,6 +60,15 @@ async function effect(deps: PaymentDeps, event: PlatformEvent): Promise<'applied
     const refunded = typeof o.amount_refunded === 'number' ? o.amount_refunded : 0;
     if (!intentId) return 'ignored';
     return (await applyRefund(deps, intentId, refunded)) === 'refunded' ? 'applied' : 'ignored';
+  }
+
+  if (event.type === 'charge.dispute.created') {
+    // A chargeback is handled by a person (respond in the Stripe Dashboard); we only raise the alert.
+    const intentId = typeof o.payment_intent === 'string' ? o.payment_intent : undefined;
+    const p = intentId ? await deps.prisma.payment.findUnique({ where: { stripePaymentIntentId: intentId } }) : null;
+    if (!p) return 'ignored';
+    await paymentsTx(deps.prisma, (tx) => raiseAlert(tx, 'CHARGEBACK', p));
+    return 'applied';
   }
 
   if (event.type === 'setup_intent.succeeded') {

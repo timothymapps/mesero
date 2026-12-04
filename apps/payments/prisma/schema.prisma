@@ -77,6 +77,10 @@ model Payment {
   autoConfirmAt         DateTime?     @map("auto_confirm_at") @db.Timestamptz(3)
   confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
   disputedAt            DateTime?     @map("disputed_at") @db.Timestamptz(3)
+  disputedBy            String?       @map("disputed_by") // user id of whoever opened it (worker or restaurant member)
+  disputeReason         String?       @map("dispute_reason")
+  disputeResolvedAt     DateTime?     @map("dispute_resolved_at") @db.Timestamptz(3)
+  writtenOffAt          DateTime?     @map("written_off_at") @db.Timestamptz(3) // P9: the platform stopped collecting
   version               Int           @default(0)
   createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)

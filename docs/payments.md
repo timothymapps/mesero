@@ -79,7 +79,7 @@ Rules:
 | P7 | `REQUIRES_ACTION` | `SUCCEEDED` | `payment_intent.succeeded` | As P4. |
 | P8 | `FAILED` | `SUCCEEDED` | A new attempt (`attempt + 1`) after the restaurant updates its payment method | Ledger L2 settles the open receivable. Emits `payments.charge.succeeded` → Marketplace lifts the suspension when no other payment of the restaurant is `FAILED`. |
 | P8a | `FAILED` | `PENDING` (attempt + 1) | A SetupIntent for the restaurant succeeds (webhook `setup_intent.succeeded`, or the browser's `POST /payment-methods/confirm`, both re-read from Stripe) | Every FAILED payment of that restaurant under 5 attempts is charged again with `mesero:charge:<id>:<attempt>`. The worker is not paid again (transfer already made). |
-| P9 | `FAILED` | `FAILED` (written off) | Admin write-off | Ledger L6. Status stays `FAILED`; the suspension stays until an admin lifts it. |
+| P9 | `FAILED` | `FAILED` (written off, `writtenOffAt`) | Admin write-off (`payments:admin`) | Ledger L6. Status stays `FAILED`; no more retries; the posting hold stays (there is no hold-lift action yet). |
 | P10 | `SUCCEEDED` | `REFUNDED` | Admin refund (T805) → `charge.refunded` | Full refunds only in M8. Ledger L5. The worker's transfer is **not** reversed (the platform absorbs it). |
 
 Auto-confirm skips a proposal outside `PAY_HOURS_ADJUST_MAX_MINUTES`: a person (or an admin) must confirm it.
@@ -100,10 +100,22 @@ payment backwards (an old `payment_failed` after `succeeded`) are ignored and lo
 
 | # | From | To | Trigger | Guard / notes |
 |---|---|---|---|---|
-| D1 | not disputed | disputed (`disputedAt`) | Either party, `POST /payments/{matchId}/dispute` | Only within `PAY_DISPUTE_WINDOW_HOURS` after the shift end and before confirmation. Stops auto-confirm. |
-| D2 | disputed | resolved | Admin sets `confirmedMinutes` (with a reason) | Continues at P2 (or P3 for 0 minutes). |
+| D1 | not disputed | disputed (`disputedAt`, `disputedBy`, `disputeReason`) | The worker, or the restaurant (tenant + `payments:write`): `POST /payments/{matchId}/dispute { reason }` | Within `PAY_DISPUTE_WINDOW_HOURS` after the shift end; not on `CANCELLED`/`REFUNDED`. Raises `DISPUTE_OPENED`. Before confirmation it stops auto-confirm and the restaurant's confirm (409). |
+| D2 | disputed, not confirmed | resolved → P2/P3 | Admin `POST /admin/payments/{matchId}/resolve { confirmedMinutes, reason }` | `payments:admin`. Any 0–1440 minutes (the owner's adjustment window does not apply), reason required. Then confirmed and charged. |
+| D3 | disputed, already confirmed | resolved (closed) | Admin resolve `{ reason }` | Records the closure only. A money correction after confirmation is manual in M8 (Stripe Dashboard + a note). |
 
-A card dispute (chargeback) on a succeeded charge is out of M8: it raises an alert for manual handling.
+Admin actions (`payments:admin`): resolve, and write-off (`POST /admin/payments/{matchId}/write-off`, P9). **No issuer
+mints `payments:admin` yet**: a platform-admin role in Core is a follow-up. Refunds are made in the Stripe
+Dashboard (test mode) and applied by the `charge.refunded` webhook (P10), so "refunds by admin action only" holds.
+
+A card dispute (chargeback, `charge.dispute.created`) raises `CHARGEBACK` for manual handling.
+
+### 5.4 Alerts
+
+`payments.alert.raised { kind, paymentId, matchId }` (ids only) goes to the outbox and the log:
+`DISPUTE_OPENED`, `CHARGEBACK`, `AMOUNT_MISMATCH` (reconcile: Stripe's intent amount ≠ ours) and `LEDGER_MISMATCH`
+(reconcile: a payment's ledger ≠ what its state requires, `expectedBalances()`, for payments confirmed in the last
+30 days). It has no consumer yet; an ops channel subscribes later (G3/G4).
 
 ## 6. Ledger
 

@@ -123,6 +123,12 @@ export const EVENT_PAYLOADS = {
   'payments.charge.succeeded': Charge,
   'payments.charge.failed': Charge,
   'payments.payout.created': z.object({ matchId: Id, workerUserId: Id, cents: Cents }),
+  /** Something needs a person (T805): ledger/Stripe mismatch, a dispute, a chargeback. Ids only, no personal data. */
+  'payments.alert.raised': z.object({
+    kind: z.enum(['LEDGER_MISMATCH', 'AMOUNT_MISMATCH', 'DISPUTE_OPENED', 'CHARGEBACK']),
+    paymentId: Id,
+    matchId: Id,
+  }),
 } as const;
 
 export type EventType = keyof typeof EVENT_PAYLOADS;

@@ -59,3 +59,8 @@ export function consumerDeps() {
   const cfg = env();
   return { prisma: db(), autoConfirmHours: cfg.PAY_AUTO_CONFIRM_HOURS, now: () => new Date() };
 }
+
+/** The payment flow plus the dispute window (T805). */
+export function disputeDeps(): PaymentDeps & { disputeWindowHours: number } {
+  return { ...paymentFlowDeps(), disputeWindowHours: env().PAY_DISPUTE_WINDOW_HOURS };
+}
