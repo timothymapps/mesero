@@ -682,6 +682,63 @@ shifts reference them by `positionId`, so a position is never deleted, only arch
 
 **Done when:** a brand-new owner can go from "Crear restaurante" to a published shift without leaving the UI.
 
+## M11 — Who's who: names, ratings, photos and logos (found in the 2026-12-04 Stripe dry run)
+
+An owner accepts applicants blind: `OfferDto` and `MatchDto` carry only `workerUserId`, so "Turnos publicados y
+ofertas" and "Turnos y calificaciones" say "Trabajador". Photos and logos exist as fields
+(`WorkerProfile.photoUrl`, `Restaurant.logoUrl`, Better Auth `User.image` from Google) but nothing sets the first
+two and no screen shows a worker photo. Decisions (owner, 2026-12-04): owners see the applicant's first name + last
+initial, rating, positions and photo; the Google photo is **opt-in** ("Usar mi foto de Google"); restaurant logos
+show on gig cards; uploads are a separate card. Phones stay private (`revealPhone` only). Applying to (or being
+offered) a restaurant's gig shares the worker card with that restaurant even when the profile is not discoverable.
+
+### T1100 · OPUS · Worker card on offers and matches; image URL rules
+- **Depends on:** —
+- **Files:** `packages/contracts/src/api/marketplace.ts`, `packages/contracts/src/api/core.ts`, `packages/env/src/index.ts`, `apps/marketplace/src/domain/{offers,profile}/**`, `apps/marketplace/src/app/api/v1/{offers,matches}/**`, `apps/web/src/server/clients/marketplace.ts`, `docs/env.md`
+- **Steps:**
+  1. Contracts: `WorkerSummaryDto = WorkerCardDto.pick({ userId?, firstName, lastInitial, photoUrl, positions, ratingAvg, ratingCount })`; `OfferDto` and `MatchDto` gain `worker: WorkerSummaryDto.nullable().default(null)` (default keeps old producers and consumers compatible during deploy).
+  2. Marketplace fills `worker` only for `role=restaurant` lists and single reads by the restaurant (one batched profile query per page, no N+1); `null` when the worker has no profile and for `role=worker`.
+  3. Image URL rule, one helper in contracts (`ImageUrl`): `https:` on an allowed host list from env `IMAGE_URL_HOSTS` (default `lh3.googleusercontent.com` plus the Blob store host once T1104 lands); `http://localhost` only when `NODE_ENV=development`. Apply to `PutProfileBody.photoUrl` and the restaurant `logoUrl` input; stored values that fail the rule are returned as `null` (no arbitrary third-party images or tracking pixels in owners' browsers).
+  4. Web client types follow the contracts.
+- **Verify:** route tests: restaurant sees `worker` for its own offers/matches only (other tenant → 404), worker role gets `null`, no phone or user email anywhere in the DTO (assert keys), non-discoverable applicant still shown to that restaurant; `ImageUrl` unit tests (javascript:, data:, http on prod, unknown host rejected); contracts + marketplace green.
+
+### T1101 · HAIKU · Owner sees who applied
+- **Depends on:** T1100
+- **Files:** `apps/web/src/components/common/Avatar.tsx` (new), `apps/web/src/components/offers/OfferCards.tsx`, `apps/web/src/components/ratings/**`, `apps/web/src/components/recommend/RecommendedWorkerCard.tsx`, `apps/web/src/components/find-staff/WorkerCard.tsx`, `packages/ui/src/i18n/es-PR.ts`, `tests/acceptance/src/matrix.ts`
+- **Steps:**
+  1. `Avatar`: the photo (`<img>` 40 px, `alt` = name, `loading="lazy"`, `referrerPolicy="no-referrer"`) or initials on a neutral circle when `photoUrl` is null or fails to load.
+  2. Owner offer/application card: avatar, "Sofía T.", rating "★ 4.8 (12)" or "Nuevo", position chips (Spanish labels); "Trabajador" stays only as the fallback when `worker` is null.
+  3. Same avatar on matches in "Turnos y calificaciones", "Cubrir turnos" (RecommendedWorkerCard) and "Buscar personal" (WorkerCard).
+  4. Matrix row **E34 · Owner reviews an applicant: name, rating, positions and photo; never the phone** and its test.
+- **Verify:** component tests (photo, initials fallback, "Nuevo" with zero ratings, no phone text); E34 green; demo: Sofía's photo on Carmen's applications list.
+
+### T1102 · HAIKU · "Usar mi foto de Google" (opt-in)
+- **Depends on:** T1100
+- **Files:** `apps/web/src/components/me/profile/**`, `apps/web/src/app/(dashboard)/me/profile/page.tsx`, `packages/ui/src/i18n/es-PR.ts`
+- **Steps:**
+  1. Mi perfil shows the current photo (Avatar) at the top.
+  2. When the signed-in user has a Google `User.image`, show "Usar mi foto de Google"; the Server Action re-checks `requireUser`, reads the image from the session user (never from the form), and saves it as `photoUrl`. "Quitar foto" sets it to null.
+  3. Nothing is copied automatically at sign-in.
+- **Verify:** action tests (no Google image → button hidden and action refuses; the client cannot pass its own URL); profile test for "Quitar foto".
+
+### T1103 · HAIKU · Restaurant logos on gigs
+- **Depends on:** —
+- **Files:** `apps/web/src/components/gigs/GigCard.tsx`, `apps/web/src/app/(public)/gigs/[id]/**`, `apps/web/src/components/recommend/RecommendedPostingCard.tsx`, `apps/web/src/components/public/RestaurantPublicView.tsx`
+- **Steps:** use `Avatar` (or a square variant) with `PostingDto.restaurant.logoUrl`, restaurant initials as fallback, on the gig board, the gig page and "Para ti"; the public restaurant page uses the same fallback.
+- **Verify:** component tests for logo and fallback; `pnpm turbo run lint test typecheck --filter=@mesero/web`.
+
+### T1104 · OPUS · Photo and logo uploads (Vercel Blob)
+- **Depends on:** T1100, T1101
+- **Files:** `packages/env/src/index.ts`, `apps/web/src/server/uploads/**` (new), `apps/web/src/components/me/profile/**`, `apps/web/src/app/(dashboard)/restaurants/[id]/settings/**`, `packages/deploy-config/**`, `docs/{env,deploy,security-review}.md`
+- **Steps:**
+  1. Vercel Blob store (public, one per environment); `BLOB_READ_WRITE_TOKEN` through `@mesero/env`; its host joins `IMAGE_URL_HOSTS`.
+  2. Server Action upload (re-checks `requireUser`; logo also `requireMembership(OWNER)`): JPEG/PNG/WebP/AVIF by magic bytes, ≤ 2 MB, stored under a random path (`photos/<uuid>`, `logos/<uuid>`), metadata stripped by re-encoding (sharp) to 512 px WebP; the old blob is deleted on replace.
+  3. "Subir foto" on Mi perfil (phone-only users get a photo too) and "Logo" on restaurant settings (Core update → `core.restaurant.updated` carries `logoUrl`).
+  4. Rate limit uploads per user; document in the security review.
+- **Verify:** upload tests with a fake Blob client (type, size, membership, old blob deleted); matrix row **E35 · Owner uploads a logo; it shows on the gig board** and its test; demo walk-through. Needs the user to create the Blob store (G-item in `docs/go-live.md`).
+
+**Done when:** an owner can see who is applying (name, rating, positions, photo) and gig cards show the restaurant's logo; workers choose their own photo.
+
 ---
 
 # APPENDICES
@@ -754,6 +811,8 @@ See `docs/plan/api.md` (authoritative).
 | E31 | Restaurant changes its tip policy | new postings snapshot it; existing offers keep the frozen value |
 | E32 | Scheduler | acceptance list 1–12 in `docs/plan/scheduler.md` |
 | E33 | New restaurant | owner adds positions on the positions screen, then creates a shift (T1002) |
+| E34 | Owner reviews an applicant | name, rating, positions and photo shown; never the phone (T1101) |
+| E35 | Owner uploads a logo | it shows on the gig board (T1104) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.
