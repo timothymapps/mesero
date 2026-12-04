@@ -241,4 +241,72 @@ describe('marketplace client', () => {
     const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
     await expect(mp.myProfile(workerContext(U))).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
   });
+
+  describe('worker search', () => {
+    const CARD = {
+      userId: U,
+      firstName: 'Ana',
+      lastInitial: 'R',
+      photoUrl: null,
+      positions: ['SERVER'],
+      townCodes: ['SAN_JUAN'],
+      ratingAvg: null,
+      ratingCount: 0,
+      phoneVerified: true,
+    };
+
+    it('carries the restaurant tenant and search:read, and builds the query string from the filters', async () => {
+      const s = fakeServer(() => Response.json({ items: [CARD], nextCursor: 'abc' }));
+      const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+      const ctx = restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' });
+      const page = await mp.searchWorkers(ctx, {
+        restaurantId: R,
+        positionCode: 'SERVER',
+        townCode: 'SAN_JUAN',
+        from: '2027-03-05T13:00:00.000Z',
+        to: '2027-03-05T17:00:00.000Z',
+        minRating: 4,
+        q: 'ana',
+      });
+      expect(page.items[0]!.firstName).toBe('Ana');
+      expect(page.nextCursor).toBe('abc');
+
+      const req = s.seen[0]!;
+      expect(req.method).toBe('GET');
+      const url = new URL(req.url);
+      expect(url.pathname).toBe('/api/v1/search/workers');
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        restaurantId: R,
+        positionCode: 'SERVER',
+        townCode: 'SAN_JUAN',
+        from: '2027-03-05T13:00:00.000Z',
+        to: '2027-03-05T17:00:00.000Z',
+        minRating: '4',
+        q: 'ana',
+      });
+      const t = await claims(req, 'marketplace');
+      expect(t.tenantId).toBe(R);
+      expect(t.userId).toBe(U);
+      expect(t.scopes).toContain('search:read');
+    });
+
+    it('omits unset filters from the query string', async () => {
+      const s = fakeServer(() => Response.json({ items: [], nextCursor: null }));
+      const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+      await mp.searchWorkers(restaurantContext({ userId: U, restaurantId: R, role: 'MANAGER' }), { restaurantId: R });
+      expect([...new URL(s.seen[0]!.url).searchParams.keys()]).toEqual(['restaurantId']);
+    });
+
+    it('a response that breaks the page contract is not passed on', async () => {
+      const s = fakeServer(() => Response.json({ items: [{ ...CARD, phoneVerified: 'yes' }], nextCursor: null }));
+      const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });
+      await expect(
+        mp.searchWorkers(restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' }), { restaurantId: R }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableError);
+    });
+
+    it('a STAFF caller cannot search: the scopes do not include search:read', () => {
+      expect(restaurantContext({ userId: U, restaurantId: R, role: 'STAFF' }).scopes).not.toContain('search:read');
+    });
+  });
 });

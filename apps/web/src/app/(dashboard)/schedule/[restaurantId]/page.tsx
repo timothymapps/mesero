@@ -64,6 +64,9 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
           <Link href={`/schedule/${restaurantId}/hours?week=${weekStart}`} className="text-gray-900 underline">
             {copy.hoursTab}
           </Link>
+          <Link href={`/find-staff/${restaurantId}`} className="text-gray-900 underline">
+            {esPR.owner.findStaff.navLink}
+          </Link>
         </nav>
         <ScheduleBoard
           key={weekStart}

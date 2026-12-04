@@ -1,0 +1,49 @@
+import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
+import { esPR } from '@mesero/ui/i18n';
+import { formatRating, formatWindow, townNames, workerName } from './format';
+
+export function WorkerCard({ worker }: { worker: WorkerCardDto }) {
+  const copy = esPR.owner.findStaff;
+  const name = workerName(worker);
+  const positions = worker.positions.map((code) => POSITION_LABELS[code] ?? code);
+  const towns = townNames(worker.townCodes);
+  const windows = worker.availability?.windows ?? null;
+
+  return (
+    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-gray-900">{name}</h2>
+        {worker.phoneVerified ? (
+          <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">{copy.phoneVerified}</span>
+        ) : null}
+      </header>
+
+      <p className="text-sm text-gray-700">
+        <span className="font-medium">{copy.ratingLabel}: </span>
+        {worker.ratingAvg === null ? copy.ratingNone : `${formatRating(worker.ratingAvg)} (${worker.ratingCount})`}
+      </p>
+
+      <div className="flex flex-col gap-1 text-sm text-gray-700">
+        <p>
+          <span className="font-medium">{copy.positionsLabel}: </span>
+          {positions.join(', ')}
+        </p>
+        <p>
+          <span className="font-medium">{copy.townsLabel}: </span>
+          {towns.join(', ')}
+        </p>
+      </div>
+
+      {windows && windows.length > 0 ? (
+        <section aria-label={copy.availabilityLabel} className="flex flex-col gap-1 text-sm text-gray-700">
+          <h3 className="font-medium">{copy.availabilityLabel}</h3>
+          <ul className="flex flex-col gap-0.5">
+            {windows.map((w) => (
+              <li key={`${w.startAt}-${w.endAt}`}>{formatWindow(w.startAt, w.endAt)}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </article>
+  );
+}
