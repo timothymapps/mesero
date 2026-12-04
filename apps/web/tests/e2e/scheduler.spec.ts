@@ -59,7 +59,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 const center = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 const liveRegion = (page: Page) => page.locator('.msu-sr-only[role="status"]');
 
-test.describe('desktop', () => {
+test.describe('E32 scheduler acceptance: desktop', () => {
   test.skip(({ isMobile, hasTouch }) => isMobile || hasTouch, 'desktop only');
 
   test('acceptance 1: renders 60 staff × 7 days and a key move updates in < 100 ms', async ({ page }) => {
@@ -213,7 +213,7 @@ test.describe('desktop', () => {
   });
 });
 
-test.describe('tablet touch', () => {
+test.describe('E32 scheduler acceptance: tablet touch', () => {
   test.skip(({ hasTouch, isMobile }) => !hasTouch || isMobile, 'touch tablet only');
 
   test('acceptance 9: long-press then drag moves a shift; a quick swipe does not', async ({ page }) => {
@@ -243,7 +243,7 @@ test.describe('tablet touch', () => {
   });
 });
 
-test.describe('mobile', () => {
+test.describe('E32 scheduler acceptance: mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'mobile only');
 
   test('acceptance 8: below 768 px the agenda replaces the grid; tap selects', async ({ page }) => {
