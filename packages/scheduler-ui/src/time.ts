@@ -162,3 +162,35 @@ export function snapIso(iso: string, days: readonly ViewDay[], snap: 15 | 30): s
 export function durationMinutes(startIso: string, endIso: string): number {
   return (Date.parse(endIso) - Date.parse(startIso)) / MINUTE_MS;
 }
+
+/** Local calendar date YYYY-MM-DD of an instant in the restaurant zone. */
+export function localDateOf(iso: string, tz: string): string {
+  const t = new TZDate(Date.parse(iso), tz);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+/** No-break space: keeps "9 p. m." on one line. */
+const NBSP = String.fromCharCode(160);
+
+function shortClock(ms: number, tz: string): { text: string; meridiem: string } {
+  const t = new TZDate(ms, tz);
+  const h = t.getHours();
+  const m = t.getMinutes();
+  const h12 = h % 12 || 12;
+  return {
+    text: m ? `${h12}:${String(m).padStart(2, '0')}` : String(h12),
+    meridiem: h < 12 ? `a.${NBSP}m.` : `p.${NBSP}m.`,
+  };
+}
+
+/**
+ * es-PR short time range in the restaurant zone (style guide, Calendar): "4–9 p. m.", "4:30–9 p. m.",
+ * "11 a. m.–4 p. m.", "10 p. m.–2 a. m.". The meridiem is written once when both ends share it.
+ */
+export function formatShortRange(startIso: string, endIso: string, tz: string): string {
+  const a = shortClock(Date.parse(startIso), tz);
+  const b = shortClock(Date.parse(endIso), tz);
+  return a.meridiem === b.meridiem
+    ? `${a.text}–${b.text}${NBSP}${b.meridiem}`
+    : `${a.text}${NBSP}${a.meridiem}–${b.text}${NBSP}${b.meridiem}`;
+}

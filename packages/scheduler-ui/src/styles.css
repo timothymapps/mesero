@@ -32,11 +32,15 @@
 @media print { .msu-confirm { display: none; } }
 .msu-tag { flex: none; font-size: 11px; font-weight: 600; line-height: 1; padding: 2px 3px; border: 1px solid currentColor; border-radius: 3px; }
 .msu-total { font-weight: 600; font-size: 12px; white-space: nowrap; }
-.msu-tone-gig { background: rgb(var(--status-confirmed, 231 244 236)); border-color: rgb(var(--status-confirmed-foreground, 33 96 68)); color: rgb(var(--status-confirmed-foreground, 33 96 68)); }
-.msu-tone-open { background: repeating-linear-gradient(45deg, rgb(var(--card, 255 255 255)) 0 4px, rgb(var(--muted, 245 233 219)) 4px 8px); border: 1px dashed rgb(var(--input, 129 118 107)); color: rgb(var(--foreground, 20 39 71)); }
+/* Tones follow the status pill pairs (T1203): published/assigned = Confirmado (green), open = Abierto (blue, dashed),
+   draft = Pendiente (amber, dotted), cancelled = Cancelado (red-ish text, struck through). A conflict keeps its own
+   look (white fill, thick red border) plus the "conflicto" tag, so it never reads as cancelled. */
+.msu-tone-default { background: rgb(var(--status-confirmed, 231 244 236)); border-color: rgb(var(--status-confirmed-foreground, 33 96 68)); color: rgb(var(--foreground, 20 39 71)); }
+.msu-tone-gig { background: rgb(var(--status-confirmed, 231 244 236)); border-color: rgb(var(--status-confirmed-foreground, 33 96 68)); border-left-width: 4px; color: rgb(var(--status-confirmed-foreground, 33 96 68)); }
+.msu-tone-open { background: rgb(var(--status-open, 234 240 255)); border: 1px dashed rgb(var(--status-open-foreground, 29 70 173)); color: rgb(var(--status-open-foreground, 29 70 173)); }
 .msu-tone-draft { background: rgb(var(--status-pending, 255 240 207)); border-color: rgb(var(--status-pending-foreground, 118 74 13)); border-style: dotted; border-width: 2px; color: rgb(var(--status-pending-foreground, 118 74 13)); }
-.msu-tone-conflict { border: 2px solid rgb(var(--destructive, 191 34 43)); background: rgb(var(--status-cancelled, 251 233 232)); color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
-.msu-tone-cancelled { background: rgb(var(--muted, 245 233 219)); border-color: rgb(var(--input, 129 118 107)); color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-tone-conflict { border: 2px solid rgb(var(--destructive, 191 34 43)); background: rgb(var(--card, 255 255 255)); color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
+.msu-tone-cancelled { background: rgb(var(--status-cancelled, 251 233 232)); border-color: rgb(var(--status-cancelled-foreground, 155 36 42)); border-style: dashed; color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
 .msu-tone-cancelled .msu-label { text-decoration: line-through; }
 /* Read-only: lighter fill (dark text gains contrast on it) and a dashed outline of its own. */
 .msu-readonly { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, .45); outline: 1px dashed rgb(var(--input, 129 118 107)); outline-offset: -4px; cursor: default; }
@@ -82,17 +86,80 @@
 .msu-agenda-day > h3 { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: 0; padding: .375rem .5rem; background: rgb(var(--muted, 245 233 219)); font-size: 15px; }
 .msu-agenda-list { list-style: none; margin: 0; padding: 0 .5rem; display: grid; gap: .375rem; }
 .msu-agenda-empty { margin: 0; padding: .25rem .5rem; color: rgb(var(--muted-foreground, 82 94 112)); }
-:where(.msu-agenda-item) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid rgb(var(--primary, 29 70 173)); border-radius: 4px; background: rgb(var(--status-open, 234 240 255)); color: rgb(var(--foreground, 20 39 71)); font: inherit; text-align: left; cursor: pointer; }
+:where(.msu-agenda-item) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid rgb(var(--primary, 29 70 173)); border-radius: 10px; background: rgb(var(--status-open, 234 240 255)); color: rgb(var(--foreground, 20 39 71)); font: inherit; text-align: left; cursor: pointer; }
 .msu-agenda-item:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; }
-.msu-agenda-time { font-weight: 600; white-space: nowrap; }
+.msu-agenda-time { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .msu-agenda-label { font-weight: 600; }
 .msu-agenda-who { flex: 1 1 auto; min-width: 0; }
 .msu-agenda-reason { flex-basis: 100%; font-size: 12px; }
-.msu-agenda .msu-tone-cancelled .msu-agenda-label { text-decoration: line-through; }
+.msu-agenda .msu-tone-cancelled .msu-agenda-label, .msu-agenda .msu-wcard-cancelled .msu-agenda-time { text-decoration: line-through; }
 @media print {
   .msu-agenda { font-size: 11px; color: #000; background: #fff; }
   .msu-agenda-day { break-inside: avoid; border-color: #000; }
   .msu-agenda-day > h3 { background: #fff; color: #000; border-bottom: 1px solid #000; }
   .msu-agenda-item { background: #fff !important; background-image: none !important; color: #000 !important; border-color: #000 !important; box-shadow: none !important; pointer-events: none; break-inside: avoid; }
   .msu-agenda-item:focus-visible { outline: none; }
+}
+
+/* Team-by-day week view (T1203). White grid with thin neutral lines; today is a pale blue column with a cobalt date
+   chip; the header row (and the name column) stay visible while the grid scrolls inside its own box. */
+.msu-week { font-size: 14px; line-height: 1.3; color: rgb(var(--foreground, 20 39 71)); }
+.msu-week-scroll { overflow: auto; max-height: calc(100dvh - 10rem); border: 1px solid rgb(var(--border, 229 217 202)); border-radius: 16px; background: rgb(var(--card, 255 255 255)); }
+.msu-week-grid { width: 100%; min-width: 60rem; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.msu-week-grid th, .msu-week-grid td { border-bottom: 1px solid rgb(var(--border, 229 217 202)); border-left: 1px solid rgb(var(--border, 229 217 202)); vertical-align: top; text-align: left; }
+.msu-week-grid thead th { position: sticky; top: 0; z-index: 3; background: rgb(var(--card, 255 255 255)); padding: .625rem .5rem; font-weight: 700; white-space: nowrap; }
+.msu-week-corner { left: 0; z-index: 4 !important; width: 13rem; border-left: 0 !important; }
+.msu-week-day { text-align: center !important; }
+.msu-week-date { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.75rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.msu-week-day.msu-week-today { background: rgb(var(--status-open, 234 240 255)); }
+.msu-week-today .msu-week-date { background: rgb(var(--primary, 29 70 173)); color: rgb(var(--primary-foreground, 255 255 255)); }
+.msu-week-total { display: block; font-size: 12px; font-weight: 600; color: rgb(var(--muted-foreground, 82 94 112)); font-variant-numeric: tabular-nums; }
+.msu-week-person { position: sticky; left: 0; z-index: 2; background: rgb(var(--card, 255 255 255)); padding: .625rem .75rem; border-left: 0 !important; font-weight: 400; }
+.msu-week-name { font-weight: 700; }
+.msu-week-role { color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-week-open .msu-week-person { background: rgb(var(--muted, 245 233 219)); }
+.msu-week-cell { padding: .375rem; }
+.msu-week-cell.msu-week-today { background: rgb(var(--status-open, 234 240 255)); }
+.msu-wcard {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; box-sizing: border-box; width: 100%; margin: 0 0 .375rem;
+  padding: .375rem .5rem; border: 1px solid rgb(var(--border, 229 217 202)); border-radius: 10px; background: rgb(var(--card, 255 255 255));
+  color: rgb(var(--foreground, 20 39 71)); font: inherit; text-align: left; cursor: pointer;
+}
+.msu-wcard-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msu-wcard-role { font-size: 12px; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-wcard-open { background: rgb(var(--status-open, 234 240 255)); }
+.msu-wcard-confirmed { background: rgb(var(--status-confirmed, 231 244 236)); }
+.msu-wcard-pending { background: rgb(var(--status-pending, 255 240 207)); }
+.msu-wcard-cancelled { background: rgb(var(--status-cancelled, 251 233 232)); }
+.msu-wcard-cancelled .msu-wcard-time { text-decoration: line-through; }
+/* Conflict: thick red border plus a text label, distinct from the cancelled pill. */
+.msu-wcard-conflict { border: 2px solid rgb(var(--destructive, 191 34 43)); }
+.msu-wcard-flag { font-size: 12px; font-weight: 700; color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
+/* Selected: cobalt outline (style guide). Focus adds the global 2 px cobalt ring with an offset. */
+.msu-wcard-selected { border-color: rgb(var(--primary, 29 70 173)); box-shadow: 0 0 0 2px rgb(var(--primary, 29 70 173)); }
+.msu-wcard:focus-visible, .msu-week-add:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; }
+.msu-pill { display: inline-flex; align-items: center; padding: 1px .5rem; border: 1px solid currentColor; border-radius: 999px; background: rgb(var(--card, 255 255 255)); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.msu-pill-open { color: rgb(var(--status-open-foreground, 29 70 173)); }
+.msu-pill-confirmed { color: rgb(var(--status-confirmed-foreground, 33 96 68)); }
+.msu-pill-pending { color: rgb(var(--status-pending-foreground, 118 74 13)); }
+.msu-pill-cancelled { color: rgb(var(--status-cancelled-foreground, 155 36 42)); }
+.msu-pill-neutral { color: rgb(var(--muted-foreground, 82 94 112)); }
+/* Add button: a quiet "+" that shows on hover/focus (always on touch screens, which have no hover). */
+.msu-week-add {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 2rem;
+  border: 1px dashed rgb(var(--input, 129 118 107)); border-radius: 10px; background: transparent; color: rgb(var(--foreground, 20 39 71));
+  font: inherit; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0;
+}
+.msu-week-add-empty { min-height: 3.5rem; }
+.msu-week-cell:hover .msu-week-add, .msu-week-add:focus-visible { opacity: 1; }
+@media (hover: none) { .msu-week-add { opacity: 1; } }
+.msu-week-add[aria-disabled="true"] { cursor: progress; }
+.msu-week-grid[aria-busy="true"] .msu-wcard { cursor: progress; }
+@media print {
+  .msu-week-scroll { max-height: none; overflow: visible; border-color: #000; }
+  .msu-week-grid { min-width: 0; font-size: 10px; }
+  .msu-week-grid *, .msu-week-grid th { background: #fff !important; color: #000 !important; box-shadow: none !important; }
+  .msu-week-grid th, .msu-week-grid td, .msu-wcard, .msu-pill { border-color: #000 !important; }
+  .msu-week-grid thead th, .msu-week-person { position: static; }
+  .msu-week-add { display: none; }
 }

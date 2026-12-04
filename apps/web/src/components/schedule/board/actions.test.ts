@@ -285,6 +285,54 @@ describe('schedule server actions', () => {
       });
       expect(h.client.getShift).toHaveBeenCalledTimes(2);
     });
+
+    it('changes the position first (shift editor), then moves with the version that patch returned', async () => {
+      const current = shift();
+      const repositioned = shift({ positionId: 'pos-cook', positionCode: 'COOK', version: 4 });
+      const moved = shift({ ...repositioned, startAt: '2026-12-07T15:00:00.000Z', endAt: '2026-12-07T23:00:00.000Z', version: 5 });
+      h.client.getShift.mockResolvedValue(current);
+      h.client.updateShift.mockResolvedValueOnce(repositioned).mockResolvedValueOnce(moved);
+
+      const result = await moveShift({
+        restaurantId: RESTAURANT,
+        id: 's1',
+        version: 3,
+        resourceId: current.staffId,
+        start: '2026-12-07T15:00:00.000Z',
+        end: '2026-12-07T23:00:00.000Z',
+        positionId: 'pos-cook',
+      });
+
+      expect(result).toEqual({ ok: true, data: moved });
+      expect(h.client.updateShift.mock.calls[0]?.[2]).toEqual({ version: 3, positionId: 'pos-cook' });
+      expect(h.client.updateShift.mock.calls[1]?.[2]).toMatchObject({ version: 4, startAt: '2026-12-07T15:00:00.000Z' });
+    });
+
+    it('leaves the position alone when it is unchanged, and refuses a malformed one', async () => {
+      const current = shift();
+      h.client.getShift.mockResolvedValue(current);
+      const same = await moveShift({
+        restaurantId: RESTAURANT,
+        id: 's1',
+        version: 3,
+        resourceId: current.staffId,
+        start: current.startAt,
+        end: current.endAt,
+        positionId: current.positionId,
+      });
+      expect(same).toEqual({ ok: true, data: current });
+      expect(h.client.updateShift).not.toHaveBeenCalled();
+      const bad = await moveShift({
+        restaurantId: RESTAURANT,
+        id: 's1',
+        version: 3,
+        resourceId: null,
+        start: current.startAt,
+        end: current.endAt,
+        positionId: '',
+      });
+      expect(bad).toMatchObject({ ok: false, code: 'INVALID' });
+    });
   });
 
   describe('copyPreviousWeek', () => {

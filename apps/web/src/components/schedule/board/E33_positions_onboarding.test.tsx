@@ -48,8 +48,10 @@ vi.mock('server/clients', () => {
 
 // The widget is replaced by a stub that records the props, so the create callback can be called directly.
 const captured = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
-vi.mock('@mesero/scheduler-ui', () => ({
-  ResponsiveScheduler: (props: Record<string, unknown>) => {
+// The timeline ("Vista por horas", remembered in localStorage) is the view these tests drive.
+vi.mock('@mesero/scheduler-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mesero/scheduler-ui')>()),
+  Scheduler: (props: Record<string, unknown>) => {
     captured.props = props;
     return null;
   },
@@ -94,6 +96,7 @@ function handler(name: string): (...args: unknown[]) => Promise<unknown> {
 
 describe('E33 new restaurant: positions screen then first shift', () => {
   beforeEach(() => {
+    window.localStorage.setItem('mesero.schedule.view', 'hours');
     vi.clearAllMocks();
     fake.store.length = 0;
     captured.props = null;
@@ -129,7 +132,7 @@ describe('E33 new restaurant: positions screen then first shift', () => {
       ) as Promise<string>;
     });
 
-    await screen.findByRole('dialog', { name: copy.positionDialogTitle });
+    await screen.findByRole('dialog', { name: copy.newShiftTitle });
     await user.click(screen.getByRole('button', { name: copy.createShift }));
 
     expect(await settled).toBe('created');

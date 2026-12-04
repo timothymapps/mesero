@@ -1,11 +1,21 @@
 // Mobile agenda: one section per day of the view (restaurant zone), shifts sorted by start inside it.
 // A shift belongs to the day its start falls in, so an overnight shift appears once. Read-only; tap selects.
+// T1203: same cards as the week view (short es-PR time range, role, person, text status pill when the host passes
+// `statusOf`; otherwise the tone tag) and the cobalt outline on the selected shift.
 import { useId, useMemo } from 'react';
 import { weekdayLabel } from './Header';
 import { conflictReasonOf } from './ShiftBlock';
 import { AGENDA_STRINGS, ES_PR } from './strings';
-import { formatClock, locate, viewDays, type ViewDay } from './time';
+import { formatShortRange, locate, viewDays, type ViewDay } from './time';
 import type { SchedulerProps, SchedulerShift } from './types';
+import type { WeekStatus } from './week/model';
+
+/** Agenda-only extras on top of the frozen SchedulerProps (T1203). */
+export interface AgendaProps extends SchedulerProps {
+  /** Text status for a shift's pill; without it the tone tag is shown. */
+  statusOf?(s: SchedulerShift): WeekStatus | null;
+  selectedId?: string | null;
+}
 
 /**
  * Index of the view day a shift starts in. Inside a day window that is the window; in the gap between two
@@ -33,7 +43,7 @@ function groupByDay(shifts: readonly SchedulerShift[], days: readonly ViewDay[])
   return groups;
 }
 
-export function Agenda(props: SchedulerProps) {
+export function Agenda(props: AgendaProps) {
   const { timezone, view, date, resources, shifts, dayStartHour = 6, dayEndHour = 26, dayTotals, busy } = props;
   const days = useMemo(
     () => viewDays(view, date, timezone, dayStartHour, dayEndHour),
@@ -54,6 +64,8 @@ export function Agenda(props: SchedulerProps) {
           timezone={timezone}
           onSelect={props.onSelect}
           renderShift={props.renderShift}
+          statusOf={props.statusOf}
+          selectedId={props.selectedId ?? null}
         />
       ))}
     </section>
@@ -68,9 +80,11 @@ interface AgendaDayProps {
   timezone: string;
   onSelect(id: string): void;
   renderShift?: SchedulerProps['renderShift'];
+  statusOf?: AgendaProps['statusOf'];
+  selectedId: string | null;
 }
 
-function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift }: AgendaDayProps) {
+function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift, statusOf, selectedId }: AgendaDayProps) {
   const headingId = useId();
   return (
     <section className="msu-agenda-day" aria-labelledby={headingId}>
@@ -96,6 +110,8 @@ function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift 
                 timezone={timezone}
                 onSelect={onSelect}
                 renderShift={renderShift}
+                status={statusOf ? statusOf(s) : undefined}
+                selected={selectedId === s.id}
               />
             </li>
           ))}
@@ -112,22 +128,33 @@ interface AgendaItemProps {
   timezone: string;
   onSelect(id: string): void;
   renderShift?: SchedulerProps['renderShift'];
+  /** undefined: no statusOf from the host (tone tag); null: no pill for this shift. */
+  status?: WeekStatus | null;
+  selected: boolean;
 }
 
-function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift }: AgendaItemProps) {
-  const from = formatClock(Date.parse(s.start), timezone);
-  const to = formatClock(Date.parse(s.end), timezone);
-  const tone = ES_PR.tones[s.tone];
+function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, status, selected }: AgendaItemProps) {
+  const range = formatShortRange(s.start, s.end, timezone);
+  const pills = status !== undefined;
+  const tone = pills ? (s.tone === 'conflict' ? ES_PR.tones.conflict : '') : ES_PR.tones[s.tone];
   const reason = conflictReasonOf(s);
   const name = [
-    ES_PR.shiftLabel(s.label, weekdayLabel(dayDate), from, to, who),
+    `${s.label}, ${weekdayLabel(dayDate)} ${range}, ${who}`,
+    status?.label ?? '',
     tone,
     s.readOnly ? ES_PR.readOnly : '',
     reason ? ES_PR.conflictReason(reason) : '',
   ]
     .filter(Boolean)
     .join(', ');
-  const classes = ['msu-agenda-item', `msu-tone-${s.tone}`, s.readOnly ? 'msu-readonly' : '']
+  const classes = [
+    'msu-agenda-item',
+    // With pills the card takes the status colours (as in the week view); without them, the timeline tone.
+    pills ? `msu-wcard-${status?.kind ?? 'neutral'}` : `msu-tone-${s.tone}`,
+    pills && s.tone === 'conflict' ? 'msu-wcard-conflict' : '',
+    s.readOnly ? 'msu-readonly' : '',
+    selected ? 'msu-wcard-selected' : '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -138,11 +165,13 @@ function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift }:
       aria-label={name}
       data-shift={s.id}
       data-readonly={s.readOnly ? 'true' : undefined}
+      aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(s.id)}
     >
-      <span className="msu-agenda-time">{AGENDA_STRINGS.timeRange(from, to)}</span>
+      <span className="msu-agenda-time">{range}</span>
       <span className="msu-agenda-label">{renderShift ? renderShift(s) : s.label}</span>
       <span className="msu-agenda-who">{who}</span>
+      {status?.label ? <span className={`msu-pill msu-pill-${status.kind}`}>{status.label}</span> : null}
       {tone ? <span className="msu-tag">{tone}</span> : null}
       {s.readOnly ? <span className="msu-tag">{ES_PR.readOnly}</span> : null}
       {reason ? <span className="msu-agenda-reason">{ES_PR.conflictReason(reason)}</span> : null}
