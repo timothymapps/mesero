@@ -29,7 +29,7 @@ async function main() {
         tenantId: m.restaurantId,
         aggregateId: m.id,
         aggregateVersion: m.version,
-        data: { membershipId: m.id, userId: m.userId, restaurantId: m.restaurantId, engagement: m.engagement, displayName: m.user.name },
+        data: { membershipId: m.id, userId: m.userId, restaurantId: m.restaurantId, engagement: m.engagement, displayName: m.user.name, role: m.role },
       });
       n++;
     }
