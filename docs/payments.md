@@ -38,7 +38,7 @@ review, Stripe Connect enablement, merchant of record) must confirm or change th
 | Worker | Express connected account (`transfers` capability) | T802, on first visit to `/me/payouts` | `mesero:account:<userId>` |
 | Worker | Account link (onboarding) | T802, each visit | none (read-only link, short-lived) |
 | Restaurant | Customer | T804 flow, on first setup | `mesero:customer:<restaurantId>` |
-| Restaurant | SetupIntent (`usage: off_session`) | T804 flow | `mesero:setup_intent:<restaurantId>:<n>` |
+| Restaurant | SetupIntent (`usage: off_session`, cards) | T804, each visit to the card form | `mesero:setup_intent:<restaurantId>:<random>` (a new intent per visit) |
 | Payment | PaymentIntent (`off_session: true, confirm: true`, `transfer_group: <paymentId>`) | T803, at confirmation | `mesero:charge:<paymentId>[:<attempt>]` |
 | Payment | Transfer to the worker (`transfer_group`, `source_transaction` when the charge succeeded) | T803 | `mesero:transfer:<paymentId>` |
 | Payment | Refund | T805, admin only | `mesero:refund:<paymentId>` |
@@ -78,6 +78,7 @@ Rules:
 | P6 | `PENDING` (confirmed) / `REQUIRES_ACTION` | `FAILED` | `payment_intent.payment_failed`, or P5 timing out | `failureCode` stored (Stripe's decline code only). Emits `payments.charge.failed` → Marketplace suspends the restaurant's posting. **Default policy: the worker is still paid** (T1 from platform funds). |
 | P7 | `REQUIRES_ACTION` | `SUCCEEDED` | `payment_intent.succeeded` | As P4. |
 | P8 | `FAILED` | `SUCCEEDED` | A new attempt (`attempt + 1`) after the restaurant updates its payment method | Ledger L2 settles the open receivable. Emits `payments.charge.succeeded` → Marketplace lifts the suspension when no other payment of the restaurant is `FAILED`. |
+| P8a | `FAILED` | `PENDING` (attempt + 1) | A SetupIntent for the restaurant succeeds (webhook `setup_intent.succeeded`, or the browser's `POST /payment-methods/confirm`, both re-read from Stripe) | Every FAILED payment of that restaurant under 5 attempts is charged again with `mesero:charge:<id>:<attempt>`. The worker is not paid again (transfer already made). |
 | P9 | `FAILED` | `FAILED` (written off) | Admin write-off | Ledger L6. Status stays `FAILED`; the suspension stays until an admin lifts it. |
 | P10 | `SUCCEEDED` | `REFUNDED` | Admin refund (T805) → `charge.refunded` | Full refunds only in M8. Ledger L5. The worker's transfer is **not** reversed (the platform absorbs it). |
 

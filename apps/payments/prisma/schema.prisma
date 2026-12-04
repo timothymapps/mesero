@@ -56,6 +56,7 @@ model Payment {
   matchId               String        @unique @map("match_id") // ref: marketplace.match
   restaurantId          String        @map("restaurant_id") // ref: core.restaurant
   workerUserId          String        @map("worker_user_id") // ref: core.user
+  restaurantName        String?       @map("restaurant_name") // display snapshot from match.completed
   hourlyRateCents       Int           @map("hourly_rate_cents") // frozen on the offer
   scheduledMinutes      Int           @map("scheduled_minutes")
   proposedMinutes       Int?          @map("proposed_minutes") // the restaurant's hours from match.completed; auto-confirm uses them

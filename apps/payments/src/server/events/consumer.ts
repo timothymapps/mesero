@@ -25,6 +25,7 @@ export async function handleEvent(deps: ConsumerDeps, event: EventEnvelope): Pro
       scheduledMinutes: m.scheduledMinutes,
       confirmedMinutes: m.confirmedMinutes,
       ...(m.reason ? { reason: m.reason } : {}),
+      ...(m.restaurantName ? { restaurantName: m.restaurantName } : {}),
       ...(m.endAt ? { endAt: m.endAt } : {}),
     }),
   );
