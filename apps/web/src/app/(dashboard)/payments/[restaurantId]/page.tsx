@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
-import type { ChargesDto } from '@mesero/contracts';
+import type { AutoPaySettingDto, ChargesDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { AutoPayCard } from 'components/payments/AutoPayCard';
 import { CardForm } from 'components/payments/CardForm';
 import { ConfirmHoursForm } from 'components/payments/ConfirmHoursForm';
+import { autoPayWorkerRows, type AutoPayWorkerRow } from 'components/payments/autoPayWorkers';
 import { formatMinutes } from 'components/payments/format';
 import { formatDay, formatMoney } from 'components/gigs/format';
 import { requireUser } from 'lib/session';
@@ -29,11 +31,21 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
 
   const copy = esPR.payments;
   const ctx = restaurantContext({ userId: user.id, restaurantId, role: membership.role });
+  // Pago automático is the owner's: managers never see the card, so its setting and worker list are not read for them.
+  const isOwner = membership.role === 'OWNER';
   let charges: ChargesDto | null = null;
   let method: { brand: string; last4: string } | null = null;
+  let autoPay: AutoPaySettingDto | null = null;
+  let autoPayWorkers: AutoPayWorkerRow[] = [];
   let loadFailed = false;
   try {
-    [charges, method] = await Promise.all([payments().charges(ctx, restaurantId), payments().paymentMethod(ctx)]);
+    const [loadedCharges, loadedMethod] = await Promise.all([payments().charges(ctx, restaurantId), payments().paymentMethod(ctx)]);
+    charges = loadedCharges;
+    method = loadedMethod;
+    if (isOwner) {
+      autoPay = await payments().autoPay(ctx, restaurantId);
+      autoPayWorkers = await autoPayWorkerRows(ctx, loadedCharges.items);
+    }
   } catch (error) {
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
     loadFailed = true;
@@ -66,6 +78,8 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
             <p className="text-sm text-gray-800">{method ? `${method.brand} •••• ${method.last4}` : copy.method.none}</p>
             <CardForm restaurantId={restaurantId} hasCard={method !== null} />
           </section>
+
+          {isOwner && autoPay ? <AutoPayCard restaurantId={restaurantId} setting={autoPay} workers={autoPayWorkers} /> : null}
 
           <section aria-labelledby="confirm-title" className="flex flex-col gap-3">
             <h2 id="confirm-title" className="text-base font-semibold text-gray-900">
@@ -142,6 +156,9 @@ function ChargeRow({ item, feeEnabled }: { item: Charge; feeEnabled: boolean }) 
       <td className="px-3 py-2 text-gray-900">{item.totalChargeCents === null ? copy.notConfirmed : formatMoney(item.totalChargeCents)}</td>
       <td className="px-3 py-2">
         <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800">{esPR.payments.status[item.status]}</span>
+        {item.autoPaid ? (
+          <span className="ml-2 inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800">{copy.autoPaid}</span>
+        ) : null}
         {item.status === 'FAILED' ? <p className="mt-1 text-xs text-red-800">{esPR.payments.failedHelp}</p> : null}
       </td>
     </tr>
