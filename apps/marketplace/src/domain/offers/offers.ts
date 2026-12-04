@@ -405,6 +405,8 @@ export async function completeMatch(deps: OfferDeps, actor: OfferActor, matchId:
         shiftId: done.shiftId,
         endAt: posting.endAt.toISOString(),
         confirmedMinutes,
+        hourlyRateCents: m.offer.hourlyRateCents,
+        scheduledMinutes: Math.min(Math.max(scheduled, 1), 1440),
         ...(body.adjustmentReason ? { reason: body.adjustmentReason.slice(0, 200) } : {}),
       },
     });

@@ -260,5 +260,9 @@ run('offers and matches (real Postgres)', () => {
     expect(await events('marketplace.match.completed')).toBe(1);
     const payload = (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.match.completed'`)).rows[0].payload as { data: { confirmedMinutes: number } };
     expect(JSON.stringify(payload)).toContain('"confirmedMinutes":300');
+    // Payments needs the frozen offer rate and the scheduled length, and the payload must satisfy the contract.
+    const { EVENT_PAYLOADS } = await import('@mesero/contracts');
+    const data = EVENT_PAYLOADS['marketplace.match.completed'].parse((payload as { data?: unknown }).data ?? payload);
+    expect(data).toMatchObject({ hourlyRateCents: 1500, scheduledMinutes: 300, confirmedMinutes: 300 });
   });
 });

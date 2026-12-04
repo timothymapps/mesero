@@ -109,7 +109,14 @@ export const EVENT_PAYLOADS = {
   'marketplace.match.created': Match,
   'marketplace.match.confirmed': Match,
   'marketplace.match.failed': Match,
-  'marketplace.match.completed': Match.extend({ confirmedMinutes: z.number().int().min(0).max(1440) }),
+  'marketplace.match.completed': Match.extend({
+    /** The restaurant's proposed worked minutes (scheduled unless adjusted, then `reason` says why). */
+    confirmedMinutes: z.number().int().min(0).max(1440),
+    /** Frozen on the offer: what Payments charges per hour, whatever the posting says later. */
+    hourlyRateCents: RateCents,
+    /** Shift length as posted; the base for the allowed hours adjustment. */
+    scheduledMinutes: z.number().int().min(1).max(1440),
+  }),
   'marketplace.rating.created': z.object({ matchId: Id, stars: z.number().int().min(1).max(5) }),
   'payments.charge.succeeded': Charge,
   'payments.charge.failed': Charge,
