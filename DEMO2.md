@@ -107,7 +107,8 @@ A1 ✅ · B1–B4 ✅ (no profile photo) · C1–C4 ✅ · D1–D3 ✅, D4 skipp
 Stripe payouts set up before applying: "Antes de aplicar, configura tus pagos") · F1 ✅ · F2 ✅ · F3 ✅ (card 0341 + Pago
 automático "Todos" → $68.00 "Falló", console SMS to the owner, posting blocked with "Tienes un cobro pendiente… Ir a
 Pagos"; back to 4242 → re-charged, "Pagado", hold lifted; Luis paid, "Pagado" in Mis ganancias) · F4 owner tabs ✅,
-rating card not shown · F5 ✅ (`shift-gig.mjs --shift <id> --minutes -2100`, dry run first) · G ✅ (relay log incl.
+rating card ✅ ("Café Mallorca · sábado, 5 de diciembre, 8:00 a. m."; first hidden because the page asked only for
+COMPLETED matches and auto-pay had moved it to PAID — fixed on the spot, fix/worker-ratings-paid) · F5 ✅ (`shift-gig.mjs --shift <id> --minutes -2100`, dry run first) · G ✅ (relay log incl.
 `payments.charge.failed` / `succeeded`; ledger 6 entries, debits = credits = $204.00).
 
 Follow-ups found during the run (cards M14):
