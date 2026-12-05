@@ -309,12 +309,15 @@ export function Scheduler(props: SchedulerProps) {
             </button>
           </div>
         ) : null}
+        {/* T1307: the grid has a minimum width per clock hour (styles.css) and scrolls sideways in this box. */}
+        <div className="msu-grid-scroll">
         <div
           ref={rootRef}
           role="grid"
           aria-label={ES_PR.scheduleLabel}
           aria-describedby={helpId}
           className="msu-grid"
+          style={{ ['--msu-days' as string]: days.length, ['--msu-hours' as string]: dayEndHour - dayStartHour }}
           aria-busy={busy ? 'true' : undefined}
           aria-rowcount={resources.length + 2}
           aria-colcount={days.length + 1}
@@ -364,6 +367,7 @@ export function Scheduler(props: SchedulerProps) {
               ))}
             </div>
           ))}
+        </div>
         </div>
       </div>
     </DndContext>

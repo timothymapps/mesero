@@ -385,7 +385,8 @@ export function ScheduleBoard({
   const newShiftDate = days.includes(today) ? today : weekStart;
 
   return (
-    <section className="flex flex-col gap-4">
+    // data-page-width: the app shell lets this page use the full content width (T1307).
+    <section className="flex min-w-0 flex-col gap-4" data-page-width="full">
       <ScheduleToolbar
         basePath={basePath ?? `/schedule/${restaurantId}`}
         weekStart={weekStart}

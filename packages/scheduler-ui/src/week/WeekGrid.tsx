@@ -179,7 +179,7 @@ export function WeekGrid(props: WeekGridProps) {
             <tbody aria-labelledby={gigsId} className="msu-week-gigs">
               <tr className="msu-week-group">
                 <th id={gigsId} scope="rowgroup" colSpan={dates.length + 1}>
-                  {WEEK_STRINGS.gigs}
+                  <span className="msu-week-group-label">{WEEK_STRINGS.gigs}</span>
                 </th>
               </tr>
               {rows.map((row, r) => (row.gig ? renderRow(row, r) : null))}
@@ -221,7 +221,13 @@ function RowHeader({ row, total }: { row: WeekRow; total?: string }) {
           row.label
         )}
       </span>
-      {row.role ? <span className="msu-week-role">{` · ${row.role}`}</span> : null}
+      {row.role ? (
+        // The role sits on its own line (T1307); the " · " separator is still read, just not shown.
+        <span className="msu-week-role">
+          <span className="msu-sr-only">{' · '}</span>
+          {row.role}
+        </span>
+      ) : null}
       {total ? (
         <span className="msu-week-total">
           <span className="msu-sr-only">, </span>

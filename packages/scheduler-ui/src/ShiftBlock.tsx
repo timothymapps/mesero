@@ -6,7 +6,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { pieceKey } from './a11y/order';
 import { ResizeHandle } from './interactions/ResizeHandle';
 import { ES_PR } from './strings';
-import { formatClock, type Segment, type ViewDay } from './time';
+import { formatClock, formatShortRange, type Segment, type ViewDay } from './time';
 import type { SchedulerShift } from './types';
 import { weekdayLabel } from './Header';
 
@@ -123,7 +123,15 @@ export function ShiftBlock({
         onKeyDown={(event) => onKey?.(event, s.id)}
         onFocus={() => onFocusPiece?.(pieceKey(s.id, seg.dayIndex))}
       >
-        <span className="msu-label">{renderShift ? renderShift(s) : s.label}</span>
+        {renderShift ? (
+          <span className="msu-label">{renderShift(s)}</span>
+        ) : (
+          <>
+            {/* T1307: the time comes first so a short block still says when it is; the role gives way first. */}
+            <span className="msu-time">{formatShortRange(s.start, s.end, timezone)}</span>
+            <span className="msu-label">{s.label}</span>
+          </>
+        )}
         {tone ? <span className="msu-tag">{tone}</span> : null}
         {s.readOnly ? <span className="msu-tag">{ES_PR.readOnly}</span> : null}
       </button>
