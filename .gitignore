@@ -67,3 +67,6 @@ playwright-report/
 
 # Local demo (scripts/demo): generated keys, secrets and logs
 .demo/
+
+# T1205 visual review screenshots (owner review only; never commit)
+apps/web/e2e-artifacts/
