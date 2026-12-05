@@ -130,3 +130,14 @@ describe('PositionDto from a workforce deployed before T1000', () => {
     expect(c.PositionDto.parse({ id, restaurantId: id, code: 'SERVER', name: 'Mesero' }).archived).toBe(false);
   });
 });
+
+describe('RankedPostingDto mismatches (T1306)', () => {
+  const posting = { id, restaurant, positionCode: 'BARTENDER', startAt: T0, endAt: T1, hourlyRateCents: 1500, estimatedPayCents: 6000, tipPolicy: 'POOLED', tipNote: null, note: null, status: 'OPEN', score: 0.5, reasons: ['matching.reason.available'] };
+  it('carries the preference misses as dictionary keys', () => {
+    const out = c.parseOut(c.RankedPostingDto, { ...posting, mismatches: ['matching.mismatch.rate', 'matching.mismatch.town'] });
+    expect(out.mismatches).toEqual(['matching.mismatch.rate', 'matching.mismatch.town']);
+  });
+  it('reads a response from a Marketplace deployed before T1306 as no mismatches', () => {
+    expect(c.RankedPostingDto.parse(posting).mismatches).toEqual([]);
+  });
+});

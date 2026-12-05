@@ -145,7 +145,17 @@ export const WorkerVisibilityQuery = z.object({ restaurantId: Id });
 export const WorkerVisibilityDto = z.object({ visible: z.boolean() });
 
 export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
-export const RankedPostingDto = PostingDto.extend({ score: z.number(), reasons: z.array(z.string()) });
+/**
+ * A posting ranked for the worker (PREFERENCES). `mismatches` lists the worker preferences the posting misses
+ * (T1306), as matching dictionary keys `matching.mismatch.{position,town,rate,shift_length,schedule,hours_cap}`;
+ * empty when it fits them all. Strings, like `reasons`, so a new key never breaks an older reader. Defaults to []
+ * for responses from a Marketplace that predates the field.
+ */
+export const RankedPostingDto = PostingDto.extend({
+  score: z.number(),
+  reasons: z.array(z.string()),
+  mismatches: z.array(z.string()).max(16).default([]),
+});
 
 export const CreateOfferBody = z.object({ postingId: Id, workerUserId: Id, message: Message.optional() });
 export const CreateApplicationBody = z.object({ postingId: Id, message: Message.optional() });

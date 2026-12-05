@@ -942,8 +942,13 @@ export const esPR = {
     },
     forYou: {
       title: 'Trabajos recomendados para ti',
-      subtitle: 'Turnos abiertos que encajan con tu perfil y tus preferencias.',
+      subtitle: 'Turnos abiertos para ti. Primero los que encajan con tus preferencias; después, los que no, con el motivo.',
       empty: 'No hay trabajos recomendados por ahora.',
+      emptyWithinPreferences: 'No hay trabajos dentro de tus preferencias por ahora.',
+      filterLabel: 'Mostrar',
+      showAll: 'Todos',
+      onlyWithinPreferences: 'Solo dentro de mis preferencias',
+      outOfPreferences: 'Fuera de tus preferencias',
       noProfile: 'Crea tu perfil para ver trabajos recomendados.',
       goToProfile: 'Ir a mi perfil',
       openGig: 'Ver trabajo',
@@ -964,6 +969,26 @@ export const esPR = {
       'matching.reason.preferred_town': 'En su pueblo',
       'matching.reason.well_rated_restaurant': 'Restaurante bien valorado',
     },
+    /** Short label per mismatch key (T1306), used when the worker's preferences are not at hand. */
+    mismatches: {
+      'matching.mismatch.position': 'No es uno de tus puestos',
+      'matching.mismatch.town': 'No está en tus pueblos',
+      'matching.mismatch.rate': 'Paga menos que tu mínimo',
+      'matching.mismatch.shift_length': 'La duración no es la que prefieres',
+      'matching.mismatch.schedule': 'Fuera de tu horario',
+      'matching.mismatch.hours_cap': 'Pasa tu máximo de horas por semana',
+    },
+    /** One line per mismatch with the numbers (T1306). Values arrive already formatted. */
+    mismatchLines: {
+      position: (position: string) => `${position} no es uno de tus puestos`,
+      town: (town: string) => `${town} no está en tus pueblos`,
+      rate: (rate: string, minimum: string) => `Paga ${rate}/h; tu mínimo es ${minimum}/h`,
+      shiftTooShort: (length: string, minimum: string) => `${length}; tu turno mínimo es ${minimum}`,
+      shiftTooLong: (length: string, maximum: string) => `${length}; tu turno máximo es ${maximum}`,
+      schedule: (when: string) => `${when}; fuera de tu horario`,
+      hoursCap: (length: string, maximum: string) => `${length}; tu máximo semanal es ${maximum}`,
+    },
+    mismatchesLabel: 'Por qué está fuera de tus preferencias',
   },
   notifications: {
     title: 'Notificaciones',

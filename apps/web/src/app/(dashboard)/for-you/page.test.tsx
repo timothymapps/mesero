@@ -6,11 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ForYouPage from './page';
 
 // A plain async function (not vi.fn) so a rejection is only the page's to handle.
-const state = vi.hoisted(() => ({ result: [] as unknown[], error: null as unknown }));
+const state = vi.hoisted(() => ({ result: [] as unknown[], error: null as unknown, profile: null as unknown, profileError: null as unknown }));
 const client = {
   recommendForMe: async () => {
     if (state.error) throw state.error;
     return state.result;
+  },
+  myProfile: async () => {
+    if (state.profileError) throw state.profileError;
+    return state.profile;
   },
 };
 
@@ -39,16 +43,33 @@ const POSTING: RankedPostingDto = {
   status: 'OPEN',
   score: 0.7,
   reasons: ['matching.reason.available', 'matching.reason.rate_above_minimum'],
+  mismatches: [],
 };
 
-async function renderPage() {
-  return render(await ForYouPage());
+// Outside preferences: Ponce, $12.00/h.
+const OUTSIDE: RankedPostingDto = {
+  ...POSTING,
+  id: 'gig-10',
+  restaurant: { ...POSTING.restaurant, id: 'r2', name: 'El Fogón', slug: 'el-fogon', townCode: 'PONCE' },
+  positionCode: 'SERVER',
+  hourlyRateCents: 1200,
+  score: 0.9,
+  reasons: ['matching.reason.available'],
+  mismatches: ['matching.mismatch.town', 'matching.mismatch.rate'],
+};
+
+const PROFILE = { positions: ['COOK', 'SERVER'], townCodes: ['SAN_JUAN'], minHourlyCents: 1500, minShiftMinutes: null, maxShiftMinutes: null, maxHoursPerWeek: null };
+
+async function renderPage(query: Record<string, string> = {}) {
+  return render(await ForYouPage({ searchParams: Promise.resolve(query) }));
 }
 
 describe('for-you page', () => {
   beforeEach(() => {
     state.result = [];
     state.error = null;
+    state.profile = PROFILE;
+    state.profileError = null;
   });
   afterEach(() => cleanup());
 
@@ -59,6 +80,46 @@ describe('for-you page', () => {
     expect(screen.getByText('$20.00/hora')).toBeInTheDocument();
     expect(screen.getByText('Paga sobre su mínimo')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver trabajo' })).toHaveAttribute('href', '/gigs/gig-9');
+  });
+
+  it('T1306: gigs outside preferences show the chip and the reasons, after the ones that fit; no filter when all fit', async () => {
+    state.result = [POSTING, OUTSIDE];
+    await renderPage();
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).not.toHaveTextContent('Fuera de tus preferencias');
+    expect(cards[1]).toHaveTextContent('Fuera de tus preferencias');
+    expect(cards[1]).toHaveTextContent('Ponce no está en tus pueblos');
+    expect(cards[1]).toHaveTextContent('Paga $12.00/h; tu mínimo es $15.00/h');
+    expect(screen.getByRole('link', { name: 'Todos' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Solo dentro de mis preferencias' })).toHaveAttribute('href', '/for-you?solo=1');
+
+    cleanup();
+    state.result = [POSTING];
+    await renderPage();
+    expect(screen.queryByRole('link', { name: 'Solo dentro de mis preferencias' })).not.toBeInTheDocument();
+  });
+
+  it('?solo=1 keeps only the gigs within preferences', async () => {
+    state.result = [POSTING, OUTSIDE];
+    await renderPage({ solo: '1' });
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByText('Fuera de tus preferencias')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Solo dentro de mis preferencias' })).toHaveAttribute('aria-current', 'page');
+
+    cleanup();
+    state.result = [OUTSIDE];
+    await renderPage({ solo: '1' });
+    expect(screen.getByText('No hay trabajos dentro de tus preferencias por ahora.')).toBeInTheDocument();
+  });
+
+  it('the profile failing to load only drops the numbers from the lines', async () => {
+    const http = await import('../../../server/clients/http');
+    state.profileError = new http.ServiceUnavailableError('marketplace', 'timeout');
+    state.result = [OUTSIDE];
+    await renderPage();
+    expect(screen.getByText('No está en tus pueblos')).toBeInTheDocument();
+    expect(screen.getByText('Paga menos que tu mínimo')).toBeInTheDocument();
   });
 
   it('no worker profile → the create-profile message with a link to /me/profile', async () => {

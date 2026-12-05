@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { esPR } from '@mesero/ui/i18n';
 import { describe, expect, it } from 'vitest';
 import { reasonLabel } from './labels';
+import { MISMATCH, mismatchLabel } from './mismatches';
 
 // The reason keys live in the matching engine (packages/matching). Web does not depend on that package, so the keys are
 // read from its source: every key in the REASONS block must have a Spanish label, and the dictionary has no extras.
@@ -28,5 +29,20 @@ describe('reason chips copy', () => {
     expect(reasonLabel('matching.reason.urgent')).toBe('Urgente');
     expect(reasonLabel('matching.reason.top_rated')).toBe('Bien valorado');
     expect(reasonLabel('matching.reason.preferred_town')).toBe('En su pueblo');
+  });
+});
+
+// T1306: the mismatch keys, read the same way from the MISMATCHES block.
+const mismatchStart = engineSource.indexOf('export const MISMATCHES');
+const mismatchBlock = engineSource.slice(mismatchStart, engineSource.indexOf('} as const;', mismatchStart));
+const MISMATCH_KEYS = [...mismatchBlock.matchAll(/'(matching.mismatch.[a-z_]+)'/g)].map((m) => m[1]!);
+
+describe('mismatch copy', () => {
+  it('the dictionary labels exactly the engine mismatch keys, and web knows the same keys', () => {
+    expect(MISMATCH_KEYS).toHaveLength(6);
+    expect(Object.keys(esPR.recommend.mismatches).sort()).toEqual([...MISMATCH_KEYS].sort());
+    expect(Object.values(MISMATCH).sort()).toEqual([...MISMATCH_KEYS].sort());
+    for (const key of MISMATCH_KEYS) expect(mismatchLabel(key), key).toBeTruthy();
+    expect(mismatchLabel('matching.mismatch.made_up')).toBeNull();
   });
 });
