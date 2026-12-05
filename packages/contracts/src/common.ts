@@ -53,6 +53,7 @@ export const ErrorCode = z.enum([
   'IDEMPOTENCY_CONFLICT',
   'SHIFT_OVERLAP',
   'OCCUPIED',
+  'WORKER_BUSY',
   'RATE_LIMITED',
   'PAYMENT_REQUIRED',
   'PAYOUTS_NOT_ENABLED',

@@ -35,6 +35,7 @@ export function offerDeps(): OfferDeps {
     prisma: db(),
     workforce: workforceFor(cfg),
     payouts: payoutsFor(cfg),
+    occupancy: occupancyChecker,
     offerTtlHours: cfg.OFFER_TTL_HOURS,
     now: () => new Date(),
     images: imagePolicy(),

@@ -51,6 +51,7 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   RatingDto: marketplace.RatingDto,
   BlockDto: marketplace.BlockDto,
   ReportDto: marketplace.ReportDto,
+  ApplyCheckDto: marketplace.ApplyCheckDto,
   OnboardingDto: payments.OnboardingDto,
   AccountStatusDto: payments.AccountStatusDto,
   SetupIntentDto: payments.SetupIntentDto,

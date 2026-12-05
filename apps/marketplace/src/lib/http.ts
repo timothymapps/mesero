@@ -34,6 +34,7 @@ const TITLES: Partial<Record<ErrorCode, string>> = {
   CONFLICT: 'Conflict',
   IDEMPOTENCY_CONFLICT: 'Idempotency-Key reused with a different request',
   OCCUPIED: 'Person is not available',
+  WORKER_BUSY: 'Worker already has a shift at that time',
   RATE_LIMITED: 'Too many requests',
   RATE_BELOW_MINIMUM: 'Hourly rate is below the minimum',
   PAYOUTS_NOT_ENABLED: 'Payouts are not enabled',

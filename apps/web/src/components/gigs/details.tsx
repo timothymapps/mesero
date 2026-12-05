@@ -37,9 +37,12 @@ function GigFacts({ gig }: { gig: PostingDto }) {
   );
 }
 
-/** Aplicar as the card offers it: the real button when signed in, sign-in that returns to the gig otherwise. */
-export function gigApplyAction(gig: PostingDto, signedIn: boolean): ReactNode {
-  if (signedIn) return <ApplyButton postingId={gig.id} />;
+/**
+ * Aplicar as the card offers it: the real button when signed in, sign-in that returns to the gig otherwise. `busy`:
+ * the signed-in worker already has a shift or booking in this window (T1501), so the button is disabled with the note.
+ */
+export function gigApplyAction(gig: PostingDto, signedIn: boolean, busy = false): ReactNode {
+  if (signedIn) return <ApplyButton postingId={gig.id} busy={busy} />;
   return (
     <Link href={`/login?next=/gigs/${gig.id}`} className={buttonVariants()}>
       {esPR.gigs.apply}

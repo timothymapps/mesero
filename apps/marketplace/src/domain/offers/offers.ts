@@ -28,6 +28,7 @@ import {
 } from '@mesero/contracts';
 import { enqueue, prismaTx } from '@mesero/events';
 import type { Match, Offer, Posting, PrismaClient } from '../../generated/prisma/client';
+import type { OccupancyChecker } from '../../lib/calendar-http';
 import type { PayoutsGate } from '../../lib/payouts';
 import { marketplaceTx, type MarketplaceTx } from '../../lib/tx';
 import type { WorkforceGateway } from '../../lib/workforce-http';
@@ -45,6 +46,8 @@ export interface OfferDeps {
   prisma: PrismaClient;
   workforce: (actor: { userId: string; tenantId: string }) => WorkforceGateway;
   payouts: PayoutsGate;
+  /** Calendar free/busy, asked as the acting worker (T1501). Throws when Calendar cannot answer. */
+  occupancy: (actorUserId: string) => OccupancyChecker;
   offerTtlHours: number;
   now: () => Date;
   /** Worker photos outside this policy are shown as null. */
@@ -157,6 +160,21 @@ async function requirePayouts(deps: OfferDeps, userId: string): Promise<void> {
   if (!(await deps.payouts.payoutsEnabled(userId))) throw new MarketplaceError('PAYOUTS_NOT_ENABLED');
 }
 
+/**
+ * Does the worker already have a shift or booking overlapping the posting's window (Calendar: occupied)? If Calendar
+ * cannot answer, the worker is let through: the owner-side check at booking still protects the shift, and the
+ * outage is logged (no ids, no names).
+ */
+async function workerBusy(deps: OfferDeps, userId: string, posting: Pick<Posting, 'startAt' | 'endAt'>): Promise<boolean> {
+  try {
+    const [free] = await deps.occupancy(userId).freeMany([{ userId, startAt: posting.startAt, endAt: posting.endAt }]);
+    return free === false;
+  } catch {
+    console.warn('[marketplace] calendar unavailable: busy check skipped');
+    return false;
+  }
+}
+
 async function insertOffer(deps: OfferDeps, data: Parameters<MarketplaceTx['offer']['create']>[0]['data']): Promise<Offer> {
   try {
     return await marketplaceTx(deps.prisma, async (tx) => {
@@ -209,6 +227,7 @@ export async function createApplication(deps: OfferDeps, actor: OfferActor, inpu
   const profile = await deps.prisma.workerProfile.findUnique({ where: { userId: actor.userId } });
   if (!profile) throw new MarketplaceError('UNPROCESSABLE', 'create your worker profile first');
   await requirePayouts(deps, actor.userId);
+  if (await workerBusy(deps, actor.userId, posting)) throw new MarketplaceError('WORKER_BUSY');
   const o = await insertOffer(deps, {
     postingId: posting.id,
     kind: 'APPLICATION',
@@ -221,6 +240,18 @@ export async function createApplication(deps: OfferDeps, actor: OfferActor, inpu
     expiresAt: expiryFor(deps, posting),
   });
   return toOfferDto(o);
+}
+
+// ── pre-apply check ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Worker (the caller): is the posting's window already taken by one of their own shifts or bookings? Lets the gig
+ * page disable "Aplicar" before the worker tries. Listed restaurants only, like the board; answers a boolean only.
+ */
+export async function applyCheck(deps: OfferDeps, actor: OfferActor, postingId: string): Promise<{ busy: boolean }> {
+  const posting = await deps.prisma.posting.findUnique({ where: { id: postingId }, include: { restaurant: true } });
+  if (!posting || !posting.restaurant.isListed) throw new MarketplaceError('NOT_FOUND');
+  return { busy: await workerBusy(deps, actor.userId, posting) };
 }
 
 // ── respond ─────────────────────────────────────────────────────────────────────────────────────────
@@ -256,7 +287,13 @@ export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId
     return { offer: toOfferDto(declined, await worker()), match: null };
   }
 
-  if (offer.kind === 'OFFER') await requirePayouts(deps, offer.workerUserId);
+  if (offer.kind === 'OFFER') {
+    await requirePayouts(deps, offer.workerUserId);
+    // The worker's own yes: refuse before anything is written when they are already busy in this window (T1501).
+    const target = await deps.prisma.posting.findUniqueOrThrow({ where: { id: offer.postingId } });
+    requireOpen(deps, target);
+    if (await workerBusy(deps, offer.workerUserId, target)) throw new MarketplaceError('WORKER_BUSY');
+  }
   const accepted = offer.kind === 'OFFER' ? 'ACCEPTED_BY_WORKER' : 'ACCEPTED_BY_RESTAURANT';
 
   const { o, m } = await marketplaceTx(deps.prisma, async (tx) => {

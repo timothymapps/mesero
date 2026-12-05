@@ -50,6 +50,22 @@ describe('ApplyButton', () => {
     expect(screen.queryByRole('link', { name: 'Crear mi perfil' })).toBeNull();
   });
 
+  it('shows the busy note and disables Aplicar when the worker is busy (T1501)', () => {
+    render(<ApplyButton postingId="g1" busy />);
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeDisabled();
+    expect(screen.getByText('Ya tienes un turno a esa hora.')).toBeInTheDocument();
+    expect(mocks.applyToPostingAction).not.toHaveBeenCalled();
+  });
+
+  it('shows the friendly copy when apply is refused as WORKER_BUSY (T1501)', async () => {
+    mocks.applyToPostingAction.mockResolvedValueOnce({ ok: false, scope: 'apply', code: 'WORKER_BUSY' });
+    const user = userEvent.setup();
+    render(<ApplyButton postingId="g1" />);
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya tienes un turno a esa hora.');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('maps NOT_FOUND to the gone copy', async () => {
     mocks.applyToPostingAction.mockResolvedValueOnce({ ok: false, scope: 'apply', code: 'NOT_FOUND' });
     const user = userEvent.setup();

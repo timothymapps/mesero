@@ -203,6 +203,8 @@ export const RankedPostingDto = PostingDto.extend({
 
 export const CreateOfferBody = z.object({ postingId: Id, workerUserId: Id, message: Message.optional() });
 export const CreateApplicationBody = z.object({ postingId: Id, message: Message.optional() });
+/** GET /postings/{id}/apply-check (T1501): whether the caller already has a shift or booking in the posting's window. */
+export const ApplyCheckDto = z.object({ busy: z.boolean() });
 export const RespondOfferBody = z.object({ action: z.enum(['ACCEPT', 'DECLINE']) });
 /**
  * The match an accepted offer produced (T1301), so the owner's card and the worker's "Mis solicitudes" can say the

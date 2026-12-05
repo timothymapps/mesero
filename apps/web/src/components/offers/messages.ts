@@ -58,6 +58,7 @@ export function ownerResponseErrorMessage(code: string): string {
 
 export function workerResponseErrorMessage(code: string): string {
   if (code === 'PAYOUTS_NOT_ENABLED') return T.errors.workerResponse.PAYOUTS_NOT_ENABLED;
+  if (code === 'WORKER_BUSY') return T.errors.workerResponse.WORKER_BUSY;
   if (code === 'CONFLICT') return T.errors.workerResponse.CONFLICT;
   return T.errors.unavailable;
 }
@@ -68,6 +69,7 @@ export function applyErrorMessage(code: string): string {
   if (code === 'UNPROCESSABLE') return copy.UNPROCESSABLE;
   if (code === 'NOT_FOUND') return copy.NOT_FOUND;
   if (code === 'PAYOUTS_NOT_ENABLED') return copy.PAYOUTS_NOT_ENABLED;
+  if (code === 'WORKER_BUSY') return copy.WORKER_BUSY;
   return T.errors.unavailable;
 }
 
