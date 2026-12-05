@@ -76,10 +76,19 @@ describe('photos follow the image URL rule (T1100)', () => {
     expect(toWorkerCard(local, imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'development')).photoUrl).toBe('http://localhost:3000/a.png');
   });
 
+  it('the bio (T1705) reaches the card, the summary and the owner view, and parses as the card contract', () => {
+    const row = rowFixture({ bio: 'Sé de vinos y de mesa.' });
+    expect(toWorkerCard(row, TEST_IMAGES).bio).toBe('Sé de vinos y de mesa.');
+    expect(toWorkerSummary(row, TEST_IMAGES).bio).toBe('Sé de vinos y de mesa.');
+    expect(toProfileDto(row, TEST_IMAGES).bio).toBe('Sé de vinos y de mesa.');
+    expect(WorkerCardDto.parse(toWorkerCard(row, TEST_IMAGES)).bio).toBe('Sé de vinos y de mesa.');
+    expect(toWorkerCard(rowFixture({ bio: null }), TEST_IMAGES).bio).toBeNull();
+  });
+
   it('toWorkerSummary has exactly the summary keys (no phone, email, towns or verification flag)', () => {
     const leaky = { ...rowFixture(), phone: '+17875550101', email: 'ana@example.com' } as WorkerProfileRow;
     const summary = toWorkerSummary(leaky, TEST_IMAGES);
-    expect(Object.keys(summary).sort()).toEqual(['cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(summary).sort()).toEqual(['bio', 'cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(JSON.stringify(summary)).not.toContain('7875550101');
     expect(WorkerSummaryDto.parse(summary)).toEqual(summary);
   });

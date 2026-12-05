@@ -50,6 +50,7 @@ export function toPostingDto(p: Posting, r: RestaurantPublic): PostingDto {
       id: r.restaurantId,
       name: r.name,
       slug: r.slug,
+      description: r.description,
       townCode: r.townCode as PostingDto['restaurant']['townCode'],
       logoUrl: r.logoUrl,
       placePhotoUrls: r.placePhotoUrls,

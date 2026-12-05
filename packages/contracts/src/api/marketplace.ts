@@ -5,6 +5,8 @@ import { CuisineType, MatchStatus, OfferKind, OfferStatus, PositionCode, Posting
 
 const Rating = z.number().min(1).max(5).nullable();
 const Message = z.string().max(500);
+/** A worker's "Sobre mí" (T1705): the same cap as the profile's bio (WorkerProfileDto). */
+const Bio = z.string().max(1000);
 
 /** What a restaurant sees in search. Never a phone number: only the verified flag. */
 export const WorkerCardDto = z.object({
@@ -22,6 +24,8 @@ export const WorkerCardDto = z.object({
   ratingCount: z.number().int().min(0),
   phoneVerified: z.boolean(),
   availability: z.object({ windows: z.array(TimeRange) }).optional(),
+  /** "Sobre mí" (max 1000, as on the profile). Optional so a Marketplace that predates the field still parses. */
+  bio: Bio.nullable().optional(),
 });
 
 /**
@@ -38,6 +42,7 @@ export const WorkerSummaryDto = WorkerCardDto.pick({
   cuisineTypes: true,
   ratingAvg: true,
   ratingCount: true,
+  bio: true,
 });
 
 /** Public gig board item. Never a street address. */
@@ -48,6 +53,8 @@ export const PostingDto = z.object({
     name: z.string(),
     slug: z.string(),
     townCode: TownCode,
+    /** The restaurant's public description (T1705), up to Core's 2000. Optional so older responses still parse. */
+    description: z.string().max(2000).nullable().optional(),
     logoUrl: z.string().url().nullable(),
     /** Photos of the place and the menu (T1701), like the logo. Optional so older responses still parse. */
     placePhotoUrls: imageUrlListOut(MAX_PLACE_PHOTOS).optional(),
@@ -166,6 +173,13 @@ export const SearchWorkersQuery = z.object({
 export const WorkerVisibilityQuery = z.object({ restaurantId: Id });
 export const WorkerVisibilityDto = z.object({ visible: z.boolean() });
 
+/** POST /workers/summaries (T1705): the owner's team-page profiles. `userIds` are the restaurant's member ids. */
+export const WorkerSummariesBody = z.object({
+  restaurantId: Id,
+  userIds: z.array(Id).min(1).max(200),
+});
+export const WorkerSummariesDto = WorkerSummaryDto.array();
+
 export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
 /**
  * A posting ranked for the worker (PREFERENCES). `mismatches` lists the worker preferences the posting misses
@@ -272,6 +286,7 @@ export const ReportDto = z.object({ id: Id, createdAt: IsoDateTime });
 
 export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
 export type WorkerSummaryDto = z.infer<typeof WorkerSummaryDto>;
+export type WorkerSummariesBody = z.infer<typeof WorkerSummariesBody>;
 export type PostingDto = z.infer<typeof PostingDto>;
 export type GigsQuery = z.infer<typeof GigsQuery>;
 export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;

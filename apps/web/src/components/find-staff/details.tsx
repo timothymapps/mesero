@@ -38,6 +38,7 @@ export function workerCardDetailEntry(
         ratingCount={worker.ratingCount}
         positions={worker.positions}
         cuisineTypes={worker.cuisineTypes}
+        bio={worker.bio}
         extra={
           <>
             <Towns worker={worker} />

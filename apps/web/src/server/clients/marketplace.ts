@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerSummariesBody, WorkerSummariesDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -110,6 +110,12 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Report a worker or a restaurant: exactly one target. Write-only; 429 after five in a day. */
     report: (ctx: CallContext, body: In<typeof CreateReportBody>) =>
       callService(c, ctx, { method: 'POST', path: '/reports', json: body, schema: ReportDto }),
+    /**
+     * Owner/manager (restaurantContext for `restaurantId`, search:read): the worker profiles of the restaurant's own
+     * members (T1705, Equipo). Ids without a profile are left out. Max 200 ids per call.
+     */
+    workerSummaries: (ctx: CallContext, body: In<typeof WorkerSummariesBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/workers/summaries', json: body, schema: WorkerSummariesDto }),
     /** Owner/manager (restaurantContext, search:read + postings:write): ranked workers for one of its open postings (T606, FILL_GAPS). */
     recommendGaps: (ctx: CallContext, postingId: string) =>
       callService(c, ctx, { method: 'GET', path: `/recommendations/gaps/${encodeURIComponent(postingId)}`, schema: RankedWorkerDto.array() }),

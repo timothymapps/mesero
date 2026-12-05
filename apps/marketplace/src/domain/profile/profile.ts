@@ -69,6 +69,7 @@ export function toWorkerCard(row: WorkerProfileRow, images: ImageUrlPolicy, wind
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
     phoneVerified: row.phoneVerified,
+    bio: row.bio,
   };
   if (windows !== undefined) card.availability = { windows: windows.map((w) => ({ startAt: w.startAt, endAt: w.endAt })) };
   return card;
@@ -86,6 +87,7 @@ export function toWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): 
     cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
+    bio: row.bio,
   };
 }
 

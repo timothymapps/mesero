@@ -73,3 +73,14 @@ describe('offerDetailEntry: applicants on /offers (T1702)', () => {
     expect(within(dialog).getByRole('button', { name: 'Siguiente' })).toBeDisabled();
   });
 });
+
+describe('offerDetailEntry: the worker bio on the applicant sheet (T1705)', () => {
+  afterEach(() => cleanup());
+
+  it('shows the applicant "Sobre mí" from the worker summary', () => {
+    const base = offer('9', 'p1');
+    const entry = offerDetailEntry({ ...base, worker: { ...base.worker!, bio: 'Veinte años en cocina criolla.' } }, 'r1');
+    render(<>{entry.content}</>);
+    expect(screen.getByText('Veinte años en cocina criolla.')).toBeInTheDocument();
+  });
+});

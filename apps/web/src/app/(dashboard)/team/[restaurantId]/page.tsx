@@ -40,12 +40,19 @@ export default async function TeamPage({ params }: TeamPageProps) {
   ]);
   if (!restaurant) notFound();
 
-  // "Ver detalles" (T1702): the worker profiles this restaurant already sees on its own offers and applications
-  // (Marketplace's WorkerSummaryDto: no phone). Best effort: if Marketplace is down, the sheet shows the row facts.
+  // "Ver detalles" (T1705): the profiles of this restaurant's own members (Marketplace's WorkerSummaryDto: no phone),
+  // whether or not they ever had an offer. Members without a profile are simply absent. Best effort: if Marketplace
+  // is down, the sheet shows the row facts. Marketplace takes at most 200 ids per call.
   const workers = new Map<string, WorkerSummaryDto>();
+  const memberIds = [...new Set(memberships.map((m) => m.user.id))].slice(0, 200);
   try {
-    const offers = await marketplace().listOffers(restaurantContext({ userId: user.id, restaurantId, role: 'OWNER' }), { role: 'restaurant' });
-    for (const offer of offers) if (offer.worker && !workers.has(offer.workerUserId)) workers.set(offer.workerUserId, offer.worker);
+    if (memberIds.length > 0) {
+      const summaries = await marketplace().workerSummaries(restaurantContext({ userId: user.id, restaurantId, role: 'OWNER' }), {
+        restaurantId,
+        userIds: memberIds,
+      });
+      for (const summary of summaries) workers.set(summary.userId, summary);
+    }
   } catch (error) {
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
   }

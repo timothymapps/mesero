@@ -75,7 +75,7 @@ run('GET /api/v1/search/workers', () => {
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({ userId: WORKER, firstName: 'Ana', lastInitial: 'R', phoneVerified: true });
     expect('availability' in body.items[0]!).toBe(false);
-    expect(Object.keys(body.items[0]!).join(' ')).not.toMatch(/phone(?!Verified)|email|surname|lastName|bio|minHourly|maxHours/i);
+    expect(Object.keys(body.items[0]!).join(' ')).not.toMatch(/phone(?!Verified)|email|surname|lastName|minHourly|maxHours/i);
   });
 
   it('31st search within a minute is 429 RATE_LIMITED with Retry-After', async () => {
