@@ -839,6 +839,22 @@ data and workflows**; change the look. Strongest brand on public pages, calm ope
 - **Steps:** Playwright screenshots of `/`, `/login`, one form, the schedule at 360 / 768 / 1280; axe checks (contrast, focus visible, labels); reduced-motion and no-JS runs of `/`; empty/error/loading/disabled/selected states where they exist; `docs/plan/design.md` records the tokens and the mockup-vs-app decisions above. Matrix row **E39** ("homepage readable with reduced motion and without JS") and its test.
 - **Verify:** all screenshots reviewed by the owner; axe clean; E38, E39 green.
 
+### T1206 · OPUS · Role-based navigation from a table
+- **Depends on:** T1204
+- **Files:** `apps/web/prisma/schema.prisma`, `apps/web/prisma/migrations/<ts>_nav_link/`, `apps/web/src/server/nav/**` (new), `apps/web/src/app/(dashboard)/layout.tsx`, `apps/web/src/components/Layout/AppShell.tsx`, `packages/ui/src/i18n/es-PR.ts`, `docs/plan/design.md`
+- **Steps:**
+  1. Table `core.nav_link` (owner decision 2026-12-04: the sidebar links come from the database and are queried by the user's type): `id`, `audience` enum (`OWNER` = owner or manager membership, `EMPLOYEE` = staff membership, `WORKER` = anyone with a worker profile / gig work, `ANY` = every signed-in user), `scope` (`GLOBAL` or `RESTAURANT`; restaurant links use the `{restaurantId}` placeholder in `href`), `label_key` (an es-PR i18n key, never free text), `href` (internal path: CHECK starts with `/` and not `//`), `icon` (lucide name from an allow-list), `sort_order`, `enabled`, `feature_flag` (nullable, e.g. `SUBSCRIPTION_REQUIRED` for Facturación). The default rows are inserted in the migration itself (deploy-safe, no seed dependency), e.g. OWNER: Horario, Equipo, Cubrir turnos, Buscar personal, Pagos, Configuración (restaurant scope); EMPLOYEE/WORKER: Mis turnos, Disponibilidad, Calendario, Mi perfil, Pagos/Ganancias (only pages that exist); ANY: Mis restaurantes; Facturación behind its flag.
+  2. `server/nav/links.ts`: `navFor(userId, currentRestaurantId?)` resolves the user's types from memberships (`ACTIVE` only: OWNER/MANAGER → OWNER links for those restaurants, STAFF → EMPLOYEE) and the worker profile (→ WORKER), queries `nav_link` with `audience IN (...)` and `enabled`, applies flags, fills `{restaurantId}` only with a restaurant the user actually owns/manages (current one from the URL if it is theirs, otherwise their only one; with several and none current, restaurant links are grouped under each restaurant name), drops rows whose `label_key` or icon is unknown (logged once, no crash). Cached per request (`react` `cache`).
+  3. AppShell renders groups ("Mi restaurante: La Placita", "Mi trabajo"), active state by longest matching prefix, same mobile menu. Links are navigation only: every page keeps its own `requireMembership` / `requireOwner` checks.
+  4. A user who is both (owner of one restaurant and staff elsewhere) sees both groups.
+- **Verify:** unit tests for `navFor` (owner only, employee only, worker only, both, manager, ended membership sees nothing of that restaurant, flag off hides Facturación, `{restaurantId}` never filled with someone else's restaurant, unknown key dropped); DB test with the real migration (`CORE_TEST_DATABASE_URL`); layout tests; drift check empty; matrix row **E40**.
+
+### T1207 · HAIKU · Convert the remaining forms
+- **Depends on:** T1204
+- **Files:** the forms T1204 left (FindStaffFilters, GigFilters, PostingForm, PostingCancelButton, OfferWorkerControl, OfferResponseButtons, ApplyButton, MatchRatingForm, ReportForm, ConfirmHoursForm, PreferencesForm, IcsUploadForm, PhotoSection, LogoSection, PushOptIn, SharingToggles, AcceptTermsForm, MemberActions, AddCommonPositionsButton, restaurant-form tip preview, the Stripe PaymentElement wrapper's surrounding controls), `apps/web/tailwind.config.*`, `apps/web/src/styles/global.css`
+- **Steps:** move each to `components/ui` / `Field` / `buttonVariants` (inputs ≥48 px, labels above, errors below and linked, cobalt primary, outline cancel, destructive only for destructive actions, StatusPill for statuses); keep names, ids, actions, validation, copy and test ids; then remove `@tailwindcss/forms` and any leftover `indigo`/`gray-900` button styles once no native control depends on them.
+- **Verify:** existing tests green (update class assertions only, never weaken); a grep test that no `bg-indigo-` / `@tailwindcss/forms` remains; axe e2e still clean.
+
 **Done when:** the homepage, sign-in, schedule and app shell follow the style guide at desktop and mobile widths, with every workflow unchanged.
 
 ---
@@ -919,6 +935,7 @@ See `docs/plan/api.md` (authoritative).
 | E37 | An automatic charge fails | the restaurant's owner is notified with a link to Pagos (T1106) |
 | E38 | Owner plans the week in the team-by-day view | creates and edits a shift with the keyboard; status is readable without color (T1203) |
 | E39 | Visitor opens the homepage with reduced motion or without JavaScript | every section, link and CTA is present and readable (T1205) |
+| E40 | Owner and employee open the app | each sees only the sidebar links for their type, read from nav_link; restaurant links point only to restaurants they belong to (T1206) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.
