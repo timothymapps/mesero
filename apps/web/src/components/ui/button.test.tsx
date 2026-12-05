@@ -46,7 +46,15 @@ describe('Button', () => {
     expect(link).not.toHaveAttribute('type');
   });
 
-  it('only the destructive variant is red among the app buttons', () => {
+  it('destructive-soft is the lighter red (Cancelado pair), distinct from solid destructive', () => {
+    const soft = buttonVariants({ variant: 'destructive-soft' });
+    expect(soft).toContain('bg-status-cancelled');
+    expect(soft).toContain('text-status-cancelled-foreground');
+    expect(soft).not.toContain('bg-destructive ');
+    expect(buttonVariants({ variant: 'destructive' })).toContain('bg-destructive');
+  });
+
+  it('only the destructive variants are red among the app buttons', () => {
     expect(buttonVariants({ variant: 'default' })).not.toMatch(/destructive|marketing/);
     expect(buttonVariants({ variant: 'outline' })).not.toMatch(/destructive|marketing/);
   });

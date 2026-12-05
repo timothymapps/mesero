@@ -4,7 +4,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'lib/utils';
 
 // shadcn/ui Button with the brand variants (style guide): `default` cobalt for app actions, `marketing` flag red for
-// public calls to action, `outline` navy for secondary/cancel, `destructive` red for destructive actions only.
+// public calls to action, `outline` navy for secondary/cancel, `destructive` red for destructive actions only,
+// `destructive-soft` a lighter red for destructive actions that are easy to redo.
 // Focus uses the global 2 px cobalt outline (src/styles/global.css). Every size is at least 44 px tall.
 export const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
@@ -15,6 +16,9 @@ export const buttonVariants = cva(
         marketing: 'bg-marketing text-marketing-foreground shadow-soft hover:bg-marketing-hover',
         outline: 'border-2 border-ink bg-card text-ink hover:bg-accent',
         destructive: 'bg-destructive text-destructive-foreground shadow-soft hover:bg-destructive-hover',
+        // Lighter red for destructive actions that are easy to redo (e.g. revoking a calendar link): the Cancelado pair.
+        'destructive-soft':
+          'border-2 border-status-cancelled-foreground bg-status-cancelled text-status-cancelled-foreground hover:bg-destructive/15',
         ghost: 'text-ink hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
