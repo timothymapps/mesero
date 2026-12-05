@@ -52,26 +52,39 @@ anyway.
 
 ## 3. The script (record in this order)
 
+**Full run (owner request, 2026-12-05):** the recording covers every step in A–F, not only the ✅ ones. Before it:
+the apps and `stripe listen` are running, and `node scripts/demo/workers.mjs` has been re-run once (it re-saves every
+worker profile, which fills Core's worker-profile list from T1208).
+
 ### A. Public site (signed out)
-1. ✅ Home `/` — scroll through the sections (schedule, open shifts, gigs, shared availability, transparent tips).
+1. ⬜ Home `/` (redesigned, M12) — illustrated hero ("Busco personal" / "Busco turnos"), scroll slowly on a wide
+   window to show the gentle parallax, "¿Qué es MeseroPR?" with the sample week, Cómo funciona, Para restaurantes /
+   Para trabajadores, the navy tips band, the closing band. Optional: narrow the window to show the phone layout.
 2. ✅ Gig board `/gigs` — filters (town, position, date, minimum rate, tips). Empty until step C4.
 3. ⬜ About `/about`, Terms `/terminos`, Privacy `/privacidad`.
-4. ⬜ Restaurant public page `/r/la-placita-sj01`.
+4. ⬜ Restaurant public page `/r/la-placita-sj01` — signed out it shows initials, not the logo (T1104).
+5. ⬜ Sign-in page (M12) — split layout with the illustration, "Busco turnos / Tengo un restaurante" choice
+   (decides where you land after signing in).
 
 ### B. Owner: Carmen (La Placita)
 1. ✅ Sign in `/login` — accept terms, phone, code from the log.
 2. ✅ My restaurants `/restaurants` — La Placita with Configuración / Invitaciones / Pagos.
+   New (T1204/T1206): the navy sidebar "Mi restaurante: La Placita" — Horario, Equipo, Cubrir turnos, Buscar
+   personal, Pagos, Configuración — read from the `nav_link` table by user type.
 3. ✅ Team `/team/<id>` — María's pending request (Contratar / Rechazar), Ana and José with verified phones.
 4. ⬜ "Ver teléfono" on Ana (the only phone-reveal path; logged in `ContactAccessLog`).
 5. ⬜ Hire María (membership → workforce StaffRef via events; she appears on the board).
 6. ⬜ Invites `/restaurants/<id>/invites` — create an invite link; open it as another user (`/join/<token>`).
-7. ⬜ Settings `/restaurants/<id>/settings` — tip policy and note; listing on the public board.
+7. ⬜ Settings `/restaurants/<id>/settings` — tip policy and note; listing on the public board; **"Subir logo"**
+   (private Blob store, T1104) → the logo shows on the gig card for signed-in workers.
 8. ⬜ Positions `/restaurants/<id>/positions` ("Puestos" on Mis restaurantes) — "Agregar puestos comunes",
    add one, rename, archive and restore. A new restaurant lands here after "Crear restaurante" (welcome line);
    with no positions the schedule shows a banner linking here (M10, T1000–T1002).
-9. ✅ Weekly schedule `/schedule/<id>` — drag on a row to create a shift, pick the position, "Publicar semana".
-   ⚠️ The week grid is cramped (7 × 24 h in ~370 px); see §4.
-10. ⬜ Move / resize a shift, drag an open shift onto a person, "Copiar semana anterior".
+9. ⬜ Weekly schedule `/schedule/<id>` (redesigned, T1203) — week view: people as rows, "Sin asignar" on top, today in
+   pale blue, cards with time + status (Abierto / Confirmado / Pendiente / Cancelado). "+" in a cell or
+   "Nuevo turno" opens the editor (date, times, position, assignee); keyboard: arrows + Enter. Role filter.
+   "Publicar semana" turns Pendiente into Confirmado/Abierto.
+10. ⬜ "Vista por horas" — drag to create, move / resize, drag an open shift onto a person; "Copiar semana anterior".
 11. ✅ Open shifts `/schedule/<id>/gaps`.
 12. ⬜ Hours `/schedule/<id>/hours`.
 13. ✅ Post a gig `/offers/<id>` — Bartender, Sat 6–11 PM, $16/h, note. Appears on `/gigs` with estimated pay.
@@ -79,46 +92,54 @@ anyway.
 15. ⬜ Send an offer to a recommended worker from Fill gaps.
 16. ⬜ Find staff `/find-staff/<id>` — search by position/town/rate.
 17. ✅ Payments `/payments/<id>` — "Añadir tarjeta" (Stripe card form, test card 4242), "Horas por confirmar", Cargos.
+    New: **Pago automático** card (Desactivado / Todos / Solo algunos trabajadores) — T1105.
 18. ⬜ Ratings `/ratings/<id>` — after a completed match.
 
 ### C. Worker: Sofía (gig worker)
 1. ✅ Sign in as Sofía.
 2. ✅ Profile `/me/profile` — bio, positions, towns on a clickable map of Puerto Rico (green = marked; list under
    "Ver lista de pueblos"), preferred days and hours, max hours, minimum rate, visible.
+   New: photo section — "Subir foto" (private upload) or "Usar mi foto de Google" (opt-in), "Quitar foto" (red).
+   Sidebar "Mi trabajo": Mis turnos, Disponibilidad, Calendario, Trabajos para ti, Mis solicitudes, Mi perfil,
+   Mis ganancias (T1206/T1208).
 3. ✅ Payouts `/me/payouts` — "Configurar pagos" opens Stripe Connect onboarding (**you** fill Stripe's page with its test
    values; Claude does not type identity or bank data); back in the app: "Tu cuenta de pago está activa."
    Then apply to the gig: "Solicitud enviada."
 4. ⬜ For you `/for-you` — recommended gigs.
 5. ⬜ Availability `/me/availability` — weekly rules, share with a restaurant.
-6. ⬜ Calendar `/me/calendar` — subscribe URL (ICS feed); import a calendar.
+6. ⬜ Calendar `/me/calendar` — subscribe URL (ICS feed); import a calendar; "Revocar enlace" (light red, T1209).
 7. ⬜ My shifts `/me/shifts`, hours `/me/hours`, earnings `/earnings`, applications `/applications`.
 8. ⬜ Notifications `/me/notifications` — channels; web push permission (VAPID keys are demo keys).
 
 ### D. Staff: Ana (permanent employee)
-1. ⬜ My shifts — the Friday shift Carmen published.
+1. ⬜ My shifts — the Friday shift Carmen published. Sidebar shows only employee links (no restaurant group).
 2. ⬜ Request time off; owner sees it.
 
 ### E. Match end to end (needs Stripe test mode)
 Recording plan: Claude posts a gig that starts a few minutes into the recording (completion opens only once the
 shift has started), Sofía applies, Carmen accepts; once it starts, Carmen marks it worked and confirms the hours.
 1. ✅ Worker applies → owner accepts (`/offers/<id>`) → `match.confirmed` reaches every service (relay log).
-   ⚠️ The owner sees the applicant only as "Trabajador" → M11 (name, rating, positions, photo).
+   Owner now sees the applicant as "Sofía T." with photo, ★ rating (or "Nuevo") and positions (T1101).
 2. ⬜ Shift assigned on the board; contact grant created; "Ver teléfono" allowed until N days after the shift.
 3. ✅ "Marcar como trabajado" (`/ratings/<id>`) → "Horas por confirmar" on Pagos → "Confirmar horas" → charge
    $16.00 on the test card → transfer to Sofía's connected account → Cargos shows "Pagado". Ledger balanced
    (Stripe fee 76¢ borne by the platform: the platform fee is off).
-4. ⬜ Ratings both ways; Sofía's earnings `/earnings`.
+4. ⬜ Ratings both ways; Sofía's earnings `/earnings`; "Bloquear trabajador" is solid red (T1209).
+5. ⬜ **Pago automático** (T1105): Carmen sets it to "Todos" (or only Sofía) on Pagos; a second short gig is accepted
+   and marked worked → it is charged and paid with no "Confirmar horas"; Cargos shows the "Pago automático" badge.
+6. ⬜ **Failed charge → owner notified** (T1106): switch Carmen's card to Stripe's published decline-after-attach test
+   card (4000 0000 0000 0341), repeat step 5 → the charge fails, Sofía is still paid (payment hold), and
+   `notifications.log` shows Carmen's urgent message "No pudimos cobrar el pago automático de $… Revisa tu tarjeta
+   en Pagos." with the link to Pagos.
 
 ### F. Behind the scenes (show in a terminal)
 1. ✅ `relay.log` — every event and which service accepted it.
-2. ⬜ `notifications.log` — console SMS / push for shift published, offer received, etc.
+2. ⬜ `notifications.log` — console SMS / push for shift published, offer received, failed charge (E37), etc.
 3. ⬜ Kill one service (e.g. calendar), keep working, restart it: events arrive late, once (E21).
 
 ## 4. Open decisions
 
-- **Weekly schedule look.** Recommendation: keep the in-house board but give it a week view like Google
-  Calendar (seven day columns, shifts as labeled blocks, scroll for hours) instead of the 24-hour timeline
-  squeezed into the page. Embedding Google Calendar is not a good fit (see the 2026-12-04 run notes).
+- ~~Weekly schedule look~~ resolved by T1203 (team-by-day week view; the 24-hour timeline is "Vista por horas").
 - ~~Stripe test keys~~ done 2026-12-04.
 - **Stripe public business name**: the card consent text shows the account's personal name; set it to MeseroPR
   in the Stripe dashboard (Settings → Public details) before go-live.
