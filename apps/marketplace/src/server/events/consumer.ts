@@ -9,6 +9,8 @@
 // calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
 //   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
 //   shared are deleted, so search never sees availability that was withdrawn.
+//   The same event also replaces WorkerOwnAvailability (T1400): the worker's own windows, shared or not, read only
+//   by the worker's own recommendations.
 import { consumeOnce, type ConsumeResult } from '@mesero/events';
 import { EVENT_PAYLOADS, safeImageUrl, type EventEnvelope, type ImageUrlPolicy } from '@mesero/contracts';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
@@ -77,6 +79,15 @@ async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
 }
 
 async function replaceAvailability(tx: Tx, a: AvailabilityUpdated, version: number): Promise<void> {
+  // Own row. An event from a Calendar without `ownWindows` (before T1400) still carries the worker's full stated
+  // windows in `windows` (it never filtered them per restaurant), so those are the worker's own windows too.
+  const ownWindows = (a.ownWindows ?? a.windows).map((w) => ({ startAt: w.startAt, endAt: w.endAt }));
+  await tx.workerOwnAvailability.upsert({
+    where: { userId: a.userId },
+    create: { userId: a.userId, windows: ownWindows, version },
+    update: { windows: ownWindows, version },
+  });
+
   const shared = [...new Set(a.sharedWith)];
   await tx.workerAvailability.deleteMany({ where: { userId: a.userId, restaurantId: { notIn: shared } } });
   const windows = a.windows.map((w) => ({ startAt: w.startAt, endAt: w.endAt }));

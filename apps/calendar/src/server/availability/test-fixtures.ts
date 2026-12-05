@@ -36,7 +36,12 @@ export interface OutboxRow {
   type: string;
   aggregate_id: string;
   aggregate_version: number;
-  payload: { userId: string; sharedWith: string[]; windows: { startAt: string; endAt: string }[] };
+  payload: {
+    userId: string;
+    sharedWith: string[];
+    windows: { startAt: string; endAt: string }[];
+    ownWindows?: { startAt: string; endAt: string }[];
+  };
 }
 
 /** Outbox rows in insertion order. */

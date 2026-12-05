@@ -136,6 +136,18 @@ model WorkerAvailability {
   @@map("worker_availability")
 }
 
+/// The worker's own stated windows (T1400), whether or not any restaurant was shared with. Read only for the worker's
+/// own recommendations ("Trabajos para ti"); restaurant-side search reads WorkerAvailability (shared rows) only.
+model WorkerOwnAvailability {
+  userId    String   @id @map("user_id") // ref: core.user
+  windows   Json // [{startAt,endAt}] for the next 60 days
+  /// Calendar's availability version of the last applied event.
+  version   Int
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("worker_own_availability")
+}
+
 model Block {
   userId       String   @map("user_id") // ref: core.user
   restaurantId String   @map("restaurant_id") // ref: core.restaurant

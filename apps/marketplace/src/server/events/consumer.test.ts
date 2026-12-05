@@ -1,6 +1,7 @@
 // T601 on real Postgres: core.restaurant.updated → RestaurantPublic and calendar.availability.updated →
 // WorkerAvailability. Duplicate and out-of-order deliveries change nothing; ratings are never overwritten;
 // withdrawn shares remove availability; a slug moving between restaurants out of order never wedges the consumer.
+// T1400: the same event replaces the worker's own row (WorkerOwnAvailability), shared or not.
 import { randomUUID } from 'node:crypto';
 import type { EventEnvelope } from '@mesero/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -47,7 +48,10 @@ function restaurantEvent(
   };
 }
 
-function availabilityEvent(version: number, sharedWith: string[], windows: { startAt: string; endAt: string }[]): EventEnvelope {
+type Win = { startAt: string; endAt: string };
+
+/** `ownWindows` undefined → the field is left out, as an event from a Calendar before T1400. */
+function availabilityEvent(version: number, sharedWith: string[], windows: Win[], ownWindows?: Win[]): EventEnvelope {
   return {
     id: randomUUID(),
     type: 'calendar.availability.updated',
@@ -55,7 +59,7 @@ function availabilityEvent(version: number, sharedWith: string[], windows: { sta
     occurredAt: NOW,
     aggregateId: ANA,
     aggregateVersion: version,
-    data: { userId: ANA, sharedWith, windows },
+    data: { userId: ANA, sharedWith, windows, ...(ownWindows ? { ownWindows } : {}) },
   };
 }
 
@@ -70,7 +74,7 @@ run('marketplace consumer (real Postgres)', () => {
     await t?.close();
   });
   beforeEach(async () => {
-    await t.query('DELETE FROM restaurant_public; DELETE FROM worker_availability; DELETE FROM processed_event');
+    await t.query('DELETE FROM restaurant_public; DELETE FROM worker_availability; DELETE FROM worker_own_availability; DELETE FROM processed_event');
   });
 
   const restaurants = async () =>
@@ -79,6 +83,13 @@ run('marketplace consumer (real Postgres)', () => {
   const availability = async () =>
     (await t.query('SELECT restaurant_id, windows, version FROM worker_availability WHERE user_id = $1 ORDER BY restaurant_id', [ANA])).rows as {
       restaurant_id: string;
+      windows: unknown;
+      version: number;
+    }[];
+
+  const ownAvailability = async () =>
+    (await t.query('SELECT user_id, windows, version FROM worker_own_availability ORDER BY user_id')).rows as {
+      user_id: string;
       windows: unknown;
       version: number;
     }[];
@@ -196,6 +207,42 @@ run('marketplace consumer (real Postgres)', () => {
       await apply(e);
       expect(await apply(e)).toBe('duplicate');
       expect(await availability()).toHaveLength(1);
+    });
+
+    describe('own row (T1400)', () => {
+      it('a worker who shares with nobody still gets an own row, and no shared rows', async () => {
+        expect(await apply(availabilityEvent(1, [], [W1, W2], [W1, W2]))).toBe('processed');
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [W1, W2], version: 1 }]);
+        expect(await availability()).toEqual([]);
+      });
+
+      it('a newer event replaces the own row; shared rows are written exactly as before', async () => {
+        await apply(availabilityEvent(1, [R1, R2], [W1], [W1]));
+        await apply(availabilityEvent(2, [R2], [W2], [W2]));
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [W2], version: 2 }]);
+        expect(await availability()).toEqual([{ restaurant_id: R2, windows: [W2], version: 2 }]);
+        // Clearing every rule leaves an own row with no windows (the reader treats it as "no availability").
+        await apply(availabilityEvent(3, [R2], [], []));
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [], version: 3 }]);
+        expect(await availability()).toEqual([{ restaurant_id: R2, windows: [], version: 3 }]);
+      });
+
+      it('ownWindows, when present, is what the own row stores', async () => {
+        await apply(availabilityEvent(1, [R1], [W1], [W1, W2]));
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [W1, W2], version: 1 }]);
+        expect(await availability()).toEqual([{ restaurant_id: R1, windows: [W1], version: 1 }]);
+      });
+
+      it('an event without ownWindows (older Calendar) fills the own row from windows', async () => {
+        await apply(availabilityEvent(1, [], [W1]));
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [W1], version: 1 }]);
+      });
+
+      it('an older (stale) event does not overwrite the own row', async () => {
+        await apply(availabilityEvent(3, [], [W2], [W2]));
+        expect(await apply(availabilityEvent(2, [], [W1], [W1]))).toBe('stale');
+        expect(await ownAvailability()).toEqual([{ user_id: ANA, windows: [W2], version: 3 }]);
+      });
     });
   });
 

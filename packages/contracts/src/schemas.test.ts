@@ -102,6 +102,14 @@ describe('events', () => {
     );
     expect(phoneEvents).toEqual(['core.user.phone_verified']);
   });
+  it('calendar.availability.updated: ownWindows is optional and additive (T1400)', () => {
+    const base = { userId: id, sharedWith: [], windows: [{ startAt: T0, endAt: T1 }] };
+    expect(c.parseEvent(envelope('calendar.availability.updated', base)).data).toEqual(base);
+    const own = { ...base, ownWindows: [{ startAt: T0, endAt: T1 }] };
+    expect(c.parseEvent(envelope('calendar.availability.updated', own)).data).toEqual(own);
+    expect(() => c.parseEvent(envelope('calendar.availability.updated', { ...base, ownWindows: [{ startAt: T1, endAt: T0 }] }))).toThrow();
+    expect(() => c.parseEvent(envelope('calendar.availability.updated', { ...base, ownWindows: 'all' }))).toThrow();
+  });
   it('marketplace.profile.updated carries ids and flags only (T1208)', () => {
     const schema = c.EVENT_PAYLOADS['marketplace.profile.updated'];
     expect(Object.keys(schema.shape).sort()).toEqual(['discoverable', 'hasProfile', 'userId']);

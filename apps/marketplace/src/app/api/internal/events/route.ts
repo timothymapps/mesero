@@ -1,6 +1,6 @@
 // Inbound events from QStash (T601). Signature verified (current + next key, subject = this URL); fails closed.
-// restaurant.updated feeds RestaurantPublic, availability.updated feeds WorkerAvailability; every other type is
-// acknowledged and ignored.
+// restaurant.updated feeds RestaurantPublic, availability.updated feeds WorkerAvailability and
+// WorkerOwnAvailability; every other type is acknowledged and ignored.
 import { eventsIngestRoute, verifyQStashSignature } from '@mesero/events';
 import { db } from '../../../../lib/db';
 import { env } from '../../../../lib/env';
