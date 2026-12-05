@@ -855,6 +855,22 @@ data and workflows**; change the look. Strongest brand on public pages, calm ope
 - **Steps:** move each to `components/ui` / `Field` / `buttonVariants` (inputs ≥48 px, labels above, errors below and linked, cobalt primary, outline cancel, destructive only for destructive actions, StatusPill for statuses); keep names, ids, actions, validation, copy and test ids; then remove `@tailwindcss/forms` and any leftover `indigo`/`gray-900` button styles once no native control depends on them.
 - **Verify:** existing tests green (update class assertions only, never weaken); a grep test that no `bg-indigo-` / `@tailwindcss/forms` remains; axe e2e still clean.
 
+### T1208 · OPUS · Core keeps a copy of who has a worker profile
+- **Depends on:** T1206
+- **Files:** `packages/contracts/src/events.ts`, `apps/marketplace/src/domain/profile/profile.ts`, `apps/marketplace/src/server/events/bus.ts`, `apps/web/prisma/{schema.prisma,migrations/<ts>_worker_profile_ref/}`, `apps/web/src/server/events/**` (consumer), `apps/web/src/server/nav/links.ts`, `apps/web/prisma/demo-backfill.ts` or `scripts/demo/workers.mjs`
+- **Steps:**
+  1. Owner decision (2026-12-04): Core records whether a user has a worker profile, so the sidebar knows workers without guessing. New event `marketplace.profile.updated` `{ userId, hasProfile: true, discoverable?: boolean }` (ids and flags only, no name, phone or photo), enqueued in the same transaction as every profile create/update (aggregate = the profile, version from the profile row), routed to `core` only.
+  2. Core table `core.worker_profile_ref` (`user_id` PK, `updated_at`), upserted by a `consumeOnce` consumer on Core's existing events ingest route.
+  3. `navFor`: WORKER = has a `worker_profile_ref` row, or has no OWNER/MANAGER membership (new users still reach Mi perfil to create one). Drop the booking/photo heuristic.
+  4. Demo: existing demo profiles get a row (re-PUT through `scripts/demo/workers.mjs` when the apps run, or a demo-only backfill) — document which.
+- **Verify:** contracts test (payload has no personal data), marketplace test (event enqueued on create and update, same transaction), Core DB consumer test (upsert, duplicate, stale), `navFor` tests updated (owner with a profile sees worker links; owner without does not), drift checks empty for core, E40 still green.
+
+### T1209 · OPUS · Red tones for Bloquear / Revocar; drop @tailwindcss/forms
+- **Depends on:** T1207
+- **Files:** `apps/web/src/components/ui/button.tsx`, BlockButton, FeedPanel, `apps/web/tailwind.config.ts`, `apps/web/package.json`, `pnpm-lock.yaml`
+- **Steps:** owner decision: both are destructive, in different tones of red. Bloquear (affects a person) = solid `destructive` (#BF222B, white text); Revocar enlace = new `destructive-soft` variant (Cancelado pill pair: #FBE9E8 background, #9B242A text and border). Remove `@tailwindcss/forms` with a lockfile diff limited to that package.
+- **Verify:** contrast test covers the new pair; button and component tests; full check.
+
 **Done when:** the homepage, sign-in, schedule and app shell follow the style guide at desktop and mobile widths, with every workflow unchanged.
 
 ---
