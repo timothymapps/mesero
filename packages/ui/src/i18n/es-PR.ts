@@ -13,6 +13,31 @@ export const esPR = {
     signOut: 'Cerrar sesión',
     openMenu: 'Abrir menú',
     closeMenu: 'Cerrar menú',
+    /** Signed-in sidebar (T1206). `core.nav_link.label_key` points here, e.g. `nav.links.schedule`. */
+    links: {
+      restaurants: 'Mis restaurantes',
+      billing: 'Facturación',
+      notifications: 'Notificaciones',
+      schedule: 'Horario',
+      team: 'Equipo',
+      fillGaps: 'Cubrir turnos',
+      findStaff: 'Buscar personal',
+      payments: 'Pagos',
+      settings: 'Configuración',
+      myShifts: 'Mis turnos',
+      availability: 'Disponibilidad',
+      calendar: 'Calendario',
+      hours: 'Mis horas',
+      profile: 'Mi perfil',
+      forYou: 'Trabajos para ti',
+      applications: 'Mis solicitudes',
+      earnings: 'Mis ganancias',
+    },
+    groups: {
+      /** `{name}` is the restaurant name. */
+      restaurant: 'Mi restaurante: {name}',
+      work: 'Mi trabajo',
+    },
   },
   home: {
     metaTitle: 'Inicio',

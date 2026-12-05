@@ -43,12 +43,34 @@ COMPLETED has no pill and returns null.
   (not `hidden`, which would create a scroll container and break the timeline).
 - Enforced by `HomeStory.test.tsx` and E39 (`apps/web/tests/e2e/homepage.spec.ts`).
 
+## Navigation (T1206)
+Owner decision 2026-12-04: the signed-in sidebar is read from the table `core.nav_link`, filtered by the user's type.
+The nav grants nothing: every page keeps its own `requireUser` / `requireMembership` / `requireOwner` check.
+
+- **Types** (`apps/web/src/server/nav/links.ts`, ACTIVE memberships only, read every request, memoized per request
+  with React `cache` in `server/nav/index.ts`):
+  `OWNER` = OWNER or MANAGER membership (links per restaurant); `EMPLOYEE` = STAFF membership; `WORKER` = no
+  OWNER/MANAGER membership, or Core evidence of gig work (a BOOKING contact grant or an uploaded worker photo; the
+  worker profile itself lives in Marketplace and is not called from the layout); `ANY` = everyone signed in.
+- **Groups**: general (ANY and global owner links), "Mi restaurante: <nombre>" per owned/managed restaurant, and
+  "Mi trabajo" (EMPLOYEE + WORKER, each href once). With several restaurants, AppShell shows only the one in the URL
+  (a layout cannot read its child segments' params, so it reads `usePathname()` and picks among the groups the
+  server sent); with none in the URL it shows each under its name. The current link is the longest matching href.
+- **Add a link** = insert a row (a migration for defaults, so deploys never depend on a seed):
+  `audience`, `scope` (`GLOBAL`, or `RESTAURANT` with `{restaurantId}` in `href`, OWNER only), `label_key` (an es-PR
+  key under `nav.links` in `packages/ui/src/i18n/es-PR.ts`, never free text), `href` (internal path; CHECK refuses
+  `//`, schemes and backslashes), `icon` (a name from `apps/web/src/components/Layout/nav-icons.ts`; add it there
+  first), `sort_order`, `enabled`, `feature_flag` (only names in `NAV_FLAGS`, e.g. `SUBSCRIPTION_REQUIRED` for
+  Facturación), `owner_only` (OWNER role only, for `requireOwner` pages such as Equipo, Configuración, Facturación).
+  Rows with an unknown label, icon or flag are skipped and logged once; `{restaurantId}` is only ever filled with a
+  restaurant the user owns or manages.
+
 ## Deliberate differences from the drafts
 - Sign-in is Google and phone OTP only. No password or email fields, no name collection (sign-up mock not followed).
 - The "Busco turnos / Tengo un restaurante" choice is a routing hint after sign-in, not a sign-up form.
 - The logo is a text wordmark ("Mesero" in ink, "PR" in flag red). No hibiscus or swoosh vector until one is supplied.
-- The sidebar lists the existing destinations only (Mis restaurantes, Mis turnos, Facturación when subscriptions are on),
-  not the mock's Resumen / Turnos / Equipo / Configuración.
+- The sidebar links come from `core.nav_link` per user type (T1206, below) and point only at pages that exist; the
+  mock's Resumen page does not exist, so it has no link.
 - Status pills map to existing states only (table above).
 - "Sin asignar" is the first row of the week grid, before staff.
 - Today's column is pale blue (`--status-open`) with a cobalt date chip, not the mock's accent.
@@ -58,6 +80,7 @@ COMPLETED has no pill and returns null.
 - Tips stay outside the app; the #propinas copy says so.
 
 ## Checks
+- Navigation (E40): `apps/web/src/server/nav/links.test.ts`, `links.db.test.ts`, `app/(dashboard)/layout.test.tsx`.
 - Contrast pairs: `apps/web/src/styles/tokens.test.ts`.
 - E39 (reduced motion, no JS, anchors, CTAs, alt text, no horizontal overflow): `apps/web/tests/e2e/homepage.spec.ts`.
 - axe (WCAG 2 A/AA, serious and critical gated): `apps/web/tests/e2e/a11y.spec.ts`.
