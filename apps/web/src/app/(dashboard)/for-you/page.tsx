@@ -1,7 +1,12 @@
 // Worker view (T606): open postings ranked for the signed-in worker (PREFERENCES). Each card links to the gig.
+// Gigs outside the worker's preferences come after the ones that fit, marked with why (T1306); `?solo=1` keeps
+// only the ones within preferences.
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
+import type { MismatchPrefs } from 'components/recommend/mismatches';
 import { RecommendedPostingCard } from 'components/recommend/RecommendedPostingCard';
+import { buttonVariants } from 'components/ui/button';
 import type { RankedPostingDto } from 'components/recommend/types';
 import { forYouErrorMessage } from 'components/recommend/errors';
 import { requireUser } from 'lib/session';
@@ -9,21 +14,32 @@ import { marketplace, ServiceError, ServiceUnavailableError, workerContext } fro
 
 export const metadata = { title: esPR.recommend.forYou.title };
 
-export default async function ForYouPage() {
+type ForYouPageProps = { searchParams: Promise<{ solo?: string | string[] }> };
+
+export default async function ForYouPage({ searchParams }: ForYouPageProps) {
   const user = await requireUser();
   const copy = esPR.recommend.forYou;
+  const solo = (await searchParams).solo === '1';
 
   let postings: RankedPostingDto[] = [];
+  let prefs: MismatchPrefs | null = null;
   let message: string | null = null;
   let noProfile = false;
   try {
-    postings = await marketplace().recommendForMe(workerContext(user.id));
+    const ctx = workerContext(user.id);
+    // The profile only adds the numbers to the "fuera de tus preferencias" lines: without it they fall back to labels.
+    const [ranked, profile] = await Promise.all([marketplace().recommendForMe(ctx), marketplace().myProfile(ctx).catch(() => null)]);
+    postings = ranked;
+    prefs = profile;
   } catch (error) {
     if (error instanceof ServiceError && error.code === 'NOT_FOUND') noProfile = true;
     else if (error instanceof ServiceError) message = forYouErrorMessage(error.code);
     else if (error instanceof ServiceUnavailableError) message = forYouErrorMessage(null);
     else throw error;
   }
+
+  const hasFlagged = postings.some((p) => p.mismatches.length > 0);
+  const shown = solo ? postings.filter((p) => p.mismatches.length === 0) : postings;
 
   return (
     <section className="flex flex-col gap-6">
@@ -47,17 +63,42 @@ export default async function ForYouPage() {
         </p>
       ) : null}
 
-      {!noProfile && !message && postings.length === 0 ? <p className="text-sm text-gray-600">{copy.empty}</p> : null}
+      {hasFlagged || solo ? (
+        <nav aria-label={copy.filterLabel} className="flex flex-wrap gap-2">
+          <FilterLink href="/for-you" current={!solo}>
+            {copy.showAll}
+          </FilterLink>
+          <FilterLink href="/for-you?solo=1" current={solo}>
+            {copy.onlyWithinPreferences}
+          </FilterLink>
+        </nav>
+      ) : null}
 
-      {postings.length > 0 ? (
+      {!noProfile && !message && shown.length === 0 ? (
+        <p className="text-sm text-gray-600">{solo && postings.length > 0 ? copy.emptyWithinPreferences : copy.empty}</p>
+      ) : null}
+
+      {shown.length > 0 ? (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {postings.map((posting) => (
+          {shown.map((posting) => (
             <li key={posting.id}>
-              <RecommendedPostingCard posting={posting} />
+              <RecommendedPostingCard posting={posting} prefs={prefs} />
             </li>
           ))}
         </ul>
       ) : null}
     </section>
+  );
+}
+
+function FilterLink({ href, current, children }: { href: string; current: boolean; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={current ? 'page' : undefined}
+      className={buttonVariants({ variant: current ? 'default' : 'outline', size: 'sm' })}
+    >
+      {children}
+    </Link>
   );
 }

@@ -999,7 +999,7 @@ See `docs/plan/api.md` (authoritative).
 | E17 | Two workers accept the same gap at once | one CONFIRMED, one FAILED |
 | E18 | Search for a worker who did not share availability with the asker | worker shown without availability |
 | E19 | Blocked worker/restaurant | excluded from search and recommendations both ways |
-| E20 | Recommendations | never violate hard filters (incl. rate ≥ worker minimum); every item has reasons |
+| E20 | Recommendations | never violate hard filters (incl. rate ≥ worker minimum); on the worker side (T1306) preference misses are kept and flagged, only blocked/busy/rest gap hide; every item has reasons |
 | E21 | Calendar or Notifications down | Workforce still publishes/assigns; events delivered later, once |
 | E22 | Kill an instance mid-request | no committed data lost |
 | E23 | Same authenticated request on another instance | same result |

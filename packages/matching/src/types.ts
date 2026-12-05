@@ -89,6 +89,14 @@ export type HardFilterKey =
 
 export type FilterResult = { ok: true } | { ok: false; failed: HardFilterKey };
 
+/**
+ * Worker side (PREFERENCES, T1306): only these rules still hide a gap. Every other hard filter is a worker
+ * preference and becomes a mismatch instead (MISMATCHES in engine.ts).
+ */
+export type WorkerHardKey = Extract<HardFilterKey, 'blocked' | 'occupied' | 'rest_gap'>;
+
+export type PreferenceResult<K extends string = string> = { ok: true; mismatches: K[] } | { ok: false; failed: WorkerHardKey };
+
 export interface Scored {
   score: number;
   reasons: string[];
@@ -101,4 +109,9 @@ export interface Ranked<T extends Candidate = Candidate> {
   workerScore: number;
   /** Dictionary keys (REASONS); never free text. At least one per item. */
   reasons: string[];
+  /**
+   * Worker preferences this gap misses (MISMATCHES keys, fixed order). Always empty in FILL_GAPS, where a miss
+   * hides the candidate; in PREFERENCES the gap is kept and flagged.
+   */
+  mismatches: string[];
 }

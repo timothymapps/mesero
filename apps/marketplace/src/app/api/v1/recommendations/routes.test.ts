@@ -118,9 +118,10 @@ run('recommendation routes (real Postgres)', () => {
       { params: Promise.resolve({}) },
     );
     expect(ok.status).toBe(200);
-    const body = (await ok.json()) as { id: string; reasons: string[] }[];
+    const body = (await ok.json()) as { id: string; reasons: string[]; mismatches: string[] }[];
     expect(body.map((p) => p.id)).toEqual([postingId]);
     expect(body[0]!.reasons).toContain('matching.reason.available');
+    expect(body[0]!.mismatches).toEqual([]);
   });
 
   it('cron refresh fails closed without the cron secret and fills the cache with it', async () => {

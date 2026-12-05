@@ -5,12 +5,23 @@ import { Avatar } from 'components/common/Avatar';
 import { buttonVariants } from 'components/ui/button';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { TipBadge } from 'components/gigs/TipBadge';
+import { MISMATCH, type MismatchPrefs } from './mismatches';
+import { PreferenceMismatches } from './PreferenceMismatches';
 import { ReasonChips } from './ReasonChips';
 import type { RankedPostingDto } from './types';
 
-/** An open posting ranked for the signed-in worker. Links to the public gig detail page. */
-export function RecommendedPostingCard({ posting }: { posting: RankedPostingDto }) {
+/**
+ * An open posting ranked for the signed-in worker. Links to the public gig detail page. A gig outside the worker's
+ * preferences carries the "Fuera de tus preferencias" note (T1306); `prefs` is the worker's own profile, for the
+ * numbers in it (null: short labels only).
+ */
+export function RecommendedPostingCard({ posting, prefs = null }: { posting: RankedPostingDto; prefs?: MismatchPrefs | null }) {
   const copy = esPR.recommend.forYou;
+  // "Disponible" next to "fuera de tu horario" would contradict itself: the gig is free in Calendar, not in the
+  // worker's availability, so that chip is left out.
+  const reasons = posting.mismatches.includes(MISMATCH.schedule)
+    ? posting.reasons.filter((key) => key !== 'matching.reason.available')
+    : posting.reasons;
   const town = townName(posting.restaurant.townCode) ?? posting.restaurant.townCode;
   return (
     <article className="flex flex-col gap-3 rounded-panel border border-divider bg-surface p-4 shadow-soft">
@@ -26,7 +37,8 @@ export function RecommendedPostingCard({ posting }: { posting: RankedPostingDto 
       <div>
         <TipBadge policy={posting.tipPolicy} />
       </div>
-      <ReasonChips reasons={posting.reasons} />
+      <PreferenceMismatches posting={posting} prefs={prefs} />
+      <ReasonChips reasons={reasons} />
       <div>
         <Link href={`/gigs/${posting.id}`} className={buttonVariants()}>
           {copy.openGig}

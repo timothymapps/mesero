@@ -12,7 +12,25 @@
 //   9. hours_cap           minutes already scheduled that week + gap minutes <= maxHoursPerWeek × 60
 // Scores are in [0, 1]. `rank` combines them with the mode's weights, drops candidates failing any hard filter,
 // and orders by score desc, then by a stable id (postingId, then userId) so equal input gives equal output.
-import type { BusyRange, Candidate, FilterResult, Gap, MatchMode, PairFacts, Range, Ranked, Scored, TimeBand, WorkerPrefs } from './types';
+//
+// Worker side (PREFERENCES, T1306): a gap is never hidden because it misses a worker preference. Only `blocked`,
+// `occupied` and `rest_gap` still hide it (`preferenceCheck`); position, town, rate, shift length, availability and
+// the weekly hours cap become `mismatches` and the gap is shown flagged. Ordering there: gaps with no mismatch first
+// (score desc), then flagged gaps by fewest mismatches, then score. FILL_GAPS (owner side) keeps every hard filter.
+import type {
+  BusyRange,
+  Candidate,
+  FilterResult,
+  Gap,
+  MatchMode,
+  PairFacts,
+  PreferenceResult,
+  Range,
+  Ranked,
+  Scored,
+  TimeBand,
+  WorkerPrefs,
+} from './types';
 
 export interface MatchingConfig {
   timezone: string;
@@ -60,6 +78,20 @@ export const REASONS = {
   wellRatedRestaurant: 'matching.reason.well_rated_restaurant',
 } as const;
 export type ReasonKey = (typeof REASONS)[keyof typeof REASONS];
+
+/**
+ * Worker preferences a gap can miss on the worker side (T1306), in the order they are reported. UI text lives in
+ * the es-PR dictionary under the same keys.
+ */
+export const MISMATCHES = {
+  position: 'matching.mismatch.position',
+  town: 'matching.mismatch.town',
+  rate: 'matching.mismatch.rate',
+  shiftLength: 'matching.mismatch.shift_length',
+  schedule: 'matching.mismatch.schedule',
+  hoursCap: 'matching.mismatch.hours_cap',
+} as const;
+export type MismatchKey = (typeof MISMATCHES)[keyof typeof MISMATCHES];
 
 const MINUTE = 60_000;
 
@@ -148,6 +180,37 @@ export function hardFilter(gap: Gap, worker: WorkerPrefs, facts: PairFacts, conf
   return { ok: true };
 }
 
+/**
+ * Worker side (PREFERENCES): hides the gap only when the worker cannot take it (blocked either way, busy at that
+ * time, or too close to other work for the rest gap). Every preference the gap misses is listed instead, in
+ * MISMATCHES order. Unknown availability counts as a `schedule` mismatch, not a hidden gap.
+ */
+export function preferenceCheck(
+  gap: Gap,
+  worker: WorkerPrefs,
+  facts: PairFacts,
+  config: MatchingConfig = DEFAULT_CONFIG,
+): PreferenceResult<MismatchKey> {
+  if (facts.blocked) return { ok: false, failed: 'blocked' };
+  if (facts.busy.some((b) => overlaps(b, gap))) return { ok: false, failed: 'occupied' };
+  if (facts.busy.some((b: BusyRange) => b.kind === 'WORK' && distanceMinutes(b, gap) < config.restMinutes)) {
+    return { ok: false, failed: 'rest_gap' };
+  }
+  const length = minutesOf(gap);
+  const mismatches: MismatchKey[] = [];
+  if (!worker.positions.includes(gap.positionCode)) mismatches.push(MISMATCHES.position);
+  if (worker.townCodes.length > 0 && !worker.townCodes.includes(gap.townCode)) mismatches.push(MISMATCHES.town);
+  if (worker.minHourlyCents !== null && gap.hourlyRateCents < worker.minHourlyCents) mismatches.push(MISMATCHES.rate);
+  if ((worker.minShiftMinutes !== null && length < worker.minShiftMinutes) || (worker.maxShiftMinutes !== null && length > worker.maxShiftMinutes)) {
+    mismatches.push(MISMATCHES.shiftLength);
+  }
+  if (facts.availability === null || !covers(facts.availability, gap)) mismatches.push(MISMATCHES.schedule);
+  if (worker.maxHoursPerWeek !== null && facts.scheduledMinutesThatWeek + length > worker.maxHoursPerWeek * 60) {
+    mismatches.push(MISMATCHES.hoursCap);
+  }
+  return { ok: true, mismatches };
+}
+
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 /** Rating shrunk toward the prior, mapped from 1..5 to 0..1. */
@@ -222,6 +285,8 @@ const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 /**
  * Drops candidates that fail any hard filter, scores the rest and orders them (score desc, then postingId, then
  * userId). Every item carries at least the `available` reason. Pure: same input and `now` → same output.
+ * PREFERENCES uses `preferenceCheck` instead: preference misses are kept and listed in `mismatches`, and items with
+ * fewer mismatches come first (none before any), then score.
  */
 export function rank<T extends Candidate>(
   candidates: readonly T[],
@@ -232,7 +297,12 @@ export function rank<T extends Candidate>(
   const w = config.weights[mode];
   const out: Ranked<T>[] = [];
   for (const c of candidates) {
-    if (!hardFilter(c.gap, c.worker, c.facts, config).ok) continue;
+    let mismatches: string[] = [];
+    if (mode === 'PREFERENCES') {
+      const check = preferenceCheck(c.gap, c.worker, c.facts, config);
+      if (!check.ok) continue;
+      mismatches = check.mismatches;
+    } else if (!hardFilter(c.gap, c.worker, c.facts, config).ok) continue;
     const r = restaurantScore(c.gap, c.worker, c.facts, now, config);
     const k = workerScore(c.gap, c.worker, config);
     const score = round6(w.restaurant * r.score + w.worker * k.score);
@@ -243,10 +313,12 @@ export function rank<T extends Candidate>(
       restaurantScore: round6(r.score),
       workerScore: round6(k.score),
       reasons: [REASONS.available, ...new Set(primary)],
+      mismatches,
     });
   }
   return out.sort(
     (a, b) =>
+      a.mismatches.length - b.mismatches.length ||
       b.score - a.score ||
       cmp(a.candidate.gap.postingId, b.candidate.gap.postingId) ||
       cmp(a.candidate.worker.userId, b.candidate.worker.userId),

@@ -169,7 +169,7 @@ run('recommendations (real Postgres)', () => {
   });
 
   describe('recommendForMe (PREFERENCES)', () => {
-    it('lists only open, future, listed postings in the worker positions', async () => {
+    it('lists open, future, listed postings; other positions are kept and flagged after the ones that fit (T1306)', async () => {
       const listed = await addPosting();
       const unlisted = await addPosting({ restaurantId: R2 });
       const cook = await addPosting({ positionCode: 'COOK' });
@@ -179,13 +179,40 @@ run('recommendations (real Postgres)', () => {
         data: { postingId: offered, kind: 'OFFER', restaurantId: R, workerUserId: W2, status: 'OFFERED', hourlyRateCents: 1800, tipPolicy: 'POOLED', expiresAt: new Date('2027-03-04T00:00:00.000Z') },
       });
       const out = await recommendForMe(deps(), { userId: W2, tenantId: undefined, scopes: ['profile:read'] });
-      const ids = out.map((p) => p.id).sort();
-      expect(ids).toEqual([postingId, listed].sort());
-      expect(ids).not.toEqual(expect.arrayContaining([unlisted, cook, past, offered]));
+      const ids = out.map((p) => p.id);
+      expect(ids.slice(0, 2).sort()).toEqual([postingId, listed].sort());
+      expect(ids[2]).toBe(cook);
+      expect(ids).not.toEqual(expect.arrayContaining([unlisted]));
+      expect(ids).not.toContain(past);
+      expect(ids).not.toContain(offered);
+      expect(out.map((p) => p.mismatches)).toEqual([[], [], ['matching.mismatch.position']]);
       for (const p of out) {
         expect(p.reasons).toContain('matching.reason.available');
         expect(typeof p.score).toBe('number');
       }
+    });
+
+    it('flags each preference the posting misses, ranks by fewest mismatches, and carries no personal data (T1306)', async () => {
+      // W1: Ponce only, minimum $20/h, max 4 h shifts, 4 h a week. Availability covers only the main posting.
+      await t.prisma.workerProfile.update({
+        where: { userId: W1 },
+        data: { townCodes: ['PONCE'], minHourlyCents: 2000, maxShiftMinutes: 240, maxHoursPerWeek: 4 },
+      });
+      const other = await addPosting({ startAt: '2027-03-07T15:00:00.000Z', endAt: '2027-03-07T18:00:00.000Z' }); // 3 h, Sunday, outside WIN
+      const out = await recommendForMe(deps(), { userId: W1, tenantId: undefined, scopes: ['profile:read'] });
+      const byId = new Map(out.map((p) => [p.id, p]));
+      // Main posting (5 h, $18): town, rate, shift length, hours cap. The 3 h one: town, rate, schedule.
+      expect(byId.get(postingId)!.mismatches).toEqual([
+        'matching.mismatch.town',
+        'matching.mismatch.rate',
+        'matching.mismatch.shift_length',
+        'matching.mismatch.hours_cap',
+      ]);
+      expect(byId.get(other)!.mismatches).toEqual(['matching.mismatch.town', 'matching.mismatch.rate', 'matching.mismatch.schedule']);
+      expect(out.map((p) => p.id)).toEqual([other, postingId]);
+      const json = JSON.stringify(out);
+      expect(json).not.toMatch(/phone|email|\+1787/i);
+      expect(json).not.toContain(W1);
     });
 
     it('works with no availability rows (the gap itself counts as available)', async () => {

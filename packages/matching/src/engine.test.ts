@@ -1,8 +1,22 @@
 // T605: hard filters (each one, and their documented order), scores, ranking weights, and property tests over
 // seeded random candidates: ranked items never violate a hard filter (incl. rate >= worker minimum), the output is
 // deterministic and independent of input order, and every item has reasons from the dictionary (E20).
+// T1306: on the worker side (PREFERENCES) preference misses are kept and flagged as mismatches; only blocked,
+// occupied and rest gap still hide a gap.
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, REASONS, bandOf, covers, hardFilter, localDayHour, rank, restaurantScore, workerScore } from './engine';
+import {
+  DEFAULT_CONFIG,
+  MISMATCHES,
+  REASONS,
+  bandOf,
+  covers,
+  hardFilter,
+  localDayHour,
+  preferenceCheck,
+  rank,
+  restaurantScore,
+  workerScore,
+} from './engine';
 import type { BusyRange, Candidate, Gap, PairFacts, Range, TimeBand, TipPolicy, WorkerPrefs } from './types';
 
 const H = 3_600_000;
@@ -112,6 +126,41 @@ describe('hardFilter: each filter', () => {
   });
 });
 
+describe('preferenceCheck (worker side, T1306)', () => {
+  it('a plain match has no mismatches', () => {
+    expect(preferenceCheck(gap(), worker(), facts())).toEqual({ ok: true, mismatches: [] });
+  });
+  it.each<[string, Partial<Gap>, Partial<WorkerPrefs>, Partial<PairFacts>, string]>([
+    ['position not listed', { positionCode: 'COOK' }, {}, {}, MISMATCHES.position],
+    ['town not in a non-empty list', {}, { townCodes: ['PONCE'] }, {}, MISMATCHES.town],
+    ['rate below the worker minimum', { hourlyRateCents: 1199 }, { minHourlyCents: 1200 }, {}, MISMATCHES.rate],
+    ['shorter than min shift', {}, { minShiftMinutes: 360 }, {}, MISMATCHES.shiftLength],
+    ['longer than max shift', {}, { maxShiftMinutes: 240 }, {}, MISMATCHES.shiftLength],
+    ['availability unknown', {}, {}, { availability: null }, MISMATCHES.schedule],
+    ['availability does not cover the end', {}, {}, { availability: [{ startAt: iso(START), endAt: iso(START + 4 * H) }] }, MISMATCHES.schedule],
+    ['over the weekly hours cap', {}, { maxHoursPerWeek: 20 }, { scheduledMinutesThatWeek: 16 * 60 }, MISMATCHES.hoursCap],
+  ])('soft: %s → kept and flagged', (_n, g, w, f, key) => {
+    expect(preferenceCheck(gap(g), worker(w), facts(f))).toEqual({ ok: true, mismatches: [key] });
+    // The owner side still hides it.
+    expect(hardFilter(gap(g), worker(w), facts(f)).ok).toBe(false);
+  });
+  it.each<[string, Partial<PairFacts>, string]>([
+    ['blocked either direction', { blocked: true }, 'blocked'],
+    ['overlaps a busy block', { busy: [{ startAt: iso(START + 4 * H), endAt: iso(START + 6 * H), kind: 'OTHER' }] }, 'occupied'],
+    ['work ends 7 h before', { busy: [{ startAt: iso(START - 15 * H), endAt: iso(START - 7 * H), kind: 'WORK' }] }, 'rest_gap'],
+  ])('hard: %s → hidden', (_n, f, failed) => {
+    expect(preferenceCheck(gap({ positionCode: 'COOK' }), worker({ minHourlyCents: 9999 }), facts(f))).toEqual({ ok: false, failed });
+  });
+  it('lists every miss in a fixed order', () => {
+    const out = preferenceCheck(
+      gap({ positionCode: 'COOK', townCode: 'PONCE', hourlyRateCents: 1000 }),
+      worker({ townCodes: ['SAN_JUAN'], minHourlyCents: 1500, maxShiftMinutes: 240, maxHoursPerWeek: 4 }),
+      facts({ availability: [] }),
+    );
+    expect(out).toEqual({ ok: true, mismatches: Object.values(MISMATCHES) });
+  });
+});
+
 describe('time helpers', () => {
   it('local weekday and band in Puerto Rico', () => {
     expect(localDayHour(iso(START), 'America/Puerto_Rico')).toEqual({ weekday: 4, hour: 18 });
@@ -203,6 +252,36 @@ describe('rank', () => {
     expect(DEFAULT_CONFIG.weights).toEqual({ FILL_GAPS: { restaurant: 0.7, worker: 0.3 }, PREFERENCES: { restaurant: 0.3, worker: 0.7 } });
   });
 
+  it('PREFERENCES keeps preference misses flagged: none first by score, then fewest mismatches, then score', () => {
+    const g = (postingId: string, over: Partial<Gap> = {}) => gap({ postingId, ...over });
+    const w = worker({ townCodes: ['SAN_JUAN'], minHourlyCents: 1500 });
+    const c = (gp: Gap, f: Partial<PairFacts> = {}): Candidate => ({ gap: gp, worker: w, facts: facts(f) });
+    const out = rank(
+      [
+        c(g('two', { townCode: 'PONCE', hourlyRateCents: 1400 })), // town + rate
+        c(g('one-rich', { townCode: 'PONCE', hourlyRateCents: 3000 })), // town only, high score
+        c(g('one-poor', { hourlyRateCents: 1400 })), // rate only, lower score
+        c(g('in-low', { hourlyRateCents: 1500 })), // within preferences, lower score
+        c(g('in-high', { hourlyRateCents: 3000 })), // within preferences, higher score
+        c(g('busy'), { busy: [{ startAt: iso(START), endAt: iso(START + H), kind: 'OTHER' }] }), // hidden
+        c(g('blocked', { positionCode: 'COOK' }), { blocked: true }), // hidden
+      ],
+      'PREFERENCES',
+      NOW,
+    );
+    expect(out.map((r) => r.candidate.gap.postingId)).toEqual(['in-high', 'in-low', 'one-rich', 'one-poor', 'two']);
+    expect(out.map((r) => r.mismatches.length)).toEqual([0, 0, 1, 1, 2]);
+    expect(out.find((r) => r.candidate.gap.postingId === 'two')!.mismatches).toEqual([MISMATCHES.town, MISMATCHES.rate]);
+    // A flagged item still ranks below every in-preference item, whatever its score.
+    expect(out.find((r) => r.candidate.gap.postingId === 'one-rich')!.score).toBeGreaterThan(out[1]!.score);
+  });
+
+  it('FILL_GAPS never flags: a preference miss still hides the candidate', () => {
+    const out = rank([cand('ok', {}), cand('far', { townCodes: ['PONCE'] })], 'FILL_GAPS', NOW);
+    expect(out.map((r) => r.candidate.worker.userId)).toEqual(['ok']);
+    expect(out[0]!.mismatches).toEqual([]);
+  });
+
   it('ties break by postingId then userId', () => {
     const out = rank([cand('b', {}), cand('a', {}), cand('a', {}, {}, { postingId: 'p0' })], 'FILL_GAPS', NOW);
     expect(out.map((r) => `${r.candidate.gap.postingId}/${r.candidate.worker.userId}`)).toEqual(['p0/a', 'p1/a', 'p1/b']);
@@ -277,58 +356,97 @@ function randomCandidate(r: () => number, i: number): Candidate {
   return { gap: g, worker: w, facts: f };
 }
 
-/** Independent re-statement of every hard rule, written without the engine's helpers. */
-function violatesAnyRule(c: Candidate): string | null {
+/**
+ * Independent re-statement of every hard rule, written without the engine's helpers. `worker` marks the rules that
+ * still hide a gap on the worker side; the others are preferences (`soft`, reported as that MISMATCHES key).
+ */
+function ruleViolations(c: Candidate): { rule: string; worker: boolean; soft?: string }[] {
   const { gap: g, worker: w, facts: f } = c;
   const s = Date.parse(g.startAt);
   const e = Date.parse(g.endAt);
   const minutes = (e - s) / 60_000;
-  if (f.blocked) return 'blocked';
-  if (!w.positions.includes(g.positionCode)) return 'position';
-  if (w.townCodes.length && !w.townCodes.includes(g.townCode)) return 'town';
-  if (w.minHourlyCents !== null && g.hourlyRateCents < w.minHourlyCents) return 'rate';
-  if (w.minShiftMinutes !== null && minutes < w.minShiftMinutes) return 'min length';
-  if (w.maxShiftMinutes !== null && minutes > w.maxShiftMinutes) return 'max length';
-  if (!f.availability) return 'availability unknown';
-  for (let t = s; t < e; t += 60_000) {
-    if (!f.availability.some((a) => Date.parse(a.startAt) <= t && t < Date.parse(a.endAt))) return 'availability gap';
+  const out: { rule: string; worker: boolean; soft?: string }[] = [];
+  if (f.blocked) out.push({ rule: 'blocked', worker: true });
+  if (!w.positions.includes(g.positionCode)) out.push({ rule: 'position', worker: false, soft: MISMATCHES.position });
+  if (w.townCodes.length && !w.townCodes.includes(g.townCode)) out.push({ rule: 'town', worker: false, soft: MISMATCHES.town });
+  if (w.minHourlyCents !== null && g.hourlyRateCents < w.minHourlyCents) out.push({ rule: 'rate', worker: false, soft: MISMATCHES.rate });
+  if ((w.minShiftMinutes !== null && minutes < w.minShiftMinutes) || (w.maxShiftMinutes !== null && minutes > w.maxShiftMinutes)) {
+    out.push({ rule: 'length', worker: false, soft: MISMATCHES.shiftLength });
   }
+  let uncovered = !f.availability;
+  for (let t = s; !uncovered && t < e; t += 60_000) {
+    if (!f.availability!.some((a) => Date.parse(a.startAt) <= t && t < Date.parse(a.endAt))) uncovered = true;
+  }
+  if (uncovered) out.push({ rule: 'availability', worker: false, soft: MISMATCHES.schedule });
   for (const b of f.busy) {
     const bs = Date.parse(b.startAt);
     const be = Date.parse(b.endAt);
-    if (bs < e && s < be) return 'overlap';
-    if (b.kind === 'WORK' && (bs >= e ? bs - e : s - be) < 8 * H) return 'rest';
+    if (bs < e && s < be) out.push({ rule: 'overlap', worker: true });
+    else if (b.kind === 'WORK' && (bs >= e ? bs - e : s - be) < 8 * H) out.push({ rule: 'rest', worker: true });
   }
-  if (w.maxHoursPerWeek !== null && f.scheduledMinutesThatWeek + minutes > w.maxHoursPerWeek * 60) return 'hours';
-  return null;
+  if (w.maxHoursPerWeek !== null && f.scheduledMinutesThatWeek + minutes > w.maxHoursPerWeek * 60) {
+    out.push({ rule: 'hours', worker: false, soft: MISMATCHES.hoursCap });
+  }
+  return out;
 }
 
 describe('properties (E20)', () => {
   const KEYS = new Set<string>(Object.values(REASONS));
+  const SOFT_ORDER: string[] = Object.values(MISMATCHES);
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i: ranked items never violate a hard filter; filtered-out items do', (seed) => {
+  const checkItems = (out: ReturnType<typeof rank>) => {
+    for (const o of out) {
+      expect(o.reasons.length).toBeGreaterThan(0);
+      expect(o.reasons[0]).toBe(REASONS.available);
+      for (const k of o.reasons) expect(KEYS.has(k), k).toBe(true);
+      expect(new Set(o.reasons).size).toBe(o.reasons.length);
+      expect(o.score).toBeGreaterThanOrEqual(0);
+      expect(o.score).toBeLessThanOrEqual(1);
+      // Rate >= worker minimum unless the item says so.
+      if (o.candidate.worker.minHourlyCents !== null && !o.mismatches.includes(MISMATCHES.rate)) {
+        expect(o.candidate.gap.hourlyRateCents).toBeGreaterThanOrEqual(o.candidate.worker.minHourlyCents);
+      }
+    }
+  };
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i: FILL_GAPS items never violate a hard filter; filtered-out items do', (seed) => {
     const r = prng(seed);
     const cands = Array.from({ length: 300 }, (_, i) => randomCandidate(r, i));
-    for (const mode of ['FILL_GAPS', 'PREFERENCES'] as const) {
-      const out = rank(cands, mode, NOW);
-      const kept = new Set(out.map((o) => o.candidate));
-      for (const c of cands) {
-        expect(violatesAnyRule(c) === null, `${c.worker.userId}: ${violatesAnyRule(c)}`).toBe(kept.has(c));
-      }
-      for (const o of out) {
-        expect(o.reasons.length).toBeGreaterThan(0);
-        expect(o.reasons[0]).toBe(REASONS.available);
-        for (const k of o.reasons) expect(KEYS.has(k), k).toBe(true);
-        expect(new Set(o.reasons).size).toBe(o.reasons.length);
-        expect(o.score).toBeGreaterThanOrEqual(0);
-        expect(o.score).toBeLessThanOrEqual(1);
-        if (o.candidate.worker.minHourlyCents !== null) {
-          expect(o.candidate.gap.hourlyRateCents).toBeGreaterThanOrEqual(o.candidate.worker.minHourlyCents);
-        }
-      }
-      // Sorted by score desc.
-      for (let i = 1; i < out.length; i++) expect(out[i - 1]!.score).toBeGreaterThanOrEqual(out[i]!.score);
+    const out = rank(cands, 'FILL_GAPS', NOW);
+    const kept = new Set(out.map((o) => o.candidate));
+    for (const c of cands) {
+      const v = ruleViolations(c);
+      expect(v.length === 0, `${c.worker.userId}: ${v.map((x) => x.rule).join(',')}`).toBe(kept.has(c));
     }
+    for (const o of out) expect(o.mismatches).toEqual([]);
+    checkItems(out);
+    for (let i = 1; i < out.length; i++) expect(out[i - 1]!.score).toBeGreaterThanOrEqual(out[i]!.score);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i: PREFERENCES hides only blocked/busy/rest gaps and flags every preference miss', (seed) => {
+    const r = prng(seed);
+    const cands = Array.from({ length: 300 }, (_, i) => randomCandidate(r, i));
+    const out = rank(cands, 'PREFERENCES', NOW);
+    const byCandidate = new Map(out.map((o) => [o.candidate, o]));
+    for (const c of cands) {
+      const v = ruleViolations(c);
+      const hidden = v.some((x) => x.worker);
+      expect(!hidden, `${c.worker.userId}: ${v.map((x) => x.rule).join(',')}`).toBe(byCandidate.has(c));
+      if (!hidden) {
+        const soft = SOFT_ORDER.filter((k) => v.some((x) => x.soft === k));
+        expect(byCandidate.get(c)!.mismatches).toEqual(soft);
+      }
+    }
+    checkItems(out);
+    // Fewest mismatches first, then score desc.
+    for (let i = 1; i < out.length; i++) {
+      const [a, b] = [out[i - 1]!, out[i]!];
+      expect(a.mismatches.length).toBeLessThanOrEqual(b.mismatches.length);
+      if (a.mismatches.length === b.mismatches.length) expect(a.score).toBeGreaterThanOrEqual(b.score);
+    }
+    // The generator produces both clean and flagged items.
+    expect(out.some((o) => o.mismatches.length === 0)).toBe(true);
+    expect(out.some((o) => o.mismatches.length > 0)).toBe(true);
   });
 
   it.each([11, 12, 13])('seed %i: deterministic and independent of input order', (seed) => {

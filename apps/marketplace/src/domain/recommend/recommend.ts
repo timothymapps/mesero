@@ -1,12 +1,15 @@
 // Recommendations (T606). Two rankings, both built on the pure engine in @mesero/matching:
 //   FILL_GAPS    (restaurant side) workers for one of the restaurant's open postings, mode FILL_GAPS.
-//   PREFERENCES  (worker side) open postings for the caller, mode PREFERENCES.
+//   PREFERENCES  (worker side) open postings for the caller, mode PREFERENCES. A posting that misses one of the
+//                worker's preferences is kept and flagged with `mismatches` (T1306); only blocked, busy and
+//                rest-gap postings are hidden.
 // Candidates are pre-filtered with the cheap hard filters, then Calendar is asked once per request for the free/busy
 // of the pairs that survive. If Calendar cannot answer, nothing is claimed: the request fails with UNAVAILABLE.
 // The nightly refresh fills the `recommendation` cache for FILL_GAPS (one transaction per posting).
 import type { ImageUrlPolicy, PostingDto, WorkerCardDto } from '@mesero/contracts';
 import {
   hardFilter,
+  preferenceCheck,
   rank,
   type Candidate,
   type Gap,
@@ -207,11 +210,15 @@ export async function recommendForGap(deps: RecommendDeps, actor: RecommendActor
 type WorkerCardWindows = NonNullable<WorkerCardDto['availability']>['windows'];
 /** Same shapes as contracts RankedWorkerDto / RankedPostingDto (those are values only). */
 export type RankedWorkerDto = WorkerCardDto & { score: number; reasons: string[] };
-export type RankedPostingDto = PostingDto & { score: number; reasons: string[] };
+export type RankedPostingDto = PostingDto & { score: number; reasons: string[]; mismatches: string[] };
 
 // ── PREFERENCES: open postings for the caller ───────────────────────────────────────────────────────
 
-/** Worker view: open, future, listed postings in the worker's positions, ranked for this worker. */
+/**
+ * Worker view: open, future, listed postings ranked for this worker. Postings outside the worker's preferences
+ * (other positions or towns, low rate, shift length, outside availability, over the weekly cap) are included after
+ * the ones that fit, each with its `mismatches`.
+ */
 export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor): Promise<RankedPostingDto[]> {
   const row = await deps.prisma.workerProfile.findUnique({ where: { userId: actor.userId } });
   if (!row) throw new MarketplaceError('NOT_FOUND');
@@ -221,7 +228,6 @@ export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor)
       status: 'OPEN',
       startAt: { gt: now },
       restaurant: { isListed: true },
-      positionCode: { in: row.positions },
       offers: { none: { workerUserId: actor.userId } },
     },
     orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
@@ -249,7 +255,7 @@ export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor)
     const gap = gapOf(posting, posting.restaurant);
     const windows = noRows ? [{ startAt: gap.startAt, endAt: gap.endAt }] : unionWindows;
     const facts: PairFacts = { availability: windows, busy: [], scheduledMinutesThatWeek: 0, blocked: blocked.has(posting.restaurantId) };
-    if (hardFilter(gap, prefs, facts).ok) pre.push({ posting, gap, windows });
+    if (preferenceCheck(gap, prefs, facts).ok) pre.push({ posting, gap, windows });
   }
 
   const free = await freeFor(
@@ -275,6 +281,7 @@ export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor)
       ...toPostingDto(r.candidate.posting, r.candidate.posting.restaurant),
       score: r.score,
       reasons: r.reasons,
+      mismatches: r.mismatches,
     }));
 }
 
