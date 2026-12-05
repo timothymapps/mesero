@@ -217,7 +217,7 @@ run('offers and matches (real Postgres)', () => {
   });
 
   describe("who's who (T1100): the worker card on the restaurant side", () => {
-    const SUMMARY_KEYS = ['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
+    const SUMMARY_KEYS = ['cuisineTypes', 'firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
 
     beforeEach(async () => {
       await t.query(`UPDATE worker_profile SET photo_url = $2, rating_avg = 4.5, rating_count = 2 WHERE user_id = $1`, [W1, GOOGLE_PHOTO]);
@@ -226,7 +226,7 @@ run('offers and matches (real Postgres)', () => {
 
     it('offer created by the restaurant carries the worker; the application the worker made does not', async () => {
       const o = await offerTo(W1);
-      expect(o.worker).toEqual({ userId: W1, firstName: 'Ana', lastInitial: 'R', photoUrl: GOOGLE_PHOTO, positions: ['SERVER'], ratingAvg: 4.5, ratingCount: 2 });
+      expect(o.worker).toEqual({ userId: W1, firstName: 'Ana', lastInitial: 'R', photoUrl: GOOGLE_PHOTO, positions: ['SERVER'], cuisineTypes: [], ratingAvg: 4.5, ratingCount: 2 });
       expect((await applyAs(W2)).worker).toBeNull();
     });
 

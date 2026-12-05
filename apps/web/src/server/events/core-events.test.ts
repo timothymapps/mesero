@@ -94,13 +94,14 @@ run('outbox → drain → bus (real Postgres)', () => {
     state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
     const created = await createRestaurant({ name: 'El Patio', townCode: 'CAGUAS', addressLine: 'Calle Privada 7', tipPolicy: 'NONE' });
     if (!created.ok) throw new Error('create failed');
-    await updateRestaurant(created.restaurantId, { tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true });
+    await updateRestaurant(created.restaurantId, { tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true, cuisineTypes: ['PARRILLA'] });
     const evs = await t.prisma.outboxEvent.findMany({
       where: { aggregateId: created.restaurantId, type: 'core.restaurant.updated' },
       orderBy: { seq: 'asc' },
     });
     expect(evs.map((e) => e.aggregateVersion)).toEqual([1, 2]);
-    expect(evs[1]!.payload).toMatchObject({ tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true, version: 2 });
+    expect(evs[0]!.payload).toMatchObject({ cuisineTypes: [] });
+    expect(evs[1]!.payload).toMatchObject({ tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true, cuisineTypes: ['PARRILLA'], version: 2 });
     for (const e of evs) {
       expect(JSON.stringify(e.payload)).not.toMatch(/Calle Privada|addressLine/);
     }

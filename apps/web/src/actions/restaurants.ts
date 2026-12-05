@@ -103,6 +103,7 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
             description: data.description ?? null,
             tipPolicy: data.tipPolicy,
             tipNote: data.tipNote ?? null,
+            cuisineTypes: data.cuisineTypes,
             isListed: false,
           },
         });

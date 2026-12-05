@@ -248,6 +248,18 @@ run('postings (real Postgres)', () => {
       await expect(getGig(t.prisma, listed.id, NOW)).resolves.toMatchObject({ id: listed.id });
     });
 
+    it("carries the restaurant's cuisine types on board items and the gig detail (T1700)", async () => {
+      await t.query(`UPDATE restaurant_public SET cuisine_types = ARRAY['CRIOLLA', 'MARISCOS', 'BAR'] WHERE restaurant_id = $1`, [R]);
+      const created = (await create()).body;
+      expect(created.restaurant.cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+      const [gig] = await listGigs(t.prisma, {}, NOW);
+      expect(gig?.restaurant.cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+      expect((await getGig(t.prisma, created.id, NOW)).restaurant.cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+      // A restaurant without any (the default) shows an empty list.
+      await t.query(`UPDATE restaurant_public SET cuisine_types = DEFAULT WHERE restaurant_id = $1`, [R]);
+      expect((await getGig(t.prisma, created.id, NOW)).restaurant.cuisineTypes).toEqual([]);
+    });
+
     it('filters by town, position, minimum rate and time window', async () => {
       const a = (await create()).body;
       const b = (await create({ positionCode: 'COOK', hourlyRateCents: 2000, startAt: '2027-03-10T12:00:00.000Z', endAt: '2027-03-10T18:00:00.000Z' })).body;

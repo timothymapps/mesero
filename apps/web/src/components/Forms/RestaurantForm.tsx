@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { MUNICIPIOS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { createRestaurant, updateRestaurant } from '../../actions/restaurants';
+import { CuisinePicker } from 'components/common/CuisinePicker';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
 import { Label } from 'components/ui/label';
@@ -34,6 +35,7 @@ const EMPTY_VALUES: RestaurantFormValues = {
   tipPolicy: 'INDIVIDUAL',
   tipNote: '',
   isListed: false,
+  cuisineTypes: [],
 };
 
 export function RestaurantForm(props: RestaurantFormProps) {
@@ -51,12 +53,14 @@ export function RestaurantForm(props: RestaurantFormProps) {
     register,
     handleSubmit,
     setError,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = form;
 
   const tipPolicy = watch('tipPolicy');
   const tipNote = watch('tipNote');
+  const cuisineTypes = watch('cuisineTypes');
 
   function applyServerErrors(fieldErrors?: Record<string, string[]>) {
     if (!fieldErrors) return;
@@ -176,6 +180,15 @@ export function RestaurantForm(props: RestaurantFormProps) {
         />
         {errorText('description')}
       </div>
+
+      <CuisinePicker
+        legend={esPR.owner.form.cuisineLabel}
+        helper={esPR.owner.form.cuisineHelper}
+        legendClassName="text-sm font-semibold text-foreground"
+        value={cuisineTypes}
+        onChange={(next) => setValue('cuisineTypes', next, { shouldDirty: true, shouldValidate: true })}
+        error={errors.cuisineTypes?.message}
+      />
 
       <fieldset className="flex flex-col gap-2">
         <div className="flex flex-col gap-1">

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { CuisineChips } from 'components/common/CuisineChips';
 import { buttonVariants } from 'components/ui/button';
 import { visibleImageUrl } from '../../server/uploads/urls';
 import { formatMoney, formatWindow } from './format';
@@ -31,6 +32,7 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
             </Link>
             {` · ${town}`}
           </p>
+          <CuisineChips cuisineTypes={gig.restaurant.cuisineTypes} />
         </div>
       </header>
       <p className="text-sm text-gray-800">{formatWindow(gig.startAt, gig.endAt)}</p>

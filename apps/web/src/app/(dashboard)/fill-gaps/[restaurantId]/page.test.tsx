@@ -27,7 +27,7 @@ vi.mock('../../../../server/clients', async () => {
 const R = 'r1';
 const posting = (id: string, startAt: string): PostingDto => ({
   id,
-  restaurant: { id: R, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null },
+  restaurant: { id: R, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null, cuisineTypes: [] },
   positionCode: 'SERVER',
   startAt,
   endAt: '2027-12-06T03:00:00.000Z',
@@ -48,6 +48,7 @@ const WORKER: RankedWorkerDto = {
   lastInitial: 'R',
   photoUrl: null,
   positions: ['SERVER'],
+  cuisineTypes: [],
   townCodes: ['SAN_JUAN'],
   ratingAvg: null,
   ratingCount: 0,

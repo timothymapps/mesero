@@ -16,6 +16,7 @@ const base: WorkerCardDto = {
   lastInitial: 'R',
   photoUrl: null,
   positions: ['SERVER', 'BUSSER'],
+  cuisineTypes: [],
   townCodes: ['SAN_JUAN', 'BAYAMON'],
   ratingAvg: 4.25,
   ratingCount: 8,

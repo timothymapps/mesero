@@ -20,6 +20,7 @@ function rowFixture(over: Partial<WorkerProfileRow> = {}): WorkerProfileRow {
     bio: null,
     photoUrl: null,
     positions: ['SERVER'],
+    cuisineTypes: [],
     townCodes: ['SAN_JUAN'],
     preferredDays: [1, 3],
     preferredBands: ['DINNER'],
@@ -77,9 +78,24 @@ describe('photos follow the image URL rule (T1100)', () => {
   it('toWorkerSummary has exactly the summary keys (no phone, email, towns or verification flag)', () => {
     const leaky = { ...rowFixture(), phone: '+17875550101', email: 'ana@example.com' } as WorkerProfileRow;
     const summary = toWorkerSummary(leaky, TEST_IMAGES);
-    expect(Object.keys(summary).sort()).toEqual(['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(summary).sort()).toEqual(['cuisineTypes', 'firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(JSON.stringify(summary)).not.toContain('7875550101');
     expect(WorkerSummaryDto.parse(summary)).toEqual(summary);
+  });
+});
+
+describe('cuisine types in every view (T1700)', () => {
+  it('the profile, card and summary carry the stored cuisines', () => {
+    const row = rowFixture({ cuisineTypes: ['CRIOLLA', 'MARISCOS', 'BAR'] });
+    expect(toProfileDto(row, TEST_IMAGES).cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+    expect(toWorkerCard(row, TEST_IMAGES).cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+    expect(toWorkerSummary(row, TEST_IMAGES).cuisineTypes).toEqual(['CRIOLLA', 'MARISCOS', 'BAR']);
+  });
+
+  it('a stored code outside the list is dropped, so the views always fit the contract', () => {
+    const row = rowFixture({ cuisineTypes: ['CRIOLLA', 'SUSHI', 'CRIOLLA'] });
+    expect(toWorkerCard(row, TEST_IMAGES).cuisineTypes).toEqual(['CRIOLLA']);
+    expect(WorkerCardDto.parse(toWorkerCard(row, TEST_IMAGES)).cuisineTypes).toEqual(['CRIOLLA']);
   });
 });
 
@@ -173,6 +189,22 @@ run('worker profile storage (Postgres)', () => {
     expect(saved.preferredBands).toEqual(['DINNER', 'LUNCH']);
     expect(saved.bio).toBeNull();
     expect(saved).toMatchObject({ maxHoursPerWeek: 40, minHourlyCents: 1250, minShiftMinutes: 240, maxShiftMinutes: 480, discoverable: true });
+  });
+
+  it('cuisine types (T1700): stored on PUT, read back on GET, kept when omitted, cleared with []', async () => {
+    const U5 = '00000000-0000-4000-8000-0000000000e5';
+    const created = await putMyProfile(t.prisma, U5, body({ cuisineTypes: ['MARISCOS', 'CRIOLLA'] }), TEST_IMAGES);
+    expect(created.cuisineTypes).toEqual(['MARISCOS', 'CRIOLLA']);
+    expect((await getMyProfile(t.prisma, U5, TEST_IMAGES)).cuisineTypes).toEqual(['MARISCOS', 'CRIOLLA']);
+    // A caller that predates the field (no cuisineTypes in the body) keeps the stored list.
+    expect((await putMyProfile(t.prisma, U5, body({ discoverable: true }), TEST_IMAGES)).cuisineTypes).toEqual(['MARISCOS', 'CRIOLLA']);
+    expect((await putMyProfile(t.prisma, U5, body({ cuisineTypes: [] }), TEST_IMAGES)).cuisineTypes).toEqual([]);
+    // A first PUT without the field starts with none.
+    const U6 = '00000000-0000-4000-8000-0000000000e6';
+    expect((await putMyProfile(t.prisma, U6, body(), TEST_IMAGES)).cuisineTypes).toEqual([]);
+    // The cuisines are not part of marketplace.profile.updated.
+    const payloads = (await t.query(`SELECT payload FROM outbox_event WHERE aggregate_id = $1`, [U5])).rows;
+    expect(JSON.stringify(payloads)).not.toContain('MARISCOS');
   });
 
   it('refuses a photo outside the image policy with VALIDATION and keeps the stored one', async () => {

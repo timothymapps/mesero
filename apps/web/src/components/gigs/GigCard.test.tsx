@@ -16,6 +16,7 @@ const gig: PostingDto = {
     ratingAvg: null,
     tipPolicy: 'POOLED',
     tipNote: 'Se reparte al cierre',
+    cuisineTypes: [],
   },
   positionCode: 'SERVER',
   // 13:00 and 17:00 in Puerto Rico (UTC-4).

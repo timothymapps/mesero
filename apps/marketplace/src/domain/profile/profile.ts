@@ -6,6 +6,7 @@
 // so Core can tell who has a worker profile without calling Marketplace.
 import {
   isAllowedImageUrl,
+  knownCuisineTypes,
   safeImageUrl,
   type ImageUrlPolicy,
   type PutProfileBody,
@@ -31,6 +32,8 @@ export function toProfileDto(row: WorkerProfileRow, images: ImageUrlPolicy): Wor
     bio: row.bio,
     photoUrl: safeImageUrl(row.photoUrl, images),
     positions: row.positions,
+    // text[] like townCodes; validated on write (PutProfileBody), unknown codes dropped on read.
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     // The DB column is text[] with no enum; the codes are validated on write (PutProfileBody) against TOWN_CODES.
     townCodes: row.townCodes as TownCode[],
     preferredDays: row.preferredDays,
@@ -57,6 +60,7 @@ export function toWorkerCard(row: WorkerProfileRow, images: ImageUrlPolicy, wind
     lastInitial: row.lastInitial,
     photoUrl: safeImageUrl(row.photoUrl, images),
     positions: row.positions,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     townCodes: row.townCodes as TownCode[],
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
@@ -74,6 +78,7 @@ export function toWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): 
     lastInitial: row.lastInitial,
     photoUrl: safeImageUrl(row.photoUrl, images),
     positions: row.positions,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
   };
@@ -137,10 +142,16 @@ export async function putMyProfile(
   };
   const row = await marketplaceTx(prisma, async (tx) => {
     // photoUrl: undefined keeps the stored value on update and is null on create; an explicit null clears it.
+    // cuisineTypes: likewise, undefined keeps the stored list on update and is [] on create (T1700).
+    const cuisineTypes = body.cuisineTypes === undefined ? undefined : [...new Set(body.cuisineTypes)];
     const saved = await tx.workerProfile.upsert({
       where: { userId },
-      create: { ...data, userId, photoUrl: body.photoUrl ?? null },
-      update: body.photoUrl === undefined ? data : { ...data, photoUrl: body.photoUrl },
+      create: { ...data, userId, photoUrl: body.photoUrl ?? null, cuisineTypes: cuisineTypes ?? [] },
+      update: {
+        ...data,
+        ...(body.photoUrl === undefined ? {} : { photoUrl: body.photoUrl }),
+        ...(cuisineTypes === undefined ? {} : { cuisineTypes }),
+      },
     });
     await enqueue(prismaTx(tx), {
       type: 'marketplace.profile.updated',
