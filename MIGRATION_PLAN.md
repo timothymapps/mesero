@@ -1043,6 +1043,65 @@ placing shifts from employees' (and gig workers') availability and preferences.
 
 **Done when:** an owner can plan a week in Horario seeing who is available, with conflicts flagged and people suggested for each shift.
 
+
+## M17 — "Ver detalles": photo profiles and cuisine types (2026-12-05)
+
+Owner request: keep today's simple cards for choosing a worker or a restaurant, and add a **"Ver detalles"** link that
+opens a full, swipeable profile (Tinder-style browsing, without swipe-to-decide). Profiles gain more photos and the
+cuisines a person or restaurant knows. Where things go:
+
+| | Edited in | Seen in "Ver detalles" by |
+|---|---|---|
+| Worker (gig worker or employee): main photo + **up to 2 more photos**, "Sobre mí", puestos, **tipos de cocina** | Mi perfil (`/me/profile`) | Restaurants: applicant/offer cards (`/offers`), Buscar personal, Cubrir turnos suggestions, Equipo (employees) |
+| Restaurant: logo + **up to 2 photos of the place** + **1 menu photo**, description, tip policy, **tipos de cocina** | Configuración (`/restaurants/<id>/settings`) | Workers: gig board (`/gigs`), Trabajos para ti, gig detail, public page `/r/<slug>` |
+
+Privacy stays as today: worker photos are private (only the worker and restaurants allowed to see that worker, the
+existing `canViewImage` rule); restaurant photos and menu are like the logo (any signed-in user; the public page
+shows them too). Never a phone or street address in any of this (the menu is the owner's own image: the upload form
+says not to include personal phone numbers).
+
+**Cuisine list** (`CuisineType`, labels es-PR, editable later): Comida criolla, Comida típica, Comida asiática,
+Italiana, Mexicana, Mariscos, Parrilla / asador, Americana / comida rápida, Mediterránea, Vegetariana / vegana,
+Panadería y repostería, Desayunos / café, Bar y coctelería, Gastronomía elegante, Fusión. Restaurants pick what
+they serve, workers pick what they have experience with (up to 5 each).
+
+### T1700 · OPUS · Cuisine types ("Tipos de cocina") on both profiles
+- **Depends on:** —
+- **Files:** `packages/contracts/src/{enums.ts,api/core.ts,api/marketplace.ts,events.ts}`, `packages/ui/src/i18n/es-PR.ts`, `apps/web/prisma/schema.prisma` (+ migration: `restaurant.cuisine_types text[]`), `apps/web/src/components/Forms/RestaurantForm.tsx`, `apps/web/src/actions/restaurants.ts`, `apps/marketplace/prisma/schema.prisma` (+ migration: `worker_profile.cuisine_types`, restaurant read model), `apps/marketplace/src/**` (profile PUT/GET, restaurant consumer), `apps/web/src/components/me/profile/**`
+- **Steps:** add `CuisineType` (enum) with labels. Restaurant: a "Tipos de cocina" multi-select in Configuración and Crear restaurante (optional, max 5), stored in Core, carried in `core.restaurant.updated` (additive optional field) to Marketplace's restaurant read model, exposed in `RestaurantPublicDto` and `PostingDto.restaurant`. Worker: a "Tipos de cocina que conoces" section in Mi perfil (max 5), stored on the Marketplace profile, exposed in `WorkerProfileDto`, `WorkerCardDto` and `WorkerSummaryDto`. Cards show at most 2 cuisine chips ("+2" for the rest). Migrations additive with `'{}'` defaults.
+- **Verify:** contract tests (max 5, unknown value refused), Core action + form tests, consumer test (restaurant cuisines arrive; older events without the field keep `[]`), profile PUT/GET tests, drift checks empty (web, marketplace).
+
+### T1701 · OPUS · More photos: worker gallery, restaurant photos and menu
+- **Depends on:** —
+- **Files:** `apps/web/prisma/schema.prisma` (`ImageKind`: add `GALLERY` for worker photos, `PLACE` and `MENU` for restaurants; + migration), `apps/web/src/server/uploads/**` (kinds, limits, `canViewImage`, `retireImages` keeping several ids), `apps/web/src/app/api/images/**`, Core restaurant (`place_photo_urls text[]`, `menu_url`), Marketplace profile (`gallery_urls text[]`), contracts (DTO fields with `ImageUrl` and the host list), `apps/web/src/components/me/profile/PhotoSection.tsx`, Configuración ("Fotos y menú")
+- **Steps:** workers add up to **2 more photos** next to the main one (reorder, remove; the main photo stays the card photo). Restaurants add up to **2 photos of the place** and **1 menu photo** in a "Fotos y menú" section. Same upload pipeline as T1104 (type/size checks, private Blob, re-encoded, EXIF stripped). Access: `GALLERY` follows the PHOTO rule; `PLACE` and `MENU` follow the LOGO rule. Replaced or removed uploads are retired as today. DTOs: `WorkerProfileDto.galleryUrls`, `WorkerSummaryDto/WorkerCardDto.galleryUrls` (only where the photo itself is visible), `RestaurantPublicDto.placePhotoUrls` + `menuUrl`, `PostingDto.restaurant` the same.
+- **Verify:** upload tests per kind (limits: 3rd worker photo / 3rd place photo / 2nd menu refused), access tests (GALLERY hidden from an unrelated restaurant; PLACE/MENU visible to a signed-in worker; signed-out 404), retire keeps the in-use set, drift checks empty, E-row for photo privacy extended.
+
+### T1702 · OPUS · "Ver detalles": the swipeable profile view
+- **Depends on:** T1700, T1701 (renders without them: fewer photos, no cuisine chips)
+- **Files:** `packages/ui/src/**` (new `ProfileSheet` + `PhotoCarousel`), `apps/web/src/components/{offers,recommend,gigs,team,fill-gaps}/**` (cards), `apps/web/src/app/(public)/r/[slug]/**`, `packages/ui/src/i18n/es-PR.ts`
+- **Steps:**
+  1. Every worker card and restaurant card keeps its current layout and gets a **"Ver detalles"** link.
+  2. It opens a sheet (full screen on mobile, a large dialog on desktop): a photo carousel at the top (swipe, arrows, dots, keyboard ←/→, alt text), then name, rating, puestos, tipos de cocina, "Sobre mí" / description, and for restaurants the tip policy and a "Ver menú" button that opens the menu photo full size with zoom.
+  3. **Browse like Tinder, decide with buttons:** swiping the card (or "Anterior" / "Siguiente") moves to the previous/next item of the same list (applicants of a posting, Buscar personal results, gigs on the board). Decisions stay explicit buttons that already exist (Aceptar / Rechazar, Ofrecer turno, Aplicar), never a swipe, so nothing irreversible happens by accident.
+  4. Closing returns to the same scroll position; the URL keeps the open item (`?detalle=<id>`) so back/forward works and a link can be shared inside the app.
+  5. Accessible: focus trapped in the sheet, Esc closes, carousel announced ("Foto 2 de 3"), swipe has button equivalents, respects reduced motion.
+- **Verify:** component tests (carousel keyboard + buttons, list navigation, decision buttons call the existing actions, no swipe decides), a11y spec for the sheet, screenshot spec at mobile/desktop, E-row added.
+
+### T1703 · HAIKU · Cuisine in matching and filters
+- **Depends on:** T1700
+- **Files:** `packages/matching/src/engine.ts`, `apps/marketplace/src/domain/{recommend,search}/**`, `apps/web/src/components/{gigs,recommend}/**`
+- **Steps:** a shared cuisine is a **soft plus**, never a filter that hides: worker side "Cocina criolla, como tu experiencia"; restaurant side "Conoce comida criolla". Small score bump in both rankings. Filters: "Tipo de cocina" on the gig board and in Buscar personal (optional, single select).
+- **Verify:** engine tests (shared cuisine adds the reason and orders higher; no cuisine changes nothing), filter tests on both lists.
+
+### T1704 · HAIKU · Demo data and script for the new profiles
+- **Depends on:** T1700–T1702
+- **Files:** `scripts/demo/setup.mjs` (cuisines and generated placeholder photos for the demo accounts: drawn locally, no downloads), `DEMO3.md` (or a short DEMO4 section)
+- **Steps:** seed cuisines and photos for La Placita, Café Mallorca and the demo workers; add steps: owner opens "Ver detalles" on an applicant and swipes through applicants; worker opens a gig's "Ver detalles", swipes the restaurant photos and opens the menu.
+- **Verify:** `setup.mjs --dry-run` lists the seeded images; read-through against the running app.
+
+**Done when:** owners and workers can open "Ver detalles" from any card, browse photos and the menu, see the cuisines, and move through the list without losing their place.
+
 ---
 
 # APPENDICES
