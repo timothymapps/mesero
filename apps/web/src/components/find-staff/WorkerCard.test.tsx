@@ -71,7 +71,7 @@ describe('FindStaffFilters', () => {
     const { container } = render(
       <FindStaffFilters
         action="/find-staff/r1"
-        values={{ positionCode: 'COOK', townCode: '', minRating: '4', q: 'ana', day: '2027-03-05', start: '08:00', end: '12:00' }}
+        values={{ positionCode: 'COOK', townCode: '', minRating: '4', q: 'ana', cuisine: '', day: '2027-03-05', start: '08:00', end: '12:00' }}
       />,
     );
     const form = container.querySelector('form')!;

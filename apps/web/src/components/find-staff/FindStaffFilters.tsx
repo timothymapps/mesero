@@ -1,4 +1,4 @@
-import { POSITION_LABELS, type PositionCode } from '@mesero/contracts';
+import { CuisineType, POSITION_LABELS, type PositionCode } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
@@ -6,6 +6,7 @@ import { townOptions, type FilterValues } from './query';
 
 const POSITION_OPTIONS = Object.keys(POSITION_LABELS) as PositionCode[];
 const RATING_OPTIONS = [1, 2, 3, 4, 5] as const;
+const CUISINE_OPTIONS = CuisineType.options;
 const FIELD = 'flex min-w-48 flex-col gap-1.5 text-sm font-semibold text-foreground';
 
 /** A plain GET form: submitting it reloads the page with the filters in the query string. No client JavaScript. */
@@ -44,6 +45,17 @@ export function FindStaffFilters({ action, values }: { action: string; values: F
             {RATING_OPTIONS.map((r) => (
               <option key={r} value={String(r)}>
                 {r}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={FIELD}>
+          {copy.cuisine}
+          <select name="cuisine" defaultValue={values.cuisine} className={controlClasses}>
+            <option value="">{copy.anyCuisine}</option>
+            {CUISINE_OPTIONS.map((code) => (
+              <option key={code} value={code}>
+                {esPR.common.cuisine.types[code]}
               </option>
             ))}
           </select>

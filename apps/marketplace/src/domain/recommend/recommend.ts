@@ -7,7 +7,7 @@
 // Candidates are pre-filtered with the cheap hard filters, then Calendar is asked once per request for the free/busy
 // of the pairs that survive. If Calendar cannot answer, nothing is claimed: the request fails with UNAVAILABLE.
 // The nightly refresh fills the `recommendation` cache for FILL_GAPS (one transaction per posting).
-import type { ImageUrlPolicy, PostingDto, WorkerCardDto } from '@mesero/contracts';
+import { knownCuisineTypes, type ImageUrlPolicy, type PostingDto, type WorkerCardDto } from '@mesero/contracts';
 import {
   hardFilter,
   preferenceCheck,
@@ -72,6 +72,8 @@ function gapOf(p: Posting, r: RestaurantPublic): Gap {
     tipPolicy: p.tipPolicy,
     restaurantRatingAvg: r.ratingAvg,
     restaurantRatingCount: r.ratingCount,
+    // T1703: a shared cuisine is a soft plus in the ranking, never a filter.
+    cuisineTypes: knownCuisineTypes(r.cuisineTypes),
   };
 }
 
@@ -88,6 +90,7 @@ function prefsOf(row: WorkerProfile): WorkerPrefs {
     maxShiftMinutes: row.maxShiftMinutes,
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
   };
 }
 

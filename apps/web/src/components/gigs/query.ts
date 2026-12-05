@@ -1,6 +1,14 @@
 // Gig board filters <-> Marketplace query (T608). Pure: no Next or server imports, so it is unit-testable.
 // The date is a Puerto Rico day (UTC-4, no DST): its start is 00:00 PR (04:00Z) and its end is the next day's 00:00 PR.
-import { MUNICIPIOS, POSITION_LABELS, TipPolicy, type GigsQuery, type PositionCode, type TipPolicy as TipPolicyValue } from '@mesero/contracts';
+import {
+  CuisineType,
+  MUNICIPIOS,
+  POSITION_LABELS,
+  TipPolicy,
+  type GigsQuery,
+  type PositionCode,
+  type TipPolicy as TipPolicyValue,
+} from '@mesero/contracts';
 
 export type GigSearchParams = Record<string, string | string[] | undefined>;
 
@@ -11,6 +19,8 @@ export interface GigFilterValues {
   date: string;
   minRate: string;
   tips: string;
+  /** "Tipo de cocina" (T1703): one code, or ''. */
+  cuisine: string;
 }
 
 export interface ParsedGigFilters {
@@ -26,6 +36,7 @@ const PR_OFFSET_HOURS = 4;
 const TOWN_CODES: ReadonlySet<string> = new Set(MUNICIPIOS.map((m) => m.code));
 const POSITION_CODES: ReadonlySet<string> = new Set(Object.keys(POSITION_LABELS));
 const TIP_POLICIES: ReadonlySet<string> = new Set(TipPolicy.options);
+const CUISINE_CODES: ReadonlySet<string> = new Set(CuisineType.options);
 
 /** The value of a single search param (the first one when repeated), trimmed; '' when absent. */
 export function firstParam(value: string | string[] | undefined): string {
@@ -64,7 +75,7 @@ export function dollarsToCents(text: string): number | undefined {
  */
 export function parseGigFilters(sp: GigSearchParams): ParsedGigFilters {
   const query: GigsQuery = {};
-  const values: GigFilterValues = { town: '', position: '', date: '', minRate: '', tips: '' };
+  const values: GigFilterValues = { town: '', position: '', date: '', minRate: '', tips: '', cuisine: '' };
   let tipPolicy: TipPolicyValue | undefined;
 
   const town = firstParam(sp.town);
@@ -100,6 +111,12 @@ export function parseGigFilters(sp: GigSearchParams): ParsedGigFilters {
     values.tips = tips;
   }
 
+  const cuisine = firstParam(sp.cuisine);
+  if (CUISINE_CODES.has(cuisine)) {
+    query.cuisineType = cuisine as CuisineType;
+    values.cuisine = cuisine;
+  }
+
   return { values, query, tipPolicy };
 }
 
@@ -109,3 +126,5 @@ export function townOptions(): { code: string; name: string }[] {
 }
 
 export const POSITION_OPTIONS = Object.keys(POSITION_LABELS) as PositionCode[];
+/** The cuisine codes for the "Tipo de cocina" select (T1703). */
+export const CUISINE_OPTIONS = CuisineType.options;

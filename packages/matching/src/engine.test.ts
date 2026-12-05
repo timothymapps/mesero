@@ -5,6 +5,7 @@
 // occupied and rest gap still hide a gap.
 import { describe, expect, it } from 'vitest';
 import {
+  CUISINE_REASONS,
   DEFAULT_CONFIG,
   MISMATCHES,
   REASONS,
@@ -15,6 +16,7 @@ import {
   preferenceCheck,
   rank,
   restaurantScore,
+  sharedCuisine,
   workerScore,
 } from './engine';
 import type { BusyRange, Candidate, Gap, PairFacts, Range, TimeBand, TipPolicy, WorkerPrefs } from './types';
@@ -470,5 +472,117 @@ describe('properties (E20)', () => {
     const kept = rank(cands, 'FILL_GAPS', NOW).length;
     expect(kept).toBeGreaterThan(10);
     expect(kept).toBeLessThan(cands.length);
+  });
+});
+
+// T1703: cuisine is a soft plus. A shared cuisine adds cuisineBump to both scores and one reason line; no shared
+// cuisine (or an empty list) changes nothing; it never hides a gap and never adds a mismatch.
+describe('cuisine (T1703)', () => {
+  const BUMP = DEFAULT_CONFIG.cuisineBump;
+  const NOW_RANK = NOW;
+  // The gap's weekday is Friday (4); a worker who prefers Tuesday (1) misses the day, one who prefers Friday fits it.
+  const FRIDAY = 4;
+  const TUESDAY = 1;
+
+  it('sharedCuisine: the first code of the worker\'s list that the restaurant also lists; null otherwise', () => {
+    expect(sharedCuisine(['ITALIANA', 'CRIOLLA'], ['CRIOLLA', 'ITALIANA'])).toBe('CRIOLLA');
+    expect(sharedCuisine(['ITALIANA'], ['ITALIANA', 'CRIOLLA'])).toBe('ITALIANA');
+    expect(sharedCuisine(['MEXICANA'], ['CRIOLLA'])).toBeNull();
+    expect(sharedCuisine([], ['CRIOLLA'])).toBeNull();
+    expect(sharedCuisine(['CRIOLLA'], [])).toBeNull();
+    expect(sharedCuisine(undefined, ['CRIOLLA'])).toBeNull();
+    expect(sharedCuisine(['CRIOLLA'], undefined)).toBeNull();
+  });
+
+  it('workerScore: a shared cuisine adds the worker line and exactly cuisineBump', () => {
+    const plain = workerScore(gap(), worker());
+    const shared = workerScore(gap({ cuisineTypes: ['CRIOLLA', 'PARRILLA'] }), worker({ cuisineTypes: ['PARRILLA', 'CRIOLLA'] }));
+    expect(shared.reasons).toEqual([CUISINE_REASONS.worker('PARRILLA')]);
+    expect(shared.score - plain.score).toBeCloseTo(BUMP, 9);
+    expect(plain.reasons).toEqual([]);
+  });
+
+  it('restaurantScore: a shared cuisine adds the owner line and exactly cuisineBump', () => {
+    const plain = restaurantScore(gap(), worker(), facts(), NOW_RANK);
+    const shared = restaurantScore(gap({ cuisineTypes: ['CRIOLLA'] }), worker({ cuisineTypes: ['CRIOLLA'] }), facts(), NOW_RANK);
+    expect(shared.reasons).toEqual([CUISINE_REASONS.restaurant('CRIOLLA')]);
+    expect(shared.score - plain.score).toBeCloseTo(BUMP, 9);
+  });
+
+  it('no cuisine on either side, an empty list, or no overlap changes nothing', () => {
+    const base = { w: workerScore(gap(), worker()), r: restaurantScore(gap(), worker(), facts(), NOW_RANK) };
+    for (const [g, w] of [
+      [gap({ cuisineTypes: [] }), worker({ cuisineTypes: ['CRIOLLA'] })],
+      [gap({ cuisineTypes: ['ITALIANA'] }), worker({ cuisineTypes: ['CRIOLLA'] })],
+      [gap({ cuisineTypes: ['CRIOLLA'] }), worker({ cuisineTypes: [] })],
+      [gap(), worker({ cuisineTypes: ['CRIOLLA'] })],
+    ] as const) {
+      expect(workerScore(g, w)).toEqual(base.w);
+      expect(restaurantScore(g, w, facts(), NOW_RANK)).toEqual(base.r);
+    }
+  });
+
+  it('rank: with no cuisine anywhere, every item matches the output without the field (both modes)', () => {
+    const plainGap = gap();
+    const emptyGap = gap({ cuisineTypes: [] });
+    const w = worker({ preferredDays: [FRIDAY] });
+    const withoutField = rank([{ gap: plainGap, worker: worker({ preferredDays: [FRIDAY] }), facts: facts() }], 'PREFERENCES', NOW_RANK);
+    const withEmpty = rank([{ gap: emptyGap, worker: { ...w, cuisineTypes: [] }, facts: facts() }], 'PREFERENCES', NOW_RANK);
+    const scoring = (r: ReturnType<typeof rank>) => r.map(({ score, restaurantScore, workerScore, reasons, mismatches }) => ({ score, restaurantScore, workerScore, reasons, mismatches }));
+    expect(scoring(withEmpty)).toEqual(scoring(withoutField));
+    const fillWithout = rank([{ gap: plainGap, worker: worker(), facts: facts() }], 'FILL_GAPS', NOW_RANK);
+    const fillWith = rank([{ gap: gap({ cuisineTypes: ['MEXICANA'] }), worker: worker({ cuisineTypes: ['CRIOLLA'] }), facts: facts() }], 'FILL_GAPS', NOW_RANK);
+    expect(fillWith[0]!.score).toBe(fillWithout[0]!.score);
+    expect(fillWith[0]!.reasons).toEqual(fillWithout[0]!.reasons);
+  });
+
+  it('orders the shared-cuisine candidate higher when the rest is equal (PREFERENCES and FILL_GAPS)', () => {
+    // Same worker, same facts, same gap except the posting: p1 sorts first on id, so only the bump can put p2 first.
+    const shared = { gap: gap({ postingId: 'p2', cuisineTypes: ['CRIOLLA'] }), worker: worker({ cuisineTypes: ['CRIOLLA'] }), facts: facts() };
+    const plain = { gap: gap({ postingId: 'p1' }), worker: worker({ cuisineTypes: ['CRIOLLA'] }), facts: facts() };
+    const pref = rank([plain, shared], 'PREFERENCES', NOW_RANK);
+    expect(pref.map((r) => r.candidate.gap.postingId)).toEqual(['p2', 'p1']);
+    expect(pref[0]!.score).toBeGreaterThan(pref[1]!.score);
+    const fill = rank([plain, shared], 'FILL_GAPS', NOW_RANK);
+    expect(fill.map((r) => r.candidate.gap.postingId)).toEqual(['p2', 'p1']);
+  });
+
+  it('shows each side only its own line: the worker line in PREFERENCES, the owner line in FILL_GAPS', () => {
+    const c = { gap: gap({ cuisineTypes: ['CRIOLLA'] }), worker: worker({ cuisineTypes: ['CRIOLLA'] }), facts: facts() };
+    const pref = rank([c], 'PREFERENCES', NOW_RANK)[0]!;
+    expect(pref.reasons).toContain(CUISINE_REASONS.worker('CRIOLLA'));
+    expect(pref.reasons).not.toContain(CUISINE_REASONS.restaurant('CRIOLLA'));
+    const fill = rank([c], 'FILL_GAPS', NOW_RANK)[0]!;
+    expect(fill.reasons).toContain(CUISINE_REASONS.restaurant('CRIOLLA'));
+    expect(fill.reasons).not.toContain(CUISINE_REASONS.worker('CRIOLLA'));
+    expect(fill.reasons[0]).toBe(REASONS.available);
+  });
+
+  it('never outranks a clearly better fit: one preferred day beats a shared cuisine (PREFERENCES)', () => {
+    // A fits the worker's preferred day; B shares a cuisine but misses the day (Tuesday preferred). A must rank first.
+    const a = { gap: gap({ postingId: 'p2' }), worker: worker({ preferredDays: [FRIDAY] }), facts: facts() };
+    const b = { gap: gap({ postingId: 'p1', cuisineTypes: ['CRIOLLA'] }), worker: worker({ preferredDays: [TUESDAY], cuisineTypes: ['CRIOLLA'] }), facts: facts() };
+    const ranked = rank([b, a], 'PREFERENCES', NOW_RANK);
+    expect(ranked.map((r) => r.candidate.gap.postingId)).toEqual(['p2', 'p1']);
+  });
+
+  it('never outranks a clearly better fit: higher reliability beats a shared cuisine (FILL_GAPS)', () => {
+    const reliable = { gap: gap({ postingId: 'p2' }), worker: worker(), facts: facts({ reliability: 1 }) };
+    const shared = { gap: gap({ postingId: 'p1', cuisineTypes: ['CRIOLLA'] }), worker: worker({ cuisineTypes: ['CRIOLLA'] }), facts: facts({ reliability: 0.5 }) };
+    const ranked = rank([shared, reliable], 'FILL_GAPS', NOW_RANK);
+    expect(ranked.map((r) => r.candidate.gap.postingId)).toEqual(['p2', 'p1']);
+  });
+
+  it('is never a mismatch and never hides a gap: a missed preference is still listed alone', () => {
+    const c = {
+      gap: gap({ townCode: 'PONCE', cuisineTypes: ['CRIOLLA'] }),
+      worker: worker({ townCodes: ['SAN_JUAN'], cuisineTypes: ['CRIOLLA'] }),
+      facts: facts(),
+    };
+    const [item] = rank([c], 'PREFERENCES', NOW_RANK);
+    expect(item!.mismatches).toEqual([MISMATCHES.town]);
+    const [withoutCuisine] = rank([{ ...c, gap: gap({ townCode: 'PONCE' }), worker: worker({ townCodes: ['SAN_JUAN'] }) }], 'PREFERENCES', NOW_RANK);
+    expect(item!.mismatches).toEqual(withoutCuisine!.mismatches);
+    expect(hardFilter(c.gap, c.worker, c.facts).ok).toBe(hardFilter(gap({ townCode: 'PONCE' }), worker({ townCodes: ['SAN_JUAN'] }), facts()).ok);
   });
 });

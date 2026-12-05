@@ -4,7 +4,7 @@ import { formatWindow, townNames, workerName } from './format';
 import { firstParam, hrefWithCursor, parseFilters, readFilterValues, zonedInstantIso, type FilterValues } from './query';
 import { findStaffErrorMessage } from './errors';
 
-const EMPTY: FilterValues = { positionCode: '', townCode: '', minRating: '', q: '', day: '', start: '', end: '' };
+const EMPTY: FilterValues = { positionCode: '', townCode: '', minRating: '', q: '', cuisine: '', day: '', start: '', end: '' };
 
 describe('parseFilters', () => {
   it('no filters is a valid empty query', () => {
@@ -15,6 +15,12 @@ describe('parseFilters', () => {
   it('maps position, town, minRating and q', () => {
     const r = parseFilters({ ...EMPTY, positionCode: 'SERVER', townCode: 'SAN_JUAN', minRating: '4', q: 'ana' });
     expect(r).toMatchObject({ ok: true, query: { positionCode: 'SERVER', townCode: 'SAN_JUAN', minRating: 4, q: 'ana' } });
+  });
+
+  it('T1703: maps one known cuisine to cuisineType; an unknown one is invalid', () => {
+    expect(parseFilters({ ...EMPTY, cuisine: 'MARISCOS' })).toMatchObject({ ok: true, query: { cuisineType: 'MARISCOS' } });
+    expect(parseFilters({ ...EMPTY, cuisine: '' })).toMatchObject({ ok: true, query: {} });
+    expect(parseFilters({ ...EMPTY, cuisine: 'PIZZA' }).ok).toBe(false);
   });
 
   it('rejects an unknown position, town or rating without calling the service', () => {
@@ -44,7 +50,8 @@ describe('readFilterValues and firstParam', () => {
   it('reads the first value of a repeated param and trims it', () => {
     expect(firstParam(['  x ', 'y'])).toBe('x');
     expect(firstParam(undefined)).toBe('');
-    expect(readFilterValues({ q: ' ana ', positionCode: 'COOK' })).toMatchObject({ q: 'ana', positionCode: 'COOK', day: '' });
+    expect(readFilterValues({ q: ' ana ', positionCode: 'COOK' })).toMatchObject({ q: 'ana', positionCode: 'COOK', day: '', cuisine: '' });
+    expect(readFilterValues({ cuisine: ' BAR ' })).toMatchObject({ cuisine: 'BAR' });
   });
 });
 

@@ -32,6 +32,7 @@ export function gigsQueryString(query: GigsQuery): string {
   if (query.from !== undefined) params.set('from', query.from);
   if (query.to !== undefined) params.set('to', query.to);
   if (query.minRateCents !== undefined) params.set('minRateCents', String(query.minRateCents));
+  if (query.cuisineType !== undefined) params.set('cuisineType', query.cuisineType);
   return params.toString();
 }
 
