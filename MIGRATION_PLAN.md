@@ -1020,7 +1020,7 @@ Envelope: `{ id, type, schemaVersion, occurredAt, tenantId?, aggregateId, aggreg
 | `core.contact_grant.created` / `.revoked` | Core | grantId, restaurantId, workerUserId, reason | — (audit) |
 | `core.user.phone_verified` | Core | userId, phoneE164 | **Notifications only** |
 | `workforce.shift.published` / `.assigned` / `.changed` / `.cancelled` | Workforce | shiftId, restaurantId, staffId?, userId?, start/end, positionId, version | Calendar, Marketplace, notify |
-| `calendar.availability.updated` | Calendar | userId, sharedWith[], windows[] | Marketplace |
+| `calendar.availability.updated` | Calendar | userId, sharedWith[], windows[], ownWindows[]? (T1400: worker-only view) | Marketplace |
 | `calendar.occupancy.reserved` / `.released` / `.conflict` | Calendar | userId, range, reservationId | Workforce, notify (conflict) |
 | `marketplace.posting.created` / `.filled` / `.cancelled` | Marketplace | postingId, restaurantId, rate, tipPolicy | notify (matching workers) |
 | `marketplace.offer.created` / `.accepted` / `.declined` / `.expired` | Marketplace | offerId, postingId, restaurantId, workerUserId, hourlyRateCents | notify |
