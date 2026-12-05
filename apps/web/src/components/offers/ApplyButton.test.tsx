@@ -40,6 +40,16 @@ describe('ApplyButton', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('links to Pagos when payouts are not set up (PAYOUTS_NOT_ENABLED)', async () => {
+    mocks.applyToPostingAction.mockResolvedValueOnce({ ok: false, scope: 'apply', code: 'PAYOUTS_NOT_ENABLED' });
+    const user = userEvent.setup();
+    render(<ApplyButton postingId="g1" />);
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Antes de aplicar, configura tus pagos.');
+    expect(screen.getByRole('link', { name: 'Configurar pagos' })).toHaveAttribute('href', '/me/payouts');
+    expect(screen.queryByRole('link', { name: 'Crear mi perfil' })).toBeNull();
+  });
+
   it('maps NOT_FOUND to the gone copy', async () => {
     mocks.applyToPostingAction.mockResolvedValueOnce({ ok: false, scope: 'apply', code: 'NOT_FOUND' });
     const user = userEvent.setup();

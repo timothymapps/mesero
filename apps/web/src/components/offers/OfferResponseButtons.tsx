@@ -1,11 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { respondToApplicationAction } from './owner-actions';
 import { respondToOfferAction } from './worker-actions';
-import { resultMessage } from './messages';
+import { isPayoutsNotEnabled, resultMessage } from './messages';
 
 /**
  * Aceptar / Rechazar for the side that answers: the owner for an APPLICATION (APPLIED), the worker for an OFFER (OFFERED).
@@ -31,6 +32,11 @@ export function OfferResponseButtons({ variant, offerId, restaurantId }: { varia
         <p role={state && !state.ok ? 'alert' : 'status'} className={state && !state.ok ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
+      ) : null}
+      {isPayoutsNotEnabled(state) ? (
+        <Link href="/me/payouts" className="text-sm font-semibold text-primary underline underline-offset-4">
+          {esPR.payouts.setup}
+        </Link>
       ) : null}
     </form>
   );

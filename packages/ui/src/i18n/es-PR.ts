@@ -790,6 +790,8 @@ export const esPR = {
     profile: {
       title: 'Mi perfil',
       subtitle: 'Así te ven los restaurantes y cuándo quieres trabajar.',
+      /** Shown while payouts are not set up: applying and accepting offers need them (T1403). */
+      payoutsNote: 'Aún no tienes los pagos configurados. Sin eso no puedes aplicar a turnos ni aceptar ofertas.',
       basicsTitle: 'Información básica',
       firstName: 'Nombre',
       lastInitial: 'Inicial del apellido',

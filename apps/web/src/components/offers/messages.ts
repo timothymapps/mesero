@@ -77,6 +77,11 @@ export function offerErrorMessage(code: string): string {
   return T.errors.unavailable;
 }
 
+/** True when an apply or accept stopped because the worker's payouts are not set up: the form links to Pagos (T1403). */
+export function isPayoutsNotEnabled(result: ActionResult): boolean {
+  return result !== null && !result.ok && result.code === 'PAYOUTS_NOT_ENABLED';
+}
+
 /** The line shown under a form after its action ran. Null before the first submit. */
 export function resultMessage(result: ActionResult): string | null {
   if (!result) return null;
