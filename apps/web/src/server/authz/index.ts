@@ -38,6 +38,16 @@ export async function canRevealPhone(restaurantId: string, workerId: string): Pr
   return (await core.canRevealPhone(db(), user.id, restaurantId, workerId)).ok;
 }
 
+/**
+ * Owner-only and boolean-only (T1302): the subset of `workerIds` with a live contact grant here, used to decide whether
+ * a booking card shows "Ver teléfono". Non-owners get an empty set. The phone still only comes from revealPhone.
+ */
+export async function workersWithLiveGrant(restaurantId: string, workerIds: readonly string[]): Promise<Set<string>> {
+  const { membership } = await requireMembership(restaurantId);
+  if (membership.role !== 'OWNER') return new Set();
+  return core.workersWithLiveGrant(db(), restaurantId, workerIds);
+}
+
 /** Owner-only: returns the worker's phone and records the access. Throws AuthzError otherwise. */
 export async function revealPhone(restaurantId: string, workerId: string): Promise<string> {
   const user = await currentUser();

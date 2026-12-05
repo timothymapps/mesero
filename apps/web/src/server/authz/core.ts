@@ -89,6 +89,42 @@ export async function canRevealPhone(
 }
 
 /**
+ * Boolean-only (T1302): which of `workerIds` hold a live contact grant at `restaurantId`. Same rules as
+ * canRevealPhone (unrevoked, unexpired; a HIRE grant also needs its source membership ACTIVE), minus the viewer
+ * check. Returns worker ids only, never a phone, and runs at most two queries.
+ */
+export async function workersWithLiveGrant(
+  prisma: Tx,
+  restaurantId: string,
+  workerIds: readonly string[],
+  now: Date = new Date(),
+): Promise<Set<string>> {
+  const live = new Set<string>();
+  if (workerIds.length === 0) return live;
+  const grants = await prisma.contactGrant.findMany({
+    where: {
+      restaurantId,
+      workerUserId: { in: [...workerIds] },
+      revokedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { workerUserId: true, reason: true, sourceId: true },
+  });
+  const hireSourceIds = grants.filter((g) => g.reason === 'HIRE').map((g) => g.sourceId);
+  const activeSources = hireSourceIds.length
+    ? await prisma.membership.findMany({
+        where: { id: { in: hireSourceIds }, restaurantId, status: 'ACTIVE' },
+        select: { id: true, userId: true },
+      })
+    : [];
+  const activeKeys = new Set(activeSources.map((m) => `${m.id}|${m.userId}`));
+  for (const g of grants) {
+    if (g.reason === 'BOOKING' || activeKeys.has(`${g.sourceId}|${g.workerUserId}`)) live.add(g.workerUserId);
+  }
+  return live;
+}
+
+/**
  * Returns the worker's verified phone (E.164) and writes one ContactAccessLog row, in one transaction.
  * Any failed check → NOT_FOUND (no hint about why). This is the ONLY code path that reads a phone number
  * for someone other than its owner.

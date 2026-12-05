@@ -5,6 +5,7 @@ import { esPR } from '@mesero/ui/i18n';
 import { WorkerIdentity } from 'components/common/WorkerIdentity';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatDay, formatMoney, formatTime, formatWindow } from 'components/gigs/format';
+import { RevealPhoneButton } from 'components/team/RevealPhoneButton';
 import { OfferResponseButtons } from './OfferResponseButtons';
 import { assignFailureMessage } from './messages';
 
@@ -17,12 +18,35 @@ export interface PostingFacts {
   endAt: string;
 }
 
+/** An accepted application whose match is booked (T1302): the worker has a shift with this restaurant. */
+export function isBookedApplication(offer: OfferDto): boolean {
+  return (
+    offer.kind === 'APPLICATION' &&
+    offer.status === 'ACCEPTED_BY_RESTAURANT' &&
+    offer.match !== null &&
+    (offer.match.status === 'CONFIRMED' || offer.match.status === 'COMPLETED' || offer.match.status === 'PAID')
+  );
+}
+
 /**
  * An OFFER or APPLICATION as the restaurant sees it: the worker's photo, name, rating and positions when Marketplace
  * sends the public summary, otherwise "Trabajador".
+ * `hasLiveGrant` comes from the page (owner only, boolean only, see server/authz workersWithLiveGrant). When true on a
+ * booked application, the card shows RevealPhoneButton; the phone itself is only ever returned by revealPhoneAction.
  */
-export function RestaurantOfferCard({ offer, posting, restaurantId }: { offer: OfferDto; posting?: PostingFacts; restaurantId: string }) {
+export function RestaurantOfferCard({
+  offer,
+  posting,
+  restaurantId,
+  hasLiveGrant = false,
+}: {
+  offer: OfferDto;
+  posting?: PostingFacts;
+  restaurantId: string;
+  hasLiveGrant?: boolean;
+}) {
   const canAnswer = offer.kind === 'APPLICATION' && offer.status === 'APPLIED';
+  const canRevealPhone = hasLiveGrant && isBookedApplication(offer);
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -38,6 +62,7 @@ export function RestaurantOfferCard({ offer, posting, restaurantId }: { offer: O
       </div>
       <p className="text-sm text-gray-700">{assignFailureMessage(offer.match, 'owner') ?? T.offerStatus[offer.status]}</p>
       {canAnswer ? <OfferResponseButtons variant="owner" offerId={offer.id} restaurantId={restaurantId} /> : null}
+      {canRevealPhone ? <RevealPhoneButton restaurantId={restaurantId} workerUserId={offer.workerUserId} /> : null}
     </article>
   );
 }
