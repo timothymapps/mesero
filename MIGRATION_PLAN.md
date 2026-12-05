@@ -896,6 +896,7 @@ Envelope: `{ id, type, schemaVersion, occurredAt, tenantId?, aggregateId, aggreg
 | `marketplace.offer.created` / `.accepted` / `.declined` / `.expired` | Marketplace | offerId, postingId, restaurantId, workerUserId, hourlyRateCents | notify |
 | `marketplace.match.created` / `.confirmed` / `.failed` / `.completed` | Marketplace | matchId, shiftId?, reason? | Core (grant), Payments (completed), notify |
 | `marketplace.rating.created` | Marketplace | matchId, stars | — |
+| `marketplace.profile.updated` | Marketplace | userId, hasProfile, discoverable? (no personal data) | Core (`worker_profile_ref`, T1208) |
 | `payments.charge.succeeded` / `.failed`, `payments.payout.created` | Payments | matchId, cents | Marketplace, notify |
 
 ## C — Endpoints

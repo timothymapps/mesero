@@ -2,6 +2,8 @@
 // carries a phone number, an email or a surname. Both views are built by explicit field picking, never by spreading the row.
 // Photos (T1100): every view passes the stored photoUrl through the image policy (null when it fails the rule), and a
 // write with a photo outside the policy is refused.
+// Every successful PUT (create or update) also enqueues marketplace.profile.updated in the same transaction (T1208),
+// so Core can tell who has a worker profile without calling Marketplace.
 import {
   isAllowedImageUrl,
   safeImageUrl,
@@ -12,7 +14,9 @@ import {
   type WorkerProfileDto,
   type WorkerSummaryDto,
 } from '@mesero/contracts';
+import { enqueue, prismaTx } from '@mesero/events';
 import type { PrismaClient, WorkerProfile } from '../../generated/prisma/client';
+import { marketplaceTx } from '../../lib/tx';
 import { MarketplaceError } from '../../server/errors';
 
 export type WorkerProfileRow = WorkerProfile;
@@ -131,11 +135,30 @@ export async function putMyProfile(
     maxShiftMinutes: body.maxShiftMinutes ?? null,
     discoverable: body.discoverable,
   };
-  // photoUrl: undefined keeps the stored value on update and is null on create; an explicit null clears it.
-  const row = await prisma.workerProfile.upsert({
-    where: { userId },
-    create: { ...data, userId, photoUrl: body.photoUrl ?? null },
-    update: body.photoUrl === undefined ? data : { ...data, photoUrl: body.photoUrl },
+  const row = await marketplaceTx(prisma, async (tx) => {
+    // photoUrl: undefined keeps the stored value on update and is null on create; an explicit null clears it.
+    const saved = await tx.workerProfile.upsert({
+      where: { userId },
+      create: { ...data, userId, photoUrl: body.photoUrl ?? null },
+      update: body.photoUrl === undefined ? data : { ...data, photoUrl: body.photoUrl },
+    });
+    await enqueue(prismaTx(tx), {
+      type: 'marketplace.profile.updated',
+      aggregateId: userId,
+      aggregateVersion: profileVersion(saved.updatedAt),
+      data: { userId, hasProfile: true, discoverable: saved.discoverable },
+    });
+    return saved;
   });
   return toProfileDto(row, images);
+}
+
+/**
+ * Aggregate version for marketplace.profile.updated. worker_profile has no version column, so the version is the
+ * row's updated_at in whole Unix seconds: it grows with every save and fits the outbox's int4 aggregate_version
+ * (until 2038, like every other event's version column). Two saves in the same second share a version and Core
+ * treats the second as stale; that loses nothing, because Core only records that the profile exists.
+ */
+export function profileVersion(updatedAt: Date): number {
+  return Math.floor(updatedAt.getTime() / 1000);
 }

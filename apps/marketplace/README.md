@@ -41,7 +41,8 @@ Operational routes: `/api/health`, `/api/internal/events` (QStash consumer), `/a
 
 - Publishes: `marketplace.posting.created`, `.posting.cancelled`, `.posting.filled`, `marketplace.offer.created`,
   `.offer.accepted`, `.offer.declined`, `.offer.expired`, `marketplace.match.created`, `.match.confirmed`,
-  `.match.failed`, `.match.completed`, `marketplace.rating.created`.
+  `.match.failed`, `.match.completed`, `marketplace.rating.created`, `marketplace.profile.updated` (every profile
+  save; ids and flags only, to Core).
 - Consumes: `core.restaurant.updated`, `calendar.availability.updated`, `payments.charge.succeeded`,
   `payments.charge.failed`, `payments.payout.created`. Handler: `src/server/events/consumer.ts`.
 - Calls: Workforce (shift create and book) and Calendar (availability and reservations) over HTTP with service

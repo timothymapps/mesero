@@ -1,5 +1,6 @@
 // Inbound events from QStash (T211). Signature verified (current + next key, subject = this URL); fails closed.
-// marketplace.match.confirmed creates the BOOKING contact grant (T609); other types are acknowledged and ignored.
+// marketplace.match.confirmed creates the BOOKING contact grant (T609); marketplace.profile.updated records who has a
+// worker profile (T1208); other types are acknowledged and ignored.
 import { eventsIngestRoute, verifyQStashSignature } from '@mesero/events';
 import { db } from 'lib/db';
 import { env } from 'lib/env';

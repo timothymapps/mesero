@@ -44,6 +44,12 @@ node scripts/demo/setup.mjs --reset    # start over from a clean database
 `workers.mjs` gives Ana, José, María, Pedro and Diego gig profiles, and shares Fri/Sat 4 PM–midnight availability
 (all six workers, Sofía included) with La Placita.
 
+Sidebar worker links (T1208): Core shows them to anyone with a `core.worker_profile_ref` row, written when
+marketplace emits `marketplace.profile.updated` on a profile save. There is no backfill: `workers.mjs` saves every
+demo profile through the API (Sofía's too, if she made one), so re-running it with the apps up gives each one its
+row. Do that once on a demo database made before T1208. Users without an owner or manager role see worker links
+anyway.
+
 ## 3. The script (record in this order)
 
 ### A. Public site (signed out)

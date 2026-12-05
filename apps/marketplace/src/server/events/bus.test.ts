@@ -9,6 +9,12 @@ describe('marketplace bus', () => {
     expect(MARKETPLACE_EVENT_ROUTES['marketplace.offer.created']).toEqual(['notifications']);
   });
 
+  it('profile.updated reaches Core only (T1208)', () => {
+    expect(MARKETPLACE_EVENT_ROUTES['marketplace.profile.updated']).toEqual(['core']);
+    const routes = qstashRoutes({ EVENT_BUS: 'qstash', CORE_URL: 'https://core.example', NOTIFICATIONS_URL: 'https://n.example', PAYMENTS_URL: 'https://p.example' });
+    expect(routes['marketplace.profile.updated']).toEqual([{ name: 'core', url: 'https://core.example/api/internal/events' }]);
+  });
+
   it('skips consumers without a URL and normalises trailing slashes', () => {
     const routes = qstashRoutes({ EVENT_BUS: 'qstash', CORE_URL: 'https://core.example/' });
     expect(routes['marketplace.match.confirmed']).toEqual([{ name: 'core', url: 'https://core.example/api/internal/events' }]);
