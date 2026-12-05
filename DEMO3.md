@@ -114,8 +114,19 @@ Los lunes La Placita cierra. La semana pasada tiene 32 turnos, todos con persona
    sigue "Pendiente" y ya no dice Conflicto. Si Carmen pulsa **Publicar semana** antes de arreglarlo, la app primero
    lista el conflicto ("Conflictos antes de publicar": Valeria, martes, la hora y el motivo) con "Publicar de todos
    modos" y "Volver al horario": avisa, no bloquea.
-3. ⬜ (requiere M16/T1601) El editor mostraría **Sugeridos** con motivos ("Disponible", "18 h esta semana").
-   **Hoy** se elige a mano en la lista "Empleado".
+3. ⬜ **Sugeridos** (T1601), el mismo arreglo con un clic: abre la tarjeta del martes 17:00–23:00 de Valeria (antes
+   de D2, o deshaz D2 primero). Bajo "Empleado", **Sugeridos** ordena al personal de Mesero/a libre a esa hora:
+   1. **Ana Rodríguez**: "Disponible · 18 h esta semana · Fuera de su horario preferido" (su perfil de gigs prefiere
+      sábado y domingo; si su perfil no existe, esa última parte no sale).
+   2. **Ramón Báez**: "Disponible · 26 h esta semana · Solo 1 h de descanso" (sale a las 4:00 p. m. del turno de la
+      mañana).
+   3. **Valeria Cruz**: "Fuera de su disponibilidad · 16 h esta semana", con **Asignado** en vez del botón.
+
+   **Asignar** junto a Ana → "Turno actualizado.", como en D2. *Qué mirar:* José, Héctor, Yesenia, Andrés y Camila no
+   salen (otro puesto); nadie con el día libre o con un turno a esa hora aparece; los motivos nunca dicen dónde más
+   trabaja alguien. Cada botón se lee "Asignar a Ana Rodríguez" con sus motivos (lector de pantalla) y funciona con
+   Tab y Enter. Al final, "¿Nadie del equipo puede? Buscar personal de gigs en Cubrir turnos" lleva a Cubrir turnos;
+   anunciar el turno abierto como gig desde aquí sigue pendiente (T1505, §4).
 
 ### E. Vista por horas
 1. ⬜ **Vista por horas** (la elección se recuerda en este navegador). Línea de 24 horas por persona, de 6:00 a 2:00.

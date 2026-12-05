@@ -23,6 +23,7 @@
     "@mesero/contracts": "workspace:*",
     "@mesero/env": "workspace:*",
     "@mesero/events": "workspace:*",
+    "@mesero/matching": "workspace:*",
     "@mesero/observability": "workspace:*",
     "@mesero/scheduler-ui": "workspace:*",
     "@mesero/service-auth": "workspace:*",

@@ -1,11 +1,11 @@
 // Worker profile domain (T602). E6 is pure and always runs; the storage tests run on real Postgres when
 // MARKETPLACE_TEST_DATABASE_URL is set.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy, PutProfileBody, WorkerCardDto, WorkerProfileDto, WorkerSummaryDto } from '@mesero/contracts';
+import { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy, PutProfileBody, TeamWorkerSummaryDto, WorkerCardDto, WorkerProfileDto, WorkerSummaryDto } from '@mesero/contracts';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
 import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
-import { getMyProfile, profileVersion, putMyProfile, toProfileDto, toWorkerCard, toWorkerSummary, type WorkerProfileRow } from './profile';
+import { getMyProfile, profileVersion, putMyProfile, toProfileDto, toTeamWorkerSummary, toWorkerCard, toWorkerSummary, type WorkerProfileRow } from './profile';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
 
@@ -100,6 +100,17 @@ describe('photos follow the image URL rule (T1100)', () => {
     expect(Object.keys(summary).sort()).toEqual(['bio', 'cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(JSON.stringify(summary)).not.toContain('7875550101');
     expect(WorkerSummaryDto.parse(summary)).toEqual(summary);
+  });
+
+  it('the team summary (T1601) adds only the scheduling preferences: no towns, rate minimum or contact data', () => {
+    const leaky = { ...rowFixture(), phone: '+17875550101', email: 'ana@example.com' } as WorkerProfileRow;
+    const team = toTeamWorkerSummary(leaky, TEST_IMAGES);
+    expect(team.schedule).toEqual({ preferredDays: [1, 3], preferredBands: ['DINNER'], maxHoursPerWeek: 30, minShiftMinutes: 240, maxShiftMinutes: leaky.maxShiftMinutes });
+    expect(Object.keys(team).filter((k) => !(k in WorkerSummaryDto.shape))).toEqual(['schedule']);
+    const json = JSON.stringify(team);
+    expect(json).not.toContain('7875550101');
+    expect(json).not.toMatch(/SAN_JUAN|1250|email/);
+    expect(TeamWorkerSummaryDto.parse(team)).toEqual(team);
   });
 });
 

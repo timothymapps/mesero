@@ -1,4 +1,5 @@
-// @mesero/matching (T605): pure matching functions for Marketplace recommendations. No I/O, no clock, no contact data.
+// @mesero/matching (T605): pure matching functions for Marketplace recommendations and, since T1601, staff suggestions
+// for a schedule slot (`rankStaff`). No I/O, no clock, no contact data.
 export {
   DEFAULT_CONFIG,
   MISMATCHES,
@@ -16,4 +17,6 @@ export {
   workerScore,
 } from './engine';
 export type { MatchingConfig, MismatchKey, ReasonKey } from './engine';
+export { DEFAULT_STAFF_CONFIG, STAFF_WEIGHTS, rankStaff, staffHardCheck, staffScore } from './staff';
+export type { RankedStaff, StaffCandidate, StaffHardKey, StaffRankConfig, StaffRanking, StaffReason, StaffSchedulePrefs, StaffSlot } from './staff';
 export type * from './types';
