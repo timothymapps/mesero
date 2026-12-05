@@ -251,3 +251,10 @@ On migration/main after the T305 merge: lint+test+typecheck 30/30 (`--force`). O
 - ~~T1105~~ merged. The demo DB needs `node scripts/demo/setup.mjs` (no --reset) to apply the new payments and core migrations, and the demo needs `.demo/blob.env` passed to web for uploads (not wired into scripts/demo yet).
 - ~~T1104~~ merged; M11 complete. Production: add the web host to `IMAGE_URL_HOSTS` (web + marketplace). The older empty store `store_ZivzRWO278Aivw7w` can be deleted by the owner.
 - Demo: six apps + `stripe listen` may still be running; Stripe test flow verified end to end (DEMO.md run log).
+
+## Handoff 2026-12-05 (session closed)
+- M14 complete (T1400–T1403 merged, full check 54/54, next build OK for web/marketplace/calendar).
+- DEMO2 recorded (run log in DEMO2.md); the worker-ratings fix found in F4 is merged.
+- Next: M15 (T1501, T1503, T1500, T1502), then M16 (T1600–T1603). If DEMO3 should show the assistant, do M16 before T1502.
+- Nothing running: demo apps, Stripe listener and agents are stopped; agent worktrees removed.
+- Run one agent at a time when the demo apps are up (memory ran out with two agents plus the apps).
