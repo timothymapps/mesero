@@ -119,6 +119,9 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
         await emitOwnerActivated(outboxFor(prisma, tx), owner, user.name);
         return created;
       });
+      // The sidebar depends on the user's role (worker menu vs "Mi restaurante"), so the whole layout tree is
+      // revalidated: the new owner membership shows at once, not on the next navigation (T1402).
+      revalidatePath('/', 'layout');
       return { ok: true, restaurantId: restaurant.id, slug: restaurant.slug };
     } catch (error) {
       if (isUniqueViolation(error) && attempt < MAX_SLUG_ATTEMPTS) continue;

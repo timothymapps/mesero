@@ -6,6 +6,7 @@ import { CORE_TEST_DB_URL, createCoreTestDb, type CoreTestDb } from '../test/cor
 const state = vi.hoisted(() => ({
   prisma: undefined as unknown as PrismaClient,
   session: null as null | { id: string; name: string; phoneVerified: boolean; isPlatformAdmin: boolean },
+  revalidated: [] as unknown[][],
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(import('lib/db'), async (importOriginal) => ({
@@ -13,7 +14,11 @@ vi.mock(import('lib/db'), async (importOriginal) => ({
   db: () => state.prisma,
 }));
 vi.mock('lib/session', () => ({ getSession: async () => state.session }));
-vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('next/cache', () => ({
+  revalidatePath: (...args: unknown[]) => {
+    state.revalidated.push(args);
+  },
+}));
 vi.mock('lib/images', async () => {
   const { imageUrlPolicy } = await import('@mesero/contracts');
   return { imagePolicy: () => imageUrlPolicy(['lh3.googleusercontent.com', 'app.mesero.test'], 'test') };
@@ -91,6 +96,22 @@ run('owner restaurant actions', () => {
     expect(membership?.hiredAt).toBeInstanceOf(Date);
     const restaurant = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: result.restaurantId } });
     expect(restaurant).toMatchObject({ isListed: false, tipPolicy: 'POOLED', townCode: 'PONCE' });
+  });
+
+  it('createRestaurant revalidates the whole layout so the sidebar switches at once (T1402)', async () => {
+    as('own');
+    state.revalidated.length = 0;
+    const result = await createRestaurant(validCreate);
+    expect(result.ok).toBe(true);
+    expect(state.revalidated).toContainEqual(['/', 'layout']);
+  });
+
+  it('a failed create does not revalidate the layout', async () => {
+    as('own');
+    state.revalidated.length = 0;
+    const result = await createRestaurant({ ...validCreate, tipNote: 'x'.repeat(281) });
+    expect(result.ok).toBe(false);
+    expect(state.revalidated).toEqual([]);
   });
 
   it('createRestaurant ignores client-supplied userId/ownerId and uses the session user', async () => {
