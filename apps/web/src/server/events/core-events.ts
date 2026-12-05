@@ -21,6 +21,9 @@ export function emitRestaurantUpdated(emit: Emit, r: Restaurant) {
       townCode: r.townCode as TownCode,
       description: r.description,
       logoUrl: r.logoUrl,
+      // T1701: photos of the place and the menu, public like the logo (never an address or a phone).
+      placePhotoUrls: r.placePhotoUrls,
+      menuUrl: r.menuUrl,
       tipPolicy: r.tipPolicy,
       tipNote: r.tipNote,
       isListed: r.isListed,

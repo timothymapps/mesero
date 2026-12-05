@@ -67,12 +67,19 @@ Every `phoneNumber` / `phoneE164` reference outside tests was read:
   deleted on "Quitar foto/logo" and when switching to the Google photo.
 - **Access matrix**, `GET /api/images/[kind]/[id]` (`server/uploads/service.ts` `serveImage` / `canViewImage`):
 
-  | Viewer | Worker photo | Restaurant logo |
+  | Viewer | Worker photo and gallery | Restaurant logo, photos of the place, menu |
   |---|---|---|
   | Signed out | 404 | 404 |
   | The worker | 200 | 200 |
   | OWNER/MANAGER of a restaurant with an offer, application or match with the worker, or that can find the worker (discoverable, no block either way) | 200 | 200 |
   | Any other signed-in user | 404 | 200 |
+
+  T1701 added the kinds `GALLERY` (route `gallery`, up to 2 per worker), `PLACE` (`places`, up to 2 per restaurant)
+  and `MENU` (`menus`, 1 per restaurant), through the same checks and re-encoding (1024 px for gallery/place, 1600 px
+  for the menu so it stays readable). Limits are enforced on the server (`server/uploads/lists.ts`; the restaurant
+  write is serialized per restaurant); for kinds with several images the "delete the old blob" step keeps every
+  upload still listed. Gallery photos appear only in the DTOs that already carry the main photo. The menu upload
+  form tells owners not to include personal phone numbers.
 
   The relationship is asked of Marketplace (`GET /workers/{userId}/visibility?restaurantId`, `search:read`, token
   tenant = that restaurant, boolean answer only) for at most 10 of the viewer's restaurants; a Marketplace error

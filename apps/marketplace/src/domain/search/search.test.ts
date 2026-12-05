@@ -106,6 +106,21 @@ run('worker search (E18, E19, §2–§5)', () => {
     expect(ids).not.toContain(ACTOR);
   });
 
+  it('cards carry the photo and the gallery (T1701), passed through the image rule', async () => {
+    const id = await worker('gallery');
+    const G1 = 'https://lh3.googleusercontent.com/a/g1';
+    const G2 = 'https://lh3.googleusercontent.com/a/g2';
+    await t.query(`UPDATE worker_profile SET photo_url = $2, gallery_urls = $3::text[] WHERE user_id = $1`, [
+      id,
+      G1,
+      [G2, 'https://tracker.example.com/p.gif'],
+    ]);
+    const plain = await worker('nogallery');
+    const items = (await search()).items;
+    expect(items.find((i) => i.userId === id)).toMatchObject({ photoUrl: G1, galleryUrls: [G2] });
+    expect(items.find((i) => i.userId === plain)?.galleryUrls).toEqual([]);
+  });
+
   it('E18: a worker who did not share has no availability key; a shared one has its windows', async () => {
     const plain = await worker('plain');
     const shared = await worker('shared');

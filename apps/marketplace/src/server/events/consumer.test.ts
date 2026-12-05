@@ -107,6 +107,27 @@ run('marketplace consumer (real Postgres)', () => {
       expect(await logo()).toBeNull();
     });
 
+    it('stores the photos of the place and the menu under the image URL rule; an older event without them stores none (T1701)', async () => {
+      const PLACE_2 = 'https://lh3.googleusercontent.com/a/place-2';
+      const withPhotos = (version: number, data: object) => {
+        const e = restaurantEvent(R1, version);
+        return { ...e, data: { ...(e.data as object), ...data } };
+      };
+      const photos = async () =>
+        (await t.query('SELECT place_photo_urls, menu_url FROM restaurant_public WHERE restaurant_id = $1', [R1])).rows[0] as {
+          place_photo_urls: string[];
+          menu_url: string | null;
+        };
+      expect(await apply(withPhotos(1, { placePhotoUrls: [PLACE_2, GOOGLE_PHOTO], menuUrl: GOOGLE_PHOTO }))).toBe('processed');
+      expect(await photos()).toEqual({ place_photo_urls: [PLACE_2, GOOGLE_PHOTO], menu_url: GOOGLE_PHOTO });
+      expect(await apply(withPhotos(2, { placePhotoUrls: ['https://tracker.example.com/p.gif', PLACE_2], menuUrl: 'https://tracker.example.com/m.png' }))).toBe(
+        'processed',
+      );
+      expect(await photos()).toEqual({ place_photo_urls: [PLACE_2], menu_url: null });
+      expect(await apply(restaurantEvent(R1, 3))).toBe('processed');
+      expect(await photos()).toEqual({ place_photo_urls: [], menu_url: null });
+    });
+
     it('creates then updates the public face', async () => {
       expect(await apply(restaurantEvent(R1, 1))).toBe('processed');
       expect(await restaurants()).toEqual([

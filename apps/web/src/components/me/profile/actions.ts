@@ -38,6 +38,10 @@ export async function saveMyProfile(input: unknown): Promise<ProfileResult<Worke
   if (photoUrl && !(await isOwnUploadOrExternal(uploadDeps(), photoUrl, 'PHOTO', user.id))) {
     return { ok: false, code: 'INVALID_INPUT' };
   }
+  // Gallery photos (T1701) follow the same rule: only the caller's own gallery uploads.
+  for (const url of parsed.data.galleryUrls ?? []) {
+    if (!(await isOwnUploadOrExternal(uploadDeps(), url, 'GALLERY', user.id))) return { ok: false, code: 'INVALID_INPUT' };
+  }
   try {
     const data = await marketplace().putMyProfile(workerContext(user.id), parsed.data);
     return { ok: true, data };

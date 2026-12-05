@@ -1,10 +1,16 @@
 // Upload checks and re-encoding (T1104). The type is decided by the file's first bytes, never by its name or the
-// browser's MIME type. Every accepted image is decoded and re-encoded to WebP (at most 512 px on each side), which drops
-// EXIF/GPS and any other metadata and anything that is not pixels.
+// browser's MIME type. Every accepted image is decoded and re-encoded to WebP (at most 512 px on each side; larger for
+// gallery, place and menu images, T1701), which drops EXIF/GPS and any other metadata and anything that is not pixels.
 import sharp from 'sharp';
 
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 export const OUTPUT_SIZE_PX = 512;
+/**
+ * Larger outputs for images meant to be looked at full size (T1701): the gallery and the photos of the place at
+ * 1024 px, the menu at 1600 px so its text stays readable. Same decode, rotation and metadata stripping.
+ */
+export const LARGE_OUTPUT_SIZE_PX = 1024;
+export const MENU_OUTPUT_SIZE_PX = 1600;
 /** Decoding cap: refuses "pixel bombs" (tiny files that expand to huge bitmaps). 40 MP covers any phone camera. */
 const MAX_INPUT_PIXELS = 40_000_000;
 
@@ -38,13 +44,14 @@ export async function checkUpload(file: unknown): Promise<CheckResult> {
 }
 
 /**
- * Decodes and re-encodes to WebP, at most 512 x 512 (aspect kept, never enlarged), honouring the EXIF orientation
- * before the metadata is dropped. Throws when the bytes do not decode (a file that only looks like an image).
+ * Decodes and re-encodes to WebP, at most `maxPx` x `maxPx` (512 by default; aspect kept, never enlarged), honouring
+ * the EXIF orientation before the metadata is dropped. Throws when the bytes do not decode (a file that only looks
+ * like an image).
  */
-export async function reencodeToWebp(bytes: Uint8Array): Promise<Buffer> {
+export async function reencodeToWebp(bytes: Uint8Array, maxPx: number = OUTPUT_SIZE_PX): Promise<Buffer> {
   return sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error', animated: false })
     .rotate()
-    .resize(OUTPUT_SIZE_PX, OUTPUT_SIZE_PX, { fit: 'inside', withoutEnlargement: true })
+    .resize(maxPx, maxPx, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 82 })
     .toBuffer();
 }

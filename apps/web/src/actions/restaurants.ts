@@ -22,7 +22,7 @@ import { INVITE_TTL_DAYS, invitePath, newInviteToken } from '../server/invites/t
 import { uploadDeps } from '../server/uploads';
 import { writeRestaurantLogo } from '../server/uploads/logo';
 import { isOwnUploadOrExternal, retireImages, uploadImage } from '../server/uploads/service';
-import { parseImageRouteUrl } from '../server/uploads/urls';
+import { parseImageRouteUrl, uploadIdsOf } from '../server/uploads/urls';
 
 export type ActionFailure = { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | ActionFailure;
@@ -152,6 +152,19 @@ export async function updateRestaurant(restaurantId: unknown, input: unknown): P
       return { ok: false, error: esPR.owner.errors.invalid, fieldErrors: { logoUrl: [esPR.owner.errors.invalid] } };
     }
   }
+  // placePhotoUrls / menuUrl (T1701): the same two rules per image, for their own kinds.
+  const { placePhotoUrls, menuUrl } = parsed.data;
+  for (const [field, kind, urls] of [
+    ['placePhotoUrls', 'PLACE', placePhotoUrls ?? []],
+    ['menuUrl', 'MENU', menuUrl ? [menuUrl] : []],
+  ] as const) {
+    for (const url of urls) {
+      const allowed = imageUrlSchema(imagePolicy()).safeParse(url).success;
+      if (!allowed || !(await isOwnUploadOrExternal(uploadDeps(), url, kind, id))) {
+        return { ok: false, error: esPR.owner.errors.invalid, fieldErrors: { [field]: [esPR.owner.errors.invalid] } };
+      }
+    }
+  }
 
   const prisma = db();
   await prisma.$transaction(async (tx) => {
@@ -166,6 +179,12 @@ export async function updateRestaurant(restaurantId: unknown, input: unknown): P
     const deps = uploadDeps();
     const kept = logoUrl ? keptUploadId(logoUrl, deps.origin) : null;
     await retireImages(deps, 'LOGO', id, kept);
+  }
+  if (placePhotoUrls !== undefined || menuUrl !== undefined) {
+    // T1701: every upload still listed is kept; the others of that kind are deleted.
+    const deps = uploadDeps();
+    if (placePhotoUrls !== undefined) await retireImages(deps, 'PLACE', id, uploadIdsOf(placePhotoUrls, 'PLACE', deps.origin));
+    if (menuUrl !== undefined) await retireImages(deps, 'MENU', id, uploadIdsOf([menuUrl], 'MENU', deps.origin));
   }
   revalidatePath(`/restaurants/${id}/settings`);
   revalidatePath('/restaurants');

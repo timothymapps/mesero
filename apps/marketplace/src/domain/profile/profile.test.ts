@@ -19,6 +19,7 @@ function rowFixture(over: Partial<WorkerProfileRow> = {}): WorkerProfileRow {
     lastInitial: 'R',
     bio: null,
     photoUrl: null,
+    galleryUrls: [],
     positions: ['SERVER'],
     townCodes: ['SAN_JUAN'],
     preferredDays: [1, 3],
@@ -77,9 +78,25 @@ describe('photos follow the image URL rule (T1100)', () => {
   it('toWorkerSummary has exactly the summary keys (no phone, email, towns or verification flag)', () => {
     const leaky = { ...rowFixture(), phone: '+17875550101', email: 'ana@example.com' } as WorkerProfileRow;
     const summary = toWorkerSummary(leaky, TEST_IMAGES);
-    expect(Object.keys(summary).sort()).toEqual(['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(summary).sort()).toEqual(['firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(JSON.stringify(summary)).not.toContain('7875550101');
     expect(WorkerSummaryDto.parse(summary)).toEqual(summary);
+  });
+});
+
+describe('gallery photos (T1701)', () => {
+  const G2 = 'https://lh3.googleusercontent.com/a/test-photo-2=s96-c';
+
+  it('every view that shows the main photo carries the gallery, in order; disallowed images are dropped', () => {
+    const row = rowFixture({ photoUrl: GOOGLE_PHOTO, galleryUrls: [G2, 'https://tracker.example.com/p.gif', GOOGLE_PHOTO] });
+    expect(toProfileDto(row, TEST_IMAGES).galleryUrls).toEqual([G2, GOOGLE_PHOTO]);
+    expect(toWorkerCard(row, TEST_IMAGES).galleryUrls).toEqual([G2, GOOGLE_PHOTO]);
+    expect(toWorkerSummary(row, TEST_IMAGES).galleryUrls).toEqual([G2, GOOGLE_PHOTO]);
+    expect(WorkerCardDto.parse(toWorkerCard(row, TEST_IMAGES)).galleryUrls).toEqual([G2, GOOGLE_PHOTO]);
+  });
+
+  it('no gallery is an empty list', () => {
+    expect(toWorkerCard(rowFixture(), TEST_IMAGES).galleryUrls).toEqual([]);
   });
 });
 
@@ -222,6 +239,23 @@ run('worker profile storage (Postgres)', () => {
     await expect(putMyProfile(t.prisma, U4, body({ firstName: 'x'.repeat(61) }), TEST_IMAGES)).rejects.toThrow();
     expect((await t.query(`SELECT count(*)::int AS n FROM worker_profile WHERE user_id = $1`, [U4])).rows).toEqual([{ n: 0 }]);
     expect((await t.query(`SELECT count(*)::int AS n FROM outbox_event WHERE aggregate_id = $1`, [U4])).rows).toEqual([{ n: 0 }]);
+  });
+
+  it('stores up to 2 gallery photos in order; absent keeps them; [] clears them; a disallowed host is refused (T1701)', async () => {
+    const U5 = '00000000-0000-4000-8000-0000000000e5';
+    const G2 = 'https://lh3.googleusercontent.com/a/test-photo-2=s96-c';
+    const created = await putMyProfile(t.prisma, U5, body({ photoUrl: GOOGLE_PHOTO, galleryUrls: [G2, GOOGLE_PHOTO] }), TEST_IMAGES);
+    expect(created.galleryUrls).toEqual([G2, GOOGLE_PHOTO]);
+    expect((await putMyProfile(t.prisma, U5, body({ galleryUrls: [GOOGLE_PHOTO, G2] }), TEST_IMAGES)).galleryUrls).toEqual([GOOGLE_PHOTO, G2]);
+    expect((await putMyProfile(t.prisma, U5, body({ bio: 'Mesera' }), TEST_IMAGES)).galleryUrls).toEqual([GOOGLE_PHOTO, G2]);
+
+    const err = await putMyProfile(t.prisma, U5, body({ galleryUrls: ['https://tracker.example.com/p.gif'] }), TEST_IMAGES).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'VALIDATION', fields: { galleryUrls: 'image host is not allowed' } });
+    expect((await getMyProfile(t.prisma, U5, TEST_IMAGES)).galleryUrls).toEqual([GOOGLE_PHOTO, G2]);
+
+    expect((await putMyProfile(t.prisma, U5, body({ galleryUrls: [] }), TEST_IMAGES)).galleryUrls).toEqual([]);
+    const fresh = await putMyProfile(t.prisma, '00000000-0000-4000-8000-0000000000e6', body(), TEST_IMAGES);
+    expect(fresh.galleryUrls).toEqual([]);
   });
 
   it('profileVersion is updated_at in whole seconds (int4-safe)', () => {
