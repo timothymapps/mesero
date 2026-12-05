@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ShiftDto, StaffDto } from '@mesero/contracts';
 import {
+  positionLabel,
   createToBody,
   moveFollowUp,
   moveToPatch,
@@ -106,6 +107,19 @@ describe('toSchedulerShift', () => {
     const s = toSchedulerShift(shift({ staffId: null, status: 'PUBLISHED' }));
     expect(s.resourceId).toBeNull();
     expect(s.tone).toBe('open');
+  });
+
+  it('a custom position shows its own name; a standard position keeps the code label', () => {
+    const names = { 'pos-barista': 'Barista', [shift().positionId]: 'Mesero de salón' };
+    const custom = toSchedulerShift(shift({ positionId: 'pos-barista', positionCode: 'OTHER' }), { positionNames: names });
+    expect(custom.label).toBe('Barista');
+    const standard = toSchedulerShift(shift(), { positionNames: names });
+    expect(standard.label).toBe('Mesero/a');
+  });
+
+  it('a custom position with no known name falls back to the code label', () => {
+    const s = toSchedulerShift(shift({ positionId: 'pos-unknown', positionCode: 'OTHER' }), { positionNames: {} });
+    expect(s.label).toBe('Otro');
   });
 
   it('gig shift keeps its source in meta', () => {
@@ -251,5 +265,13 @@ describe('contract parity', () => {
     const { PatchShiftBody } = await import('@mesero/contracts');
     const body = resizeToPatch({ id: 'shf-1', version: 1, start: '2026-12-03T22:00:00.000Z', end: '2026-12-04T06:00:00.000Z' });
     expect(PatchShiftBody.safeParse(body).success).toBe(true);
+  });
+});
+
+describe('positionLabel (T1401)', () => {
+  it('uses the name only for a custom position', () => {
+    expect(positionLabel('OTHER', 'Barista')).toBe('Barista');
+    expect(positionLabel('OTHER', undefined)).toBe('Otro');
+    expect(positionLabel('SERVER', 'Mesero de salón')).toBe('Mesero/a');
   });
 });
