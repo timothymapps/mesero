@@ -3,6 +3,8 @@
 import { useActionState } from 'react';
 import type { NotificationPreferencesDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
 import { savePreferencesAction } from './actions';
 import { preferencesErrorMessage, type NotificationsResult } from './messages';
 import { minutesToTime } from './time';
@@ -18,39 +20,39 @@ export function PreferencesForm({ initial }: { initial: NotificationPreferencesD
       <input type="hidden" name="EMAIL" value={String(initial.channels.EMAIL)} />
 
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-base font-semibold text-gray-900">{copy.heading}</legend>
-        <label className="flex items-center gap-3 text-sm text-gray-800">
-          <input type="checkbox" role="switch" name="PUSH" defaultChecked={initial.channels.PUSH} className="h-4 w-4" />
+        <legend className="mb-2 text-base font-semibold text-foreground">{copy.heading}</legend>
+        <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
+          <input type="checkbox" role="switch" name="PUSH" defaultChecked={initial.channels.PUSH} className="size-5 accent-primary" />
           {copy.push}
         </label>
-        <label className="flex items-center gap-3 text-sm text-gray-800">
-          <input type="checkbox" role="switch" name="SMS" defaultChecked={initial.channels.SMS} className="h-4 w-4" />
+        <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
+          <input type="checkbox" role="switch" name="SMS" defaultChecked={initial.channels.SMS} className="size-5 accent-primary" />
           {copy.sms}
         </label>
-        {initial.smsOptedOut ? <p className="text-sm text-amber-800">{copy.smsOptedOut}</p> : null}
+        {initial.smsOptedOut ? <p className="text-sm font-medium text-foreground">{copy.smsOptedOut}</p> : null}
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-base font-semibold text-gray-900">{copy.quietHours}</legend>
-        <p className="text-sm text-gray-600">{copy.quietHelp}</p>
+        <legend className="mb-2 text-base font-semibold text-foreground">{copy.quietHours}</legend>
+        <p className="text-sm text-muted-foreground">{copy.quietHelp}</p>
         <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1 text-sm text-gray-800">
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {copy.quietFrom}
-            <input type="time" name="quietFrom" defaultValue={minutesToTime(initial.quietHours?.startMinute)} className="rounded-md border border-gray-300 px-2 py-1" />
+            <input type="time" name="quietFrom" defaultValue={minutesToTime(initial.quietHours?.startMinute)} className={`${controlClasses} sm:w-44`} />
           </label>
-          <label className="flex flex-col gap-1 text-sm text-gray-800">
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {copy.quietTo}
-            <input type="time" name="quietTo" defaultValue={minutesToTime(initial.quietHours?.endMinute)} className="rounded-md border border-gray-300 px-2 py-1" />
+            <input type="time" name="quietTo" defaultValue={minutesToTime(initial.quietHours?.endMinute)} className={`${controlClasses} sm:w-44`} />
           </label>
         </div>
       </fieldset>
 
       <div className="flex flex-col gap-2">
-        <button type="submit" disabled={pending} className="inline-flex self-start rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60">
+        <Button type="submit" disabled={pending} className="self-start">
           {pending ? copy.saving : copy.save}
-        </button>
+        </Button>
         {message ? (
-          <p role={state && !state.ok ? 'alert' : 'status'} className="text-sm text-gray-800">
+          <p role={state && !state.ok ? 'alert' : 'status'} className={state && !state.ok ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
             {message}
           </p>
         ) : null}

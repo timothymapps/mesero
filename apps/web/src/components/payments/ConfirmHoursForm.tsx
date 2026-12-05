@@ -5,12 +5,15 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
+import { cn } from 'lib/utils';
 import { formatDay, formatMoney, formatTime } from 'components/gigs/format';
 import { confirmHoursAction } from './actions';
 import { formatMinutes, payForMinutes, splitMinutes } from './format';
 
 const T = esPR.payments.confirm;
-const fieldClass = 'rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900';
+const fieldClass = controlClasses;
 
 export type ConfirmHoursFormProps = {
   restaurantId: string;
@@ -73,17 +76,17 @@ export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRate
   const payPreview = total === null ? '—' : formatMoney(payForMinutes(hourlyRateCents, total));
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
-      <p className="text-sm font-semibold text-gray-900">{`${T.shift}: ${formatDay(shiftEndAt)}`}</p>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-800 sm:max-w-md">
-        <dt className="text-gray-600">{T.rate}</dt>
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-panel border border-divider bg-surface p-4 shadow-soft">
+      <p className="text-sm font-semibold text-foreground">{`${T.shift}: ${formatDay(shiftEndAt)}`}</p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-foreground sm:max-w-md">
+        <dt className="text-muted-foreground">{T.rate}</dt>
         <dd>{`${formatMoney(hourlyRateCents)} ${esPR.common.perHour}`}</dd>
-        <dt className="text-gray-600">{T.proposed}</dt>
+        <dt className="text-muted-foreground">{T.proposed}</dt>
         <dd>{formatMinutes(proposedMinutes)}</dd>
       </dl>
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
           {T.hours}
           <input
             name="hours"
@@ -94,10 +97,10 @@ export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRate
             step={1}
             value={hours}
             onChange={(e) => setHours(e.target.value)}
-            className={`${fieldClass} w-20`}
+            className={cn(fieldClass, 'w-24')}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
           {T.minutes}
           <input
             name="minutes"
@@ -108,17 +111,17 @@ export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRate
             step={1}
             value={minutes}
             onChange={(e) => setMinutes(e.target.value)}
-            className={`${fieldClass} w-20`}
+            className={cn(fieldClass, 'w-24')}
           />
         </label>
-        <p className="text-sm text-gray-800">
+        <p className="text-sm text-foreground">
           {T.pay}: <span className="font-medium">{payPreview}</span>
         </p>
       </div>
 
       {changed ? (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`reason-${matchId}`} className="text-sm text-gray-700">
+          <label htmlFor={`reason-${matchId}`} className="text-sm font-semibold text-foreground">
             {T.reason}
           </label>
           <textarea
@@ -131,31 +134,27 @@ export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRate
             aria-describedby={`reason-hint-${matchId}`}
             className={fieldClass}
           />
-          <p id={`reason-hint-${matchId}`} className="text-xs text-gray-600">
+          <p id={`reason-hint-${matchId}`} className="text-sm text-muted-foreground">
             {T.reasonHint}
           </p>
         </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={pending}
-          className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-        >
+        <Button type="submit" disabled={pending}>
           {pending ? T.submitting : T.submit}
-        </button>
+        </Button>
         {autoConfirmAt ? (
-          <p className="text-xs text-gray-600">{T.autoConfirm.replace('{when}', `${formatDay(autoConfirmAt)}, ${formatTime(autoConfirmAt)}`)}</p>
+          <p className="text-sm text-muted-foreground">{T.autoConfirm.replace('{when}', `${formatDay(autoConfirmAt)}, ${formatTime(autoConfirmAt)}`)}</p>
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}
       {saved && !error ? (
-        <p role="status" className="text-sm text-gray-800">
+        <p role="status" className="text-sm text-foreground">
           {T.confirmed}
         </p>
       ) : null}

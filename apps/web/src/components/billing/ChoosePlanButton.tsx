@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { startCheckout } from '../../actions/billing';
 import type { Tier } from '../../server/billing/plans';
 import { billingErrorMessage } from './messages';
@@ -35,16 +36,11 @@ export function ChoosePlanButton({ restaurantId, tier }: ChoosePlanButtonProps) 
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={pending}
-        className="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-60"
-      >
+      <Button type="button" onClick={onClick} disabled={pending} className="self-start">
         {pending ? esPR.billing.choosing : esPR.billing.choose}
-      </button>
+      </Button>
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

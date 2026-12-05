@@ -32,7 +32,7 @@ export function CardForm({ restaurantId, hasCard }: { restaurantId: string; hasC
 
   if (pk === null) {
     return (
-      <p role="status" className="text-sm text-gray-700">
+      <p role="status" className="text-sm text-foreground">
         {esPR.payments.cardUnavailable}
       </p>
     );

@@ -95,11 +95,11 @@ export function InviteCreator({ restaurantId }: InviteCreatorProps) {
             <button
               type="button"
               onClick={copyLink}
-              className="rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-900"
+              className={buttonVariants({ variant: 'outline' })}
             >
               {esPR.owner.invites.copy}
             </button>
-            {copied ? <span className="text-sm text-green-700">{esPR.owner.invites.copied}</span> : null}
+            {copied ? <span className="text-sm font-medium text-foreground">{esPR.owner.invites.copied}</span> : null}
           </div>
         </div>
       ) : null}

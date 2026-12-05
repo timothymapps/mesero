@@ -3,6 +3,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { Button } from 'components/ui/button';
 import { removeProfilePhoto, applyGooglePhoto, uploadProfilePhoto, type ProfileResult } from './actions';
 
 /** Same limits as the server (server/uploads/image.ts); checked here only to answer early. */
@@ -70,14 +71,14 @@ export function PhotoSection({ photoUrl, name, googlePhotoAvailable, uploadsEnab
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="profile-photo-title">
-      <h2 id="profile-photo-title" className="text-base font-semibold text-gray-900">
+      <h2 id="profile-photo-title" className="text-base font-semibold text-foreground">
         {P.photoTitle}
       </h2>
       <div className="flex flex-wrap items-center gap-4">
         <Avatar src={photo} name={name} size={64} />
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-gray-500">{photo ? P.photoHelp : P.photoNone}</p>
-          <p className="text-xs text-gray-500">{uploadsEnabled ? P.uploadHelp : P.errors.UPLOADS_DISABLED}</p>
+          <p className="text-sm text-muted-foreground">{photo ? P.photoHelp : P.photoNone}</p>
+          <p className="text-sm text-muted-foreground">{uploadsEnabled ? P.uploadHelp : P.errors.UPLOADS_DISABLED}</p>
           <div className="flex flex-wrap gap-2">
             <input
               ref={fileInput}
@@ -89,49 +90,34 @@ export function PhotoSection({ photoUrl, name, googlePhotoAvailable, uploadsEnab
               data-testid="photo-file"
               onChange={onFile}
             />
-            <button
-              type="button"
-              disabled={pending || !uploadsEnabled}
-              onClick={() => fileInput.current?.click()}
-              className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-            >
+            <Button type="button" disabled={pending || !uploadsEnabled} onClick={() => fileInput.current?.click()}>
               {P.uploadPhoto}
-            </button>
+            </Button>
             {googlePhotoAvailable ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(applyGooglePhoto, P.photoUpdated)}
-                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-60"
-              >
+              <Button type="button" variant="outline" disabled={pending} onClick={() => run(applyGooglePhoto, P.photoUpdated)}>
                 {P.applyGooglePhoto}
-              </button>
+              </Button>
             ) : null}
             {photo ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(removeProfilePhoto, P.photoRemoved)}
-                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-60"
-              >
+              <Button type="button" variant="destructive" disabled={pending} onClick={() => run(removeProfilePhoto, P.photoRemoved)}>
                 {P.removePhoto}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
       </div>
       {pending ? (
-        <p role="status" className="text-sm text-gray-600">
+        <p role="status" className="text-sm text-muted-foreground">
           {P.photoWorking}
         </p>
       ) : null}
       {status && !pending ? (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm font-medium text-foreground">
           {status}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

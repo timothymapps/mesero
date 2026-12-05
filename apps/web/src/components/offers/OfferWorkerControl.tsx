@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
 import { createOfferAction } from './owner-actions';
 import { resultMessage } from './messages';
 
@@ -24,17 +26,17 @@ export function OfferWorkerControl({
   const copy = esPR.offers.offerForm;
   const message = resultMessage(state);
   return (
-    <form action={dispatch} className="flex flex-col gap-2 border-t border-gray-100 pt-3">
+    <form action={dispatch} className="flex flex-col gap-2 border-t border-divider pt-3">
       <input type="hidden" name="restaurantId" value={restaurantId} />
       <input type="hidden" name="workerUserId" value={workerUserId} />
-      <h3 className="text-sm font-medium text-gray-900">{copy.label}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{copy.label}</h3>
       {postings.length === 0 ? (
-        <p className="text-sm text-gray-600">{copy.noPostings}</p>
+        <p className="text-sm text-muted-foreground">{copy.noPostings}</p>
       ) : (
         <>
-          <label className="flex flex-col gap-1 text-sm text-gray-700">
+          <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
             {copy.select}
-            <select name="postingId" required className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900" defaultValue={postings[0]?.id}>
+            <select name="postingId" required className={controlClasses} defaultValue={postings[0]?.id}>
               {postings.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
@@ -42,17 +44,13 @@ export function OfferWorkerControl({
               ))}
             </select>
           </label>
-          <button
-            type="submit"
-            disabled={pending}
-            className="self-start rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-          >
+          <Button type="submit" disabled={pending} className="self-start">
             {pending ? copy.pending : copy.submit}
-          </button>
+          </Button>
         </>
       )}
       {message ? (
-        <p role={state && !state.ok ? 'alert' : 'status'} className="text-sm text-gray-800">
+        <p role={state && !state.ok ? 'alert' : 'status'} className={state && !state.ok ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
       ) : null}

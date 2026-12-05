@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { Input } from 'components/ui/input';
 import { deleteImport, importIcs } from './actions';
 import { meErrorMessage } from './messages';
 
@@ -62,43 +64,33 @@ export function IcsUploadForm() {
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-base font-semibold text-gray-900">{esPR.me.calendar.title}</h2>
-      <p className="text-sm text-gray-700">{esPR.me.calendar.privacy}</p>
+      <h2 className="text-base font-semibold text-foreground">{esPR.me.calendar.title}</h2>
+      <p className="text-sm text-muted-foreground">{esPR.me.calendar.privacy}</p>
       <form className="flex flex-col gap-3" onSubmit={onSubmit} noValidate>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
           {esPR.me.calendar.fileLabel}
-          <input
+          <Input
             type="file"
             accept=".ics,text/calendar"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-sm"
           />
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            disabled={pending}
-            className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white disabled:opacity-60"
-          >
+          <Button type="submit" disabled={pending}>
             {pending ? esPR.me.calendar.uploading : esPR.me.calendar.upload}
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onDelete}
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60"
-          >
+          </Button>
+          <Button type="button" variant="destructive" disabled={pending} onClick={onDelete}>
             {esPR.me.calendar.deleteImport}
-          </button>
+          </Button>
         </div>
       </form>
       {done ? (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm font-medium text-foreground">
           {esPR.me.calendar.uploaded} {esPR.me.calendar.blockCount}: {done.blockCount}
         </p>
       ) : null}
-      {message ? <p role="status" className="text-sm text-green-700">{message}</p> : null}
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {message ? <p role="status" className="text-sm font-medium text-foreground">{message}</p> : null}
+      {error ? <p role="alert" className="text-sm font-medium text-destructive">{error}</p> : null}
     </section>
   );
 }

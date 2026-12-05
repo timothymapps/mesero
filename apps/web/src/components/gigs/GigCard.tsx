@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { buttonVariants } from 'components/ui/button';
 import { visibleImageUrl } from '../../server/uploads/urls';
 import { formatMoney, formatWindow } from './format';
 import { TipBadge } from './TipBadge';
@@ -54,7 +55,7 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
         {applySlot ?? (
           <Link
             href={applyHref(gig.id, signedIn)}
-            className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700"
+            className={buttonVariants()}
           >
             {copy.apply}
           </Link>

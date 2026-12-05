@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { applyToPostingAction } from './worker-actions';
 import { resultMessage } from './messages';
 
@@ -15,20 +16,16 @@ export function ApplyButton({ postingId }: { postingId: string }) {
   return (
     <form action={dispatch} className="flex flex-col gap-2">
       <input type="hidden" name="postingId" value={postingId} />
-      <button
-        type="submit"
-        disabled={pending || state?.ok === true}
-        className="inline-flex self-start rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending || state?.ok === true} className="self-start">
         {pending ? copy.pending : copy.submit}
-      </button>
+      </Button>
       {message ? (
-        <p role={state && !state.ok ? 'alert' : 'status'} className="text-sm text-gray-800">
+        <p role={state && !state.ok ? 'alert' : 'status'} className={state && !state.ok ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
       ) : null}
       {needsProfile ? (
-        <Link href="/me/profile" className="text-sm underline">
+        <Link href="/me/profile" className="text-sm font-semibold text-primary underline underline-offset-4">
           {copy.createProfile}
         </Link>
       ) : null}

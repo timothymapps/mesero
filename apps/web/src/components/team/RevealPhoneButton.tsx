@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { buttonVariants } from 'components/ui/button';
 import { revealPhoneAction } from '../../actions/contact';
 
 type RevealPhoneButtonProps = { restaurantId: string; workerUserId: string };
@@ -45,7 +46,7 @@ export function RevealPhoneButton({ restaurantId, workerUserId }: RevealPhoneBut
       type="button"
       onClick={onClick}
       disabled={pending}
-      className="rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60"
+      className={buttonVariants({ variant: 'outline' })}
     >
       {pending ? esPR.team.actions.revealing : esPR.team.actions.reveal}
     </button>
