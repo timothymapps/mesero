@@ -131,6 +131,20 @@ describe('PositionDto from a workforce deployed before T1000', () => {
   });
 });
 
+describe('OfferDto match (T1301)', () => {
+  const offer = { id, postingId: id, kind: 'APPLICATION', restaurantId: id, workerUserId: id, status: 'ACCEPTED_BY_RESTAURANT', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: T1 };
+  it('carries the failed match and its reason code', () => {
+    const out = c.parseOut(c.OfferDto, { ...offer, match: { status: 'FAILED', failureReason: 'WORKER_BUSY' } });
+    expect(out.match).toEqual({ status: 'FAILED', failureReason: 'WORKER_BUSY' });
+  });
+  it('reads a response from a Marketplace deployed before T1301 as no match', () => {
+    expect(c.OfferDto.parse(offer).match).toBeNull();
+  });
+  it('rejects a match status outside the enum', () => {
+    expect(c.OfferDto.safeParse({ ...offer, match: { status: 'LOST', failureReason: null } }).success).toBe(false);
+  });
+});
+
 describe('RankedPostingDto mismatches (T1306)', () => {
   const posting = { id, restaurant, positionCode: 'BARTENDER', startAt: T0, endAt: T1, hourlyRateCents: 1500, estimatedPayCents: 6000, tipPolicy: 'POOLED', tipNote: null, note: null, status: 'OPEN', score: 0.5, reasons: ['matching.reason.available'] };
   it('carries the preference misses as dictionary keys', () => {

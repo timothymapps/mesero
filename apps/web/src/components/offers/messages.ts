@@ -1,6 +1,6 @@
 // Spanish copy for offer, application and posting actions (T610). Pure: safe to import from client components.
 // Actions return codes only; raw service text is never shown.
-import type { MatchStatus } from '@mesero/contracts';
+import type { MatchStatus, OfferMatchDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 
 export type ResultKey = 'posted' | 'cancelled' | 'accepted' | 'declined' | 'applied' | 'offered';
@@ -17,6 +17,18 @@ export function matchMessage(status: MatchStatus, matchReason?: string): string 
   if (status === 'RESERVING') return T.match.RESERVING;
   if (status === 'FAILED') return matchReason === 'WORKER_BUSY' ? T.match.FAILED_BUSY : T.match.FAILED;
   return null;
+}
+
+/**
+ * The line for an offer or application whose match FAILED (T1301): WORKER_BUSY gets the specific copy for the
+ * audience, any other reason the generic one. Null when there is no failed match, so the card keeps its status.
+ * Only reason codes are read; nothing from the service is shown as text.
+ */
+export function assignFailureMessage(match: OfferMatchDto | null | undefined, audience: 'owner' | 'worker'): string | null {
+  if (!match || match.status !== 'FAILED') return null;
+  const copy = T.assign;
+  if (match.failureReason === 'WORKER_BUSY') return copy[audience].WORKER_BUSY;
+  return copy.generic;
 }
 
 export function postingErrorMessage(code: string): string {

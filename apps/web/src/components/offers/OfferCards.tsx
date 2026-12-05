@@ -6,6 +6,7 @@ import { WorkerIdentity } from 'components/common/WorkerIdentity';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatDay, formatMoney, formatTime, formatWindow } from 'components/gigs/format';
 import { OfferResponseButtons } from './OfferResponseButtons';
+import { assignFailureMessage } from './messages';
 
 const T = esPR.offers;
 
@@ -35,7 +36,7 @@ export function RestaurantOfferCard({ offer, posting, restaurantId }: { offer: O
       <div>
         <TipBadge policy={offer.tipPolicy} />
       </div>
-      <p className="text-sm text-gray-700">{T.offerStatus[offer.status]}</p>
+      <p className="text-sm text-gray-700">{assignFailureMessage(offer.match, 'owner') ?? T.offerStatus[offer.status]}</p>
       {canAnswer ? <OfferResponseButtons variant="owner" offerId={offer.id} restaurantId={restaurantId} /> : null}
     </article>
   );
@@ -49,7 +50,7 @@ export function WorkerOfferCard({ offer }: { offer: OfferDto }) {
     <article className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-gray-900">{offer.kind === 'OFFER' ? T.worker.offerTitle : T.kind.APPLICATION}</h3>
-        <span className="text-xs font-medium text-gray-600">{T.offerStatus[offer.status]}</span>
+        <span className="text-xs font-medium text-gray-600">{assignFailureMessage(offer.match, 'worker') ?? T.offerStatus[offer.status]}</span>
       </header>
       <p className="text-sm font-semibold text-gray-900">{`${formatMoney(offer.hourlyRateCents)}${esPR.gigs.perHour}`}</p>
       <div>

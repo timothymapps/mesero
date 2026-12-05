@@ -189,6 +189,20 @@ run('offers and matches (real Postgres)', () => {
     expect((await respondToOffer(deps, owner, a.id, { action: 'ACCEPT' })).match?.status).toBe('CONFIRMED');
   });
 
+  it('T1301: the offer reads its FAILED match (WORKER_BUSY) on both sides; the posting stays OPEN for the next answer', async () => {
+    shared.busy.add(W1);
+    const o = await offerTo(W1);
+    await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    const forOwner = (await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES)).find((x) => x.id === o.id);
+    expect(forOwner).toMatchObject({ status: 'ACCEPTED_BY_WORKER', match: { status: 'FAILED', failureReason: 'WORKER_BUSY' } });
+    const forWorker = (await listOffers(t.prisma, worker(W1), { role: 'worker' }, TEST_IMAGES)).find((x) => x.id === o.id);
+    expect(forWorker).toMatchObject({ match: { status: 'FAILED', failureReason: 'WORKER_BUSY' }, worker: null });
+    expect((await t.query('SELECT status FROM posting')).rows).toEqual([{ status: 'OPEN' }]);
+    // An offer nobody has accepted yet carries no match.
+    const pending = await offerTo(W2);
+    expect((await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES)).find((x) => x.id === pending.id)?.match).toBeNull();
+  });
+
   it('Workforce outage → RESERVING; the retry cron confirms with the same key', async () => {
     const o = await offerTo(W1);
     shared.down = true;

@@ -160,6 +160,15 @@ export const RankedPostingDto = PostingDto.extend({
 export const CreateOfferBody = z.object({ postingId: Id, workerUserId: Id, message: Message.optional() });
 export const CreateApplicationBody = z.object({ postingId: Id, message: Message.optional() });
 export const RespondOfferBody = z.object({ action: z.enum(['ACCEPT', 'DECLINE']) });
+/**
+ * The match an accepted offer produced (T1301), so the owner's card and the worker's "Mis solicitudes" can say the
+ * shift could not be assigned. `failureReason` is a code (WORKER_BUSY | SHIFT_UNAVAILABLE | SHIFT_TAKEN), never free
+ * text; a FAILED match means the posting reopened. Null when the offer has no match (yet, or it was declined).
+ */
+export const OfferMatchDto = z.object({
+  status: MatchStatus,
+  failureReason: z.string().max(200).nullable(),
+});
 export const OfferDto = z.object({
   id: Id,
   postingId: Id,
@@ -173,6 +182,8 @@ export const OfferDto = z.object({
   expiresAt: IsoDateTime,
   /** Restaurant side only; null for the worker, or when the worker has no profile. Default keeps old producers valid. */
   worker: WorkerSummaryDto.nullable().default(null),
+  /** The match this offer produced (T1301). Default keeps responses from a Marketplace that predates the field valid. */
+  match: OfferMatchDto.nullable().default(null),
 });
 export const ListOffersQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: OfferStatus.optional() });
 
@@ -247,6 +258,7 @@ export type CreatePostingBody = z.infer<typeof CreatePostingBody>;
 export type SearchWorkersQuery = z.infer<typeof SearchWorkersQuery>;
 export type WorkerVisibilityQuery = z.infer<typeof WorkerVisibilityQuery>;
 export type WorkerVisibilityDto = z.infer<typeof WorkerVisibilityDto>;
+export type OfferMatchDto = z.infer<typeof OfferMatchDto>;
 export type OfferDto = z.infer<typeof OfferDto>;
 export type MatchDto = z.infer<typeof MatchDto>;
 export type RespondOfferResult = z.infer<typeof RespondOfferResult>;
