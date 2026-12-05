@@ -996,12 +996,52 @@ Owner requests after DEMO2. Each card is independent.
 - **Depends on:** T1501 (one step shows it); T1500 optional (the location step is skipped if not merged)
 - **Files:** `DEMO3.md` (new), `scripts/demo/setup.mjs` (a `--demo3` seed), `scripts/demo/workers.mjs` if needed
 - **Steps:**
-  1. **Seed** (demo DB only, same guards as setup): La Placita with ~8 staff across Mesero/a, Bartender, Cocinero/a, Ayudante de mesa, Anfitrión; each with availability shared with La Placita (some partial, one with a day off); **last week fully scheduled and published** (so "Copiar semana anterior" has something to copy); one staff member with a gig booked elsewhere that overlaps a La Placita slot (to show a conflict).
+  1. **Seed** (demo DB only, same guards as setup): La Placita with ~8 staff across Mesero/a, Bartender, Cocinero/a, Ayudante de mesa, Anfitrión; each with availability shared with La Placita (some partial, one with a day off), the same for the current and the next week (weekly rules); **last week fully scheduled and published** (so "Copiar semana anterior" has something to copy); one staff member with a gig booked elsewhere that overlaps a La Placita slot (to show a conflict).
   2. **Script**, owner-first, focused on Horario: empty week → "Copiar semana anterior" → review by role filter → fix a conflict and an availability clash → "Vista por horas": drag to create, move, resize, drag an open shift onto a person → "Publicar semana" (Pendiente → Confirmado/Abierto; staff notified) → staff side: Mis turnos, Calendario (and the calendar feed subscription) → a staff member can't make it → the shift goes to "Sin asignar" → "Cubrir turnos" (open shifts) → post it as a gig → a gig worker applies (and a busy one gets "Ya tienes un turno a esa hora", T1501) → accept → the Gigs row on the board → "Horas": the week's hours by person, then Pagos for the gig.
   3. Tracker like DEMO2 (status key, run log), and each step lists what to look for. Note gaps found while writing it as M16 candidates rather than fixing them in this card.
 - **Verify:** `setup.mjs --demo3 --dry-run` prints what it would create and refuses a non-demo database; a dry read-through of DEMO3.md against the running app (the owner does the recording).
 
+### T1503 · HAIKU · Schedule up to 3 months ahead
+- **Depends on:** —
+- **Files:** `packages/contracts/src/api/workforce.ts` (shift create/patch), `apps/workforce/src/server/shifts/service.ts` (create, move, copy week), `apps/marketplace/src/domain/postings/**` (gig postings), `apps/calendar/src/server/availability/service.ts` (`PUBLISH_HORIZON_DAYS`), `apps/web/src/components/schedule/**` (week navigation, editor), `packages/ui/src/i18n/es-PR.ts`
+- **Steps:** today there is no limit: a shift or gig can be created years ahead. Owner decision (2026-12-05): at most **3 months** forward. A shift or posting may not start after the end of the day 3 calendar months from today (Puerto Rico time). Enforced in Workforce (create, move, resize, copy previous week: shifts past the limit are skipped and counted) and Marketplace (postings); 422 `BEYOND_HORIZON` with "Solo puedes programar hasta 3 meses por adelantado." The week navigation stops at the last week inside the limit and the editor's date picker has a `max`. Calendar's `PUBLISH_HORIZON_DAYS` goes from 60 to 93 so availability is known for the whole range. Existing rows beyond the limit are left alone.
+- **Verify:** contract/service tests at the boundary (last allowed day ok, next day refused, PR midnight), copy-week skips and reports, posting refused, calendar publishes 93 days, week nav test.
+
 **Done when:** a booked worker can find the restaurant, a busy worker is told before applying, and DEMO3 is ready to record.
+
+
+## M16 — Scheduling assistant in Horario (2026-12-05)
+
+Today the matching engine only works for gigs: it ranks gig workers for a posting ("Buscar personal") and gigs for a
+worker ("Trabajos para ti"). Horario shows no availability, time off or conflicts while planning, and suggests no one
+for a shift; a save is refused only when the person already has an overlapping shift. Owner request: recommend
+placing shifts from employees' (and gig workers') availability and preferences.
+
+### T1600 · OPUS · Availability, time off and conflicts on the board
+- **Depends on:** T1503 (horizon), not strictly
+- **Files:** `apps/web/src/server/schedule/**` (week loader), `apps/calendar/src/**` (owner read of shared availability for the restaurant's staff, if no route exists), `apps/workforce/src/server/time-off/**`, `apps/web/src/components/schedule/{adapter.ts,board/**}`, `packages/scheduler-ui/src/**` (cell shading, conflict reason), `packages/ui/src/i18n/es-PR.ts`
+- **Steps:** the board loads, for the visible week, each staff member's availability *shared with this restaurant* and their approved time off. Cells shade the hours a person is available (subtle, not color-only: a text cue on focus/hover). A shift is marked **conflict** with a reason when it is outside the person's availability ("Fuera de su disponibilidad"), on approved time off ("Tiene el día libre aprobado"), or overlaps something else they have ("Ya tiene un turno a esa hora"). Conflicts warn, they don't block (the owner decides); "Publicar semana" lists the conflicts before publishing. Staff who never shared availability show "Sin disponibilidad compartida" and no shading. Only shared data is shown (privacy: no other restaurant names or times, just "ocupado").
+- **Verify:** loader test (shared only; unshared → none), adapter tests per conflict reason, board test (shading + reason text, a11y), publish-with-conflicts test, E38 green.
+
+### T1601 · OPUS · Suggested people in the shift editor
+- **Depends on:** T1600
+- **Files:** `packages/matching/src/**` (new pure `rankStaff`), `apps/web/src/components/schedule/board/{ShiftEditor.tsx,editor.ts}`, `apps/web/src/server/schedule/**`
+- **Steps:** when the owner creates or edits a shift (or opens an open shift), the editor shows **Sugeridos**: active staff ranked for that slot. Hard: has the position (or no position yet), not on time off, not busy at that time. Soft, shown as reasons: availability covers the slot, hours already scheduled that week (fewest first; over their weekly maximum flagged), preferred days/times/shift length when the person has a worker profile, rest gap since their last shift. One click assigns. After staff, "Publicar como gig" with the top gig workers from the existing FILL_GAPS ranking (`/fill-gaps`). Reasons reuse the T1306 wording style ("Disponible", "12 h esta semana", "Fuera de su horario preferido").
+- **Verify:** engine tests for `rankStaff` (each hard rule excludes, each soft rule orders and explains, ties stable), editor component test (list, reasons, assign), no data from other restaurants in the reasons.
+
+### T1602 · OPUS · "Sugerir semana": fill the open shifts in one go
+- **Depends on:** T1601
+- **Files:** `apps/web/src/components/schedule/**` (toolbar action, preview dialog), `apps/web/src/components/schedule/board/actions.ts`, `packages/matching/src/**`
+- **Steps:** a toolbar action proposes a person for every unassigned shift of the week, using `rankStaff` and spreading hours fairly (greedy by hardest-to-fill shift first; never over a weekly maximum; no overlaps within the proposal). A preview lists each shift → person with the reason, plus the shifts nobody fits ("Nadie disponible: publícalo como gig"). The owner unticks any row and applies; applied shifts stay **Pendiente** (draft) until "Publicar semana". Nothing is assigned without the preview.
+- **Verify:** engine test on a seeded week (fair spread, no overlaps, caps respected, unfillable listed), action test (applies only ticked rows, drafts only), board test for the dialog.
+
+### T1603 · HAIKU · DEMO3 addendum for the assistant
+- **Depends on:** T1502, T1600–T1602
+- **Files:** `DEMO3.md`
+- **Steps:** add the assistant to the DEMO3 script after "Copiar semana anterior": conflicts shown on the copied week, fix one with Sugeridos, "Sugerir semana" for the remaining open shifts, the unfillable one goes to Cubrir turnos. Mark these steps as needing M16.
+- **Verify:** read-through against the running app.
+
+**Done when:** an owner can plan a week in Horario seeing who is available, with conflicts flagged and people suggested for each shift.
 
 ---
 
