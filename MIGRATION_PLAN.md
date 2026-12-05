@@ -1007,6 +1007,18 @@ Owner requests after DEMO2. Each card is independent.
 - **Steps:** today there is no limit: a shift or gig can be created years ahead. Owner decision (2026-12-05): at most **3 months** forward. A shift or posting may not start after the end of the day 3 calendar months from today (Puerto Rico time). Enforced in Workforce (create, move, resize, copy previous week: shifts past the limit are skipped and counted) and Marketplace (postings); 422 `BEYOND_HORIZON` with "Solo puedes programar hasta 3 meses por adelantado." The week navigation stops at the last week inside the limit and the editor's date picker has a `max`. Calendar's `PUBLISH_HORIZON_DAYS` goes from 60 to 93 so availability is known for the whole range. Existing rows beyond the limit are left alone.
 - **Verify:** contract/service tests at the boundary (last allowed day ok, next day refused, PR midnight), copy-week skips and reports, posting refused, calendar publishes 93 days, week nav test.
 
+### T1504 · HAIKU · Horario fixes found while writing DEMO3
+- **Depends on:** —
+- **Files:** `apps/workforce/src/server/shifts/**`, `apps/notifications/src/**` (shift events), `apps/web/src/components/schedule/**`, `apps/web/src/components/me/**` (Mis turnos), `packages/ui/src/i18n/es-PR.ts`, `scripts/demo/workers.mjs`, `DEMO.md`
+- **Steps:** from DEMO3 §4: (1) unassigning a shift must notify the person removed (today `shift.changed` is emitted with the person already gone); (2) drafts must not reach staff before "Publicar semana": no `workforce.shift.assigned` notification for a draft, Mis turnos hides drafts (Calendar may still hold the time); (3) "Copiar semana anterior" skips days already past and reports them; (4) one set of position labels: `POSITION_LABELS` and the schedule's position names agree ("Ayudante de mesa", "Anfitrión/a", "Mesero/a"); (5) `workers.mjs`/DEMO.md weekday comments match Calendar (0 = lunes). Verify each before fixing; note any that turn out to be wrong.
+- **Verify:** service/consumer tests per item (removed person notified; draft → no notification, publish → one; copy skips past days with a count), label test, E38 green.
+
+### T1505 · OPUS · Open shift → gig, time off and swaps in the web app, gigs in Mis turnos
+- **Depends on:** T1600 (time off on the board) for item 2's board part
+- **Files:** `apps/web/src/components/schedule/**`, `apps/web/src/components/fill-gaps/**`, `apps/marketplace/src/domain/postings/**`, `apps/workforce/src/server/{time-off,swaps}/**` (APIs exist), `apps/web/src/app/(dashboard)/me/**`, contracts, es-PR
+- **Steps:** (1) "Publicar como gig" on an open schedule shift: creates the posting for that exact shift (no second GIG shift; the open shift becomes the gig's shift, or is closed when the gig is booked), and Cubrir turnos ranks people for open schedule shifts too; (2) web UI for time off (staff request, owner approves/denies) and shift swaps, on the existing Workforce APIs; (3) booked gigs appear in Mis turnos next to membership shifts, with a "Gig" badge.
+- **Verify:** action and route tests for each flow, E-row for open shift → gig, DEMO.md §3 D2 recordable.
+
 **Done when:** a booked worker can find the restaurant, a busy worker is told before applying, and DEMO3 is ready to record.
 
 
