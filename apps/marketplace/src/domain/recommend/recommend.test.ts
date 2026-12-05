@@ -19,7 +19,7 @@ const W5 = '00000000-0000-4000-8000-0000000000e5'; // blocked by R
 const W6 = '00000000-0000-4000-8000-0000000000e6'; // no availability row for R (only R2)
 const W7 = '00000000-0000-4000-8000-0000000000e7'; // Calendar says busy
 const W8 = '00000000-0000-4000-8000-0000000000e8'; // already has an offer on the posting
-const W10 = '00000000-0000-4000-8000-0000000000ea'; // no availability rows at all
+const W10 = '00000000-0000-4000-8000-0000000000ea'; // no availability rows at all (unless a test adds an own row)
 const W9 = '00000000-0000-4000-8000-0000000000e9'; // availability ends before the gap
 
 const NOW = new Date('2027-03-01T12:00:00.000Z');
@@ -82,10 +82,13 @@ run('recommendations (real Postgres)', () => {
 
   const share = (userId: string, restaurantId: string, windows: unknown) =>
     t.prisma.workerAvailability.create({ data: { userId, restaurantId, windows: windows as object[], version: 1 } });
+  /** The worker's own windows (T1400), shared with nobody. */
+  const ownAvailability = (userId: string, windows: unknown) =>
+    t.prisma.workerOwnAvailability.create({ data: { userId, windows: windows as object[], version: 1 } });
 
   beforeEach(async () => {
     await t.query(
-      'DELETE FROM recommendation; DELETE FROM match; DELETE FROM offer; DELETE FROM posting; DELETE FROM restaurant_public; DELETE FROM worker_profile; DELETE FROM block; DELETE FROM worker_availability',
+      'DELETE FROM recommendation; DELETE FROM match; DELETE FROM offer; DELETE FROM posting; DELETE FROM restaurant_public; DELETE FROM worker_profile; DELETE FROM block; DELETE FROM worker_availability; DELETE FROM worker_own_availability',
     );
     await t.prisma.restaurantPublic.create({
       data: { restaurantId: R, name: 'La Placita', slug: 'la-placita', townCode: 'SAN_JUAN', tipPolicy: 'POOLED', isListed: true, version: 1, ratingAvg: 4.6, ratingCount: 10 },
@@ -161,6 +164,15 @@ run('recommendations (real Postgres)', () => {
       await expect(recommendForGap(deps(), owner, past)).rejects.toMatchObject({ code: 'CONFLICT' });
     });
 
+    it('ignores the worker’s own (unshared) availability: only rows shared with the restaurant count (T1400)', async () => {
+      // W10 has own windows covering the gap but shared nothing; W6 shared only with R2 and has own windows too.
+      await addWorker(W10);
+      await ownAvailability(W10, WIN);
+      await ownAvailability(W6, WIN);
+      const out = await recommendForGap(deps(), owner, postingId);
+      expect(out.map((c) => c.userId)).toEqual([W1, W2, W7]);
+    });
+
     it('a Calendar-busy worker is excluded', async () => {
       const busy: BusyPair[] = [{ userId: W1, startAt: new Date(START), endAt: new Date(END) }];
       const out = await recommendForGap(deps(new FakeOccupancy(busy)), owner, postingId);
@@ -219,6 +231,43 @@ run('recommendations (real Postgres)', () => {
       await addWorker(W10);
       const out = await recommendForMe(deps(), { userId: W10, tenantId: undefined, scopes: ['profile:read'] });
       expect(out.map((p) => p.id)).toEqual([postingId]);
+    });
+
+    describe('own availability (T1400)', () => {
+      // Fri–Sun 4 PM–midnight Puerto Rico (UTC-4), shared with nobody: Fri Mar 5, Sat Mar 6, Sun Mar 7.
+      const EVENINGS = [
+        { startAt: '2027-03-05T20:00:00.000Z', endAt: '2027-03-06T04:00:00.000Z' },
+        { startAt: '2027-03-06T20:00:00.000Z', endAt: '2027-03-07T04:00:00.000Z' },
+        { startAt: '2027-03-07T20:00:00.000Z', endAt: '2027-03-08T04:00:00.000Z' },
+      ];
+      const me: RecommendActor = { userId: W10, tenantId: undefined, scopes: ['profile:read'] };
+
+      it('a worker with no team: a gig outside their own windows gets `schedule`, one inside does not', async () => {
+        await addWorker(W10);
+        await ownAvailability(W10, EVENINGS);
+        const morning = await addPosting({ startAt: '2027-03-06T15:00:00.000Z', endAt: '2027-03-06T19:00:00.000Z' }); // Sat 11 AM–3 PM
+        const out = await recommendForMe(deps(), me);
+        const byId = new Map(out.map((p) => [p.id, p]));
+        expect(byId.get(postingId)!.mismatches).toEqual([]); // Fri 6–11 PM
+        expect(byId.get(morning)!.mismatches).toEqual(['matching.mismatch.schedule']);
+        expect(out.map((p) => p.id)).toEqual([postingId, morning]);
+      });
+
+      it('the own row counts instead of the shared rows', async () => {
+        // W1 shared WIN (covers the main posting) but their own windows now end before it.
+        await ownAvailability(W1, SHORT_WIN);
+        const out = await recommendForMe(deps(), { userId: W1, tenantId: undefined, scopes: ['profile:read'] });
+        expect(out.find((p) => p.id === postingId)!.mismatches).toEqual(['matching.mismatch.schedule']);
+      });
+
+      it('an own row with no windows means no availability: nothing is flagged', async () => {
+        await addWorker(W10);
+        await ownAvailability(W10, []);
+        const morning = await addPosting({ startAt: '2027-03-06T15:00:00.000Z', endAt: '2027-03-06T19:00:00.000Z' });
+        const out = await recommendForMe(deps(), me);
+        expect(out.map((p) => p.id).sort()).toEqual([postingId, morning].sort());
+        expect(out.map((p) => p.mismatches)).toEqual([[], []]);
+      });
     });
 
     it('a worker blocked by the restaurant sees none of its postings', async () => {

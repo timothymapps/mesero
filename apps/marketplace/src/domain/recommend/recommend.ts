@@ -2,7 +2,8 @@
 //   FILL_GAPS    (restaurant side) workers for one of the restaurant's open postings, mode FILL_GAPS.
 //   PREFERENCES  (worker side) open postings for the caller, mode PREFERENCES. A posting that misses one of the
 //                worker's preferences is kept and flagged with `mismatches` (T1306); only blocked, busy and
-//                rest-gap postings are hidden.
+//                rest-gap postings are hidden. Availability here is the worker's own (WorkerOwnAvailability, T1400),
+//                shared or not; FILL_GAPS reads only the rows shared with the posting's restaurant.
 // Candidates are pre-filtered with the cheap hard filters, then Calendar is asked once per request for the free/busy
 // of the pairs that survive. If Calendar cannot answer, nothing is claimed: the request fails with UNAVAILABLE.
 // The nightly refresh fills the `recommendation` cache for FILL_GAPS (one transaction per posting).
@@ -236,7 +237,8 @@ export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor)
   })) as PostingRow[];
   if (postings.length === 0) return [];
 
-  const [availability, blocks] = await Promise.all([
+  const [own, availability, blocks] = await Promise.all([
+    deps.prisma.workerOwnAvailability.findUnique({ where: { userId: actor.userId }, select: { windows: true } }),
     deps.prisma.workerAvailability.findMany({ where: { userId: actor.userId }, select: { windows: true } }),
     deps.prisma.block.findMany({
       where: { userId: actor.userId, restaurantId: { in: [...new Set(postings.map((p) => p.restaurantId))] } },
@@ -244,10 +246,19 @@ export async function recommendForMe(deps: RecommendDeps, actor: RecommendActor)
     }),
   ]);
   const blocked = new Set(blocks.map((b) => b.restaurantId));
-  // The worker asks for themselves: the union of every availability row they shared. With no rows at all, the
-  // gap itself is taken as available (no shared availability must not hide every gig).
-  const unionWindows: Range[] = availability.flatMap((a) => windowsOf(a.windows));
-  const noRows = availability.length === 0;
+  // The worker asks for themselves, so their own windows count whether or not they shared them (T1400). An own row
+  // with no windows (no rules) means no availability. Until Calendar's event has filled the own row, fall back to
+  // the union of the rows they shared. With no availability at all, the gap itself is taken as available (unknown
+  // availability must not flag every gig).
+  let unionWindows: Range[];
+  let noRows: boolean;
+  if (own) {
+    unionWindows = windowsOf(own.windows);
+    noRows = Array.isArray(own.windows) && own.windows.length === 0;
+  } else {
+    unionWindows = availability.flatMap((a) => windowsOf(a.windows));
+    noRows = availability.length === 0;
+  }
   const prefs = prefsOf(row);
 
   const pre: { posting: PostingRow; gap: Gap; windows: Range[] }[] = [];

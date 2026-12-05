@@ -80,7 +80,8 @@ async function myAvailability(db: Pick<CalendarTx, 'availabilityRule' | 'availab
 
 /**
  * Bumps the user's availability version and enqueues calendar.availability.updated with the windows the
- * worker states for the next PUBLISH_HORIZON_DAYS. Runs inside the caller's transaction.
+ * worker states for the next PUBLISH_HORIZON_DAYS (as `windows` for the shared restaurants and as `ownWindows`
+ * for the worker's own view). Runs inside the caller's transaction.
  */
 async function publishAvailability(tx: CalendarTx, userId: string, now: Date): Promise<void> {
   const state = await tx.availabilityState.upsert({
@@ -98,7 +99,9 @@ async function publishAvailability(tx: CalendarTx, userId: string, now: Date): P
     type: 'calendar.availability.updated',
     aggregateId: userId,
     aggregateVersion: state.version,
-    data: { userId, sharedWith: await sharedWithOf(tx, userId), windows },
+    // ownWindows (T1400): the same stated windows, sent even when nothing is shared, so the worker's own gig
+    // recommendations can use them. Marketplace never shows them to a restaurant.
+    data: { userId, sharedWith: await sharedWithOf(tx, userId), windows, ownWindows: windows },
   });
 }
 

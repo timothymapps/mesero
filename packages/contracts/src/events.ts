@@ -93,10 +93,16 @@ export const EVENT_PAYLOADS = {
   'workforce.shift.assigned': Shift,
   'workforce.shift.changed': Shift,
   'workforce.shift.cancelled': Shift,
+  /**
+   * Full availability state of one worker. `windows` is what the restaurants in `sharedWith` may see.
+   * `ownWindows` (T1400, optional: older producers omit it) is the worker's own stated windows whether or not any
+   * restaurant was shared with; Marketplace keeps them apart and uses them only for the worker's own view.
+   */
   'calendar.availability.updated': z.object({
     userId: Id,
     sharedWith: z.array(Id),
     windows: z.array(TimeRange),
+    ownWindows: z.array(TimeRange).optional(),
   }),
   'calendar.occupancy.reserved': Occupancy,
   'calendar.occupancy.released': Occupancy,
