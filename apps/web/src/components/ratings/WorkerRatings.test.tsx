@@ -45,7 +45,14 @@ describe('WorkerRatings (page states)', () => {
     expect(screen.getByText(esPR.ratings.empty)).toBeInTheDocument();
   });
 
-  it('lists each completed shift with the rating form, the block and the report; shows the shift time in Puerto Rico', () => {
+  it('E-T1304: the rating card names the restaurant with the day and time in Puerto Rico', () => {
+    render(<WorkerRatings matches={[MATCH]} ratings={{}} restaurantNames={{ [R]: 'La Placita' }} />);
+    const item = screen.getByRole('listitem');
+    expect(within(item).getByText('La Placita · viernes, 5 de marzo, 6:00 p. m.')).toBeInTheDocument();
+    expect(within(item).queryByText(/Turno:/)).toBeNull();
+  });
+
+  it('lists each completed shift with the rating form, the block and the report; falls back to the shift time without a name', () => {
     render(<WorkerRatings matches={[MATCH]} ratings={{}} />);
     const item = screen.getByRole('listitem');
     expect(within(item).getByText(/Turno:/)).toBeInTheDocument();
