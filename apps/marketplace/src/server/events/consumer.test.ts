@@ -109,7 +109,7 @@ run('marketplace consumer (real Postgres)', () => {
       expect(await logo()).toBeNull();
     });
 
-    it('stores the photos of the place and the menu under the image URL rule; an older event without them stores none (T1701)', async () => {
+    it('stores the photos of the place and the menu under the image URL rule; an older event without them keeps them (T1701)', async () => {
       const PLACE_2 = 'https://lh3.googleusercontent.com/a/place-2';
       const withPhotos = (version: number, data: object) => {
         const e = restaurantEvent(R1, version);
@@ -126,7 +126,11 @@ run('marketplace consumer (real Postgres)', () => {
         'processed',
       );
       expect(await photos()).toEqual({ place_photo_urls: [PLACE_2], menu_url: null });
+      // An event from a Core before T1701 has no photo fields: the stored ones stay.
       expect(await apply(restaurantEvent(R1, 3))).toBe('processed');
+      expect(await photos()).toEqual({ place_photo_urls: [PLACE_2], menu_url: null });
+      // Explicit empty values clear them.
+      expect(await apply(withPhotos(4, { placePhotoUrls: [], menuUrl: null }))).toBe('processed');
       expect(await photos()).toEqual({ place_photo_urls: [], menu_url: null });
     });
 

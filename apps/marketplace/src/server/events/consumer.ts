@@ -5,8 +5,9 @@
 //   description, logo, tip policy + note, cuisine types (T1700; an event without them leaves the stored list, [] for
 //   a new row), listed flag. Ratings are Marketplace's own and are never overwritten.
 //   The logo is stored only when it passes the image URL rule (T1100); otherwise null, so the gig board never
-//   renders an arbitrary third-party image. The photos of the place and the menu (T1701) follow the same rule; an
-//   event from before T1701 (fields absent) stores no photos and no menu, since the event carries the full state.
+//   renders an arbitrary third-party image. The photos of the place and the menu (T1701) follow the same rule.
+//   Like cuisine types, an event from a Core before T1701 (fields absent) leaves the stored photos and menu as they
+//   are ([] / null for a new row), so an old instance mid-deploy cannot wipe them.
 // payments.charge.failed / succeeded → PaymentHold (posting suspension); payments.payout.created → match PAID.
 // calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
 //   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
@@ -27,8 +28,9 @@ export async function handleEvent(prisma: PrismaClient, event: EventEnvelope, im
     const sanitized = {
       ...r,
       logoUrl: safeImageUrl(r.logoUrl, images),
-      placePhotoUrls: safeImageUrls(r.placePhotoUrls, images),
-      menuUrl: safeImageUrl(r.menuUrl, images),
+      // undefined (field absent) is kept as undefined: "leave as stored" in upsertRestaurant.
+      placePhotoUrls: r.placePhotoUrls === undefined ? undefined : safeImageUrls(r.placePhotoUrls, images),
+      menuUrl: r.menuUrl === undefined ? undefined : safeImageUrl(r.menuUrl, images),
     };
     return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, sanitized));
   }
@@ -68,8 +70,6 @@ async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
     townCode: r.townCode,
     description: r.description,
     logoUrl: r.logoUrl,
-    placePhotoUrls: [...(r.placePhotoUrls ?? [])],
-    menuUrl: r.menuUrl ?? null,
     tipPolicy: r.tipPolicy,
     tipNote: r.tipNote,
     isListed: r.isListed,
@@ -83,10 +83,22 @@ async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
     WHERE slug = ${r.slug} AND restaurant_id <> ${r.restaurantId}`;
   await tx.restaurantPublic.upsert({
     where: { restaurantId: r.restaurantId },
-    // cuisineTypes (T1700): an event from a Core before T1700 has none. A new row starts with []; an existing row
-    // keeps its list, so a late old-format event cannot wipe cuisines a newer event already set.
-    create: { restaurantId: r.restaurantId, ...fields, cuisineTypes: r.cuisineTypes ?? [] },
-    update: r.cuisineTypes === undefined ? fields : { ...fields, cuisineTypes: r.cuisineTypes },
+    // Fields added after the first release (cuisineTypes T1700, placePhotoUrls/menuUrl T1701) may be absent in an
+    // event from an older Core. A new row starts empty; an existing row keeps what it has, so a late old-format
+    // event cannot wipe values a newer event already set.
+    create: {
+      restaurantId: r.restaurantId,
+      ...fields,
+      cuisineTypes: r.cuisineTypes ?? [],
+      placePhotoUrls: [...(r.placePhotoUrls ?? [])],
+      menuUrl: r.menuUrl ?? null,
+    },
+    update: {
+      ...fields,
+      ...(r.cuisineTypes === undefined ? {} : { cuisineTypes: r.cuisineTypes }),
+      ...(r.placePhotoUrls === undefined ? {} : { placePhotoUrls: [...r.placePhotoUrls] }),
+      ...(r.menuUrl === undefined ? {} : { menuUrl: r.menuUrl }),
+    },
   });
 }
 
