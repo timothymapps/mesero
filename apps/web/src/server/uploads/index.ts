@@ -3,13 +3,18 @@ import 'server-only';
 import { db } from '../../lib/db';
 import { env } from '../../lib/env';
 import { marketplace, restaurantContext } from '../clients';
-import { vercelBlobStore, type BlobStore } from './blob';
+import { localDemoBlobStore, vercelBlobStore, type BlobStore } from './blob';
 import { prismaImageRepo } from './repo';
 import type { AccessDeps, UploadDeps } from './service';
 
-/** The private Blob store, or null when BLOB_READ_WRITE_TOKEN is not set (uploads disabled). */
+/**
+ * The private Blob store, or null when BLOB_READ_WRITE_TOKEN is not set (uploads disabled). The local demo (T1704)
+ * sets DEMO_BLOB_DIR: in development that folder is used instead, so demo images never reach a real Blob store.
+ */
 export function blobStore(): BlobStore | null {
-  const token = env().BLOB_READ_WRITE_TOKEN;
+  const cfg = env();
+  if (cfg.DEMO_BLOB_DIR && cfg.NODE_ENV === 'development') return localDemoBlobStore(cfg.DEMO_BLOB_DIR);
+  const token = cfg.BLOB_READ_WRITE_TOKEN;
   return token ? vercelBlobStore(token) : null;
 }
 
