@@ -64,7 +64,7 @@ Signed in as Carmen (La Placita, San Juan), `/offers/<id>`, all for tomorrow:
 ### D. New owner: Marisol creates a restaurant
 1. ⬜ Sign out; `/login` → "Tengo un restaurante" → phone `+1 787-555-0121` → code. Lands on `/restaurants`
    (empty: "Crear restaurante").
-2. ⬜ **Crear restaurante**: name "Café Mallorca", municipio **Ponce**, private address, description, tip policy
+2. ⬜ **Crear restaurante**: name "Café Mallorca", municipio **Ponce**, "Ubicación (privada)": a full address with a PR ZIP (e.g. 007xx) or a pin ("Usar mi ubicación actual" or pasted coordinates; T1500 requires one), description, tip policy
    (individuales) with a public note, "Publicar en el tablero de gigs". Owner membership created (`core.membership.activated`
    with role OWNER reaches Notifications, E37).
 3. ⬜ The sidebar switches to **Mi restaurante: Café Mallorca**.
