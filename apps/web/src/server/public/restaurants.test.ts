@@ -33,6 +33,8 @@ run('getPublicRestaurantBySlug (real Postgres)', () => {
         description: 'Comida criolla',
         tipPolicy: 'POOLED',
         tipNote: 'Se reparte cada viernes',
+        // An unknown code (none are written today) is dropped on read.
+        cuisineTypes: ['CRIOLLA', 'NO_EXISTE', 'MARISCOS'],
         isListed: true,
       },
     });
@@ -68,6 +70,7 @@ run('getPublicRestaurantBySlug (real Postgres)', () => {
       menuUrl: null,
       tipPolicy: 'POOLED',
       tipNote: 'Se reparte cada viernes',
+      cuisineTypes: ['CRIOLLA', 'MARISCOS'],
     });
     expect(r).not.toHaveProperty('addressLine');
     expect(JSON.stringify(r)).not.toContain('Calle Secreta');

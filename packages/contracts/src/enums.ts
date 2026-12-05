@@ -10,6 +10,25 @@ export const TipPolicy = z.enum(['POOLED', 'INDIVIDUAL', 'NONE']);
 export const GrantReason = z.enum(['HIRE', 'BOOKING']);
 export const InviteStatus = z.enum(['OPEN', 'ACCEPTED', 'EXPIRED', 'REVOKED']);
 
+// shared (core restaurants, marketplace worker profiles); stored as text[], labels in @mesero/ui es-PR (T1700)
+export const CuisineType = z.enum([
+  'CRIOLLA',
+  'TIPICA',
+  'ASIATICA',
+  'ITALIANA',
+  'MEXICANA',
+  'MARISCOS',
+  'PARRILLA',
+  'AMERICANA',
+  'MEDITERRANEA',
+  'VEGETARIANA',
+  'PANADERIA',
+  'DESAYUNOS',
+  'BAR',
+  'ELEGANTE',
+  'FUSION',
+]);
+
 // workforce
 export const PositionCode = z.enum([
   'SERVER',
@@ -73,6 +92,7 @@ export const ENUMS = {
   TipPolicy,
   GrantReason,
   InviteStatus,
+  CuisineType,
   PositionCode,
   ShiftStatus,
   ShiftSource,
@@ -97,6 +117,7 @@ export type Engagement = z.infer<typeof Engagement>;
 export type TipPolicy = z.infer<typeof TipPolicy>;
 export type GrantReason = z.infer<typeof GrantReason>;
 export type InviteStatus = z.infer<typeof InviteStatus>;
+export type CuisineType = z.infer<typeof CuisineType>;
 export type PositionCode = z.infer<typeof PositionCode>;
 export type ShiftStatus = z.infer<typeof ShiftStatus>;
 export type ShiftSource = z.infer<typeof ShiftSource>;

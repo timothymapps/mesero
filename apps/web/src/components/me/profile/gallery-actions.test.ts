@@ -55,6 +55,7 @@ const STORED: WorkerProfileDto = {
   photoUrl: null,
   galleryUrls: [],
   positions: ['SERVER'],
+  cuisineTypes: [],
   townCodes: ['SAN_JUAN'],
   preferredDays: [1, 2],
   preferredBands: ['DINNER'],

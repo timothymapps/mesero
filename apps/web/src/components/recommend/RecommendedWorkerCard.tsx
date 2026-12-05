@@ -1,6 +1,7 @@
 import { POSITION_LABELS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { CuisineChips } from 'components/common/CuisineChips';
 import { formatRating, workerName } from 'components/find-staff/format';
 import { ReasonChips } from './ReasonChips';
 import type { RankedWorkerDto } from './types';
@@ -23,6 +24,7 @@ export function RecommendedWorkerCard({ worker }: { worker: RankedWorkerDto }) {
         <span className="font-medium">{owner.positionsLabel}: </span>
         {positions.join(', ')}
       </p>
+      <CuisineChips cuisineTypes={worker.cuisineTypes} />
       <ReasonChips reasons={worker.reasons} />
     </article>
   );

@@ -226,6 +226,15 @@ run('worker search (E18, E19, §2–§5)', () => {
     await expect(search({ q: 'a' })).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
+  it('cards carry the worker cuisine types (T1700); a worker without any has []', async () => {
+    const withCuisines = await worker('cuisine');
+    await t.query(`UPDATE worker_profile SET cuisine_types = ARRAY['CRIOLLA', 'BAR', 'FUSION'] WHERE user_id = $1`, [withCuisines]);
+    const without = await worker('nocuisine');
+    const r = await search();
+    expect(r.items.find((i) => i.userId === withCuisines)?.cuisineTypes).toEqual(['CRIOLLA', 'BAR', 'FUSION']);
+    expect(r.items.find((i) => i.userId === without)?.cuisineTypes).toEqual([]);
+  });
+
   it('the DTO never carries contact or private fields', async () => {
     await worker('dto', { bio: 'Bio privada', phoneVerified: true });
     const shared = await worker('dto2');

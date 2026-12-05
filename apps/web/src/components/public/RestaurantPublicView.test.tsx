@@ -14,6 +14,7 @@ const base: PublicRestaurant = {
   logoUrl: null,
   tipPolicy: 'POOLED',
   tipNote: 'Se reparte cada viernes',
+  cuisineTypes: [],
 };
 
 describe('RestaurantPublicView', () => {

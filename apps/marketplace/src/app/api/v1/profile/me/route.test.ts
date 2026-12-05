@@ -84,6 +84,19 @@ run('/api/v1/profile/me', () => {
     await expectProblem(await put(U1, { ...validBody, lastInitial: 'Ro' }), 400, 'VALIDATION');
   });
 
+  it('cuisine types (T1700): PUT stores up to 5, GET returns them; a 6th, an unknown value or a repeat is 400', async () => {
+    const five = ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA'];
+    const res = await put(U1, { ...validBody, cuisineTypes: five });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { cuisineTypes: string[] }).cuisineTypes).toEqual(five);
+    expect(((await (await get(U1)).json()) as { cuisineTypes: string[] }).cuisineTypes).toEqual(five);
+    await expectProblem(await put(U1, { ...validBody, cuisineTypes: [...five, 'MEXICANA'] }), 400, 'VALIDATION');
+    await expectProblem(await put(U1, { ...validBody, cuisineTypes: ['SUSHI'] }), 400, 'VALIDATION');
+    await expectProblem(await put(U1, { ...validBody, cuisineTypes: ['BAR', 'BAR'] }), 400, 'VALIDATION');
+    // Refused writes changed nothing.
+    expect(((await (await get(U1)).json()) as { cuisineTypes: string[] }).cuisineTypes).toEqual(five);
+  });
+
   it('two users never see each other\'s profile', async () => {
     await put(U1, validBody);
     await expectProblem(await get(U2), 404, 'NOT_FOUND');

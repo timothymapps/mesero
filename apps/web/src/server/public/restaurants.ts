@@ -1,4 +1,12 @@
-import { safeImageUrl, safeImageUrls, type ImageUrlPolicy, type RestaurantPublicDto, type TipPolicy, type TownCode } from '@mesero/contracts';
+import {
+  knownCuisineTypes,
+  safeImageUrl,
+  safeImageUrls,
+  type ImageUrlPolicy,
+  type RestaurantPublicDto,
+  type TipPolicy,
+  type TownCode,
+} from '@mesero/contracts';
 import type { PrismaClient } from 'generated/prisma/client';
 
 /** Public view of a listed restaurant. Derived from the contract, without the fields this read never loads. */
@@ -31,6 +39,7 @@ export async function getPublicRestaurantBySlug(
       menuUrl: true,
       tipPolicy: true,
       tipNote: true,
+      cuisineTypes: true,
     },
   });
   if (!row) return null;
@@ -46,5 +55,6 @@ export async function getPublicRestaurantBySlug(
     menuUrl: safeImageUrl(row.menuUrl, images),
     tipPolicy: row.tipPolicy as TipPolicy,
     tipNote: row.tipNote,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
   };
 }

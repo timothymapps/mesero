@@ -1,9 +1,10 @@
-// Who a worker is, for restaurant-side lists: photo (or initials), "Sofía T.", rating and position chips.
+// Who a worker is, for restaurant-side lists: photo (or initials), "Sofía T.", rating, position and cuisine chips.
 // Built on Avatar; the rating is "★ 4.8 (12)" in es-PR number format, or "Nuevo" when nobody has rated them yet.
 import { POSITION_LABELS, type WorkerSummaryDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { workerName } from 'components/find-staff/format';
 import { Avatar } from './Avatar';
+import { CuisineChips } from './CuisineChips';
 
 const ratingFormat = new Intl.NumberFormat('es-PR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -38,6 +39,7 @@ export function WorkerIdentity({ worker }: { worker: WorkerSummaryDto }) {
         <h3 className="text-base font-semibold text-gray-900">{name}</h3>
         <WorkerRatingLine ratingAvg={worker.ratingAvg} ratingCount={worker.ratingCount} />
         <PositionChips positions={worker.positions} />
+        <CuisineChips cuisineTypes={worker.cuisineTypes} />
       </div>
     </div>
   );

@@ -7,6 +7,7 @@
 // so Core can tell who has a worker profile without calling Marketplace.
 import {
   isAllowedImageUrl,
+  knownCuisineTypes,
   safeImageUrl,
   safeImageUrls,
   type ImageUrlPolicy,
@@ -34,6 +35,8 @@ export function toProfileDto(row: WorkerProfileRow, images: ImageUrlPolicy): Wor
     photoUrl: safeImageUrl(row.photoUrl, images),
     galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
+    // text[] like townCodes; validated on write (PutProfileBody), unknown codes dropped on read.
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     // The DB column is text[] with no enum; the codes are validated on write (PutProfileBody) against TOWN_CODES.
     townCodes: row.townCodes as TownCode[],
     preferredDays: row.preferredDays,
@@ -61,6 +64,7 @@ export function toWorkerCard(row: WorkerProfileRow, images: ImageUrlPolicy, wind
     photoUrl: safeImageUrl(row.photoUrl, images),
     galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     townCodes: row.townCodes as TownCode[],
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
@@ -79,6 +83,7 @@ export function toWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): 
     photoUrl: safeImageUrl(row.photoUrl, images),
     galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
+    cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
   };
@@ -146,15 +151,23 @@ export async function putMyProfile(
   const row = await marketplaceTx(prisma, async (tx) => {
     // photoUrl: undefined keeps the stored value on update and is null on create; an explicit null clears it.
     // galleryUrls (T1701): the same, with [] for "none" (order kept: it is the display order).
-    const update = {
-      ...data,
-      ...(body.photoUrl === undefined ? {} : { photoUrl: body.photoUrl }),
-      ...(body.galleryUrls === undefined ? {} : { galleryUrls: [...body.galleryUrls] }),
-    };
+    // cuisineTypes: likewise, undefined keeps the stored list on update and is [] on create (T1700).
+    const cuisineTypes = body.cuisineTypes === undefined ? undefined : [...new Set(body.cuisineTypes)];
     const saved = await tx.workerProfile.upsert({
       where: { userId },
-      create: { ...data, userId, photoUrl: body.photoUrl ?? null, galleryUrls: [...(body.galleryUrls ?? [])] },
-      update,
+      create: {
+        ...data,
+        userId,
+        photoUrl: body.photoUrl ?? null,
+        galleryUrls: [...(body.galleryUrls ?? [])],
+        cuisineTypes: cuisineTypes ?? [],
+      },
+      update: {
+        ...data,
+        ...(body.photoUrl === undefined ? {} : { photoUrl: body.photoUrl }),
+        ...(body.galleryUrls === undefined ? {} : { galleryUrls: [...body.galleryUrls] }),
+        ...(cuisineTypes === undefined ? {} : { cuisineTypes }),
+      },
     });
     await enqueue(prismaTx(tx), {
       type: 'marketplace.profile.updated',

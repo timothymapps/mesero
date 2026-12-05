@@ -157,6 +157,59 @@ run('owner restaurant actions', () => {
     expect(after.version).toBe(before.version + 1);
   });
 
+  describe('cuisine types (T1700)', () => {
+    const cuisineEvents = (restaurantId: string) =>
+      t.prisma.outboxEvent.findMany({ where: { type: 'core.restaurant.updated', aggregateId: restaurantId }, orderBy: { seq: 'asc' } });
+    const FIVE = ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA'];
+
+    it('createRestaurant stores the chosen cuisines and core.restaurant.updated carries them; none means []', async () => {
+      as('own');
+      const result = await createRestaurant({ ...validCreate, cuisineTypes: ['MARISCOS', 'CRIOLLA'] });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: result.restaurantId } })).cuisineTypes).toEqual(['MARISCOS', 'CRIOLLA']);
+      const events = await cuisineEvents(result.restaurantId);
+      expect((events.at(-1)?.payload as { cuisineTypes: string[] }).cuisineTypes).toEqual(['MARISCOS', 'CRIOLLA']);
+
+      const none = await createRestaurant(validCreate);
+      expect(none.ok).toBe(true);
+      if (!none.ok) return;
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: none.restaurantId } })).cuisineTypes).toEqual([]);
+    });
+
+    it('updateRestaurant saves up to 5 (repeats dropped), emits them, and an update without the field keeps them', async () => {
+      as('own');
+      expect(await updateRestaurant('r2', { cuisineTypes: FIVE })).toMatchObject({ ok: true });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } })).cuisineTypes).toEqual(FIVE);
+      expect((await cuisineEvents('r2')).at(-1)?.payload).toMatchObject({ cuisineTypes: FIVE });
+      expect(await updateRestaurant('r2', { cuisineTypes: ['TIPICA', 'TIPICA'] })).toMatchObject({ ok: true });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } })).cuisineTypes).toEqual(['TIPICA']);
+      expect(await updateRestaurant('r2', { name: 'R2 renombrado' })).toMatchObject({ ok: true });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } })).cuisineTypes).toEqual(['TIPICA']);
+      expect(await updateRestaurant('r2', { cuisineTypes: [] })).toMatchObject({ ok: true });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } })).cuisineTypes).toEqual([]);
+    });
+
+    it('more than 5 or an unknown cuisine is refused with a Spanish field error and changes nothing', async () => {
+      as('own');
+      const before = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } });
+      for (const cuisineTypes of [[...FIVE, 'MEXICANA'], ['SUSHI'], 'CRIOLLA']) {
+        const result = await updateRestaurant('r2', { cuisineTypes });
+        expect(result).toMatchObject({ ok: false, fieldErrors: { cuisineTypes: expect.any(Array) } });
+      }
+      const created = await createRestaurant({ ...validCreate, cuisineTypes: [...FIVE, 'MEXICANA'] });
+      expect(created).toMatchObject({ ok: false, fieldErrors: { cuisineTypes: [esPR.owner.validation.cuisineTypes] } });
+      const after = await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r2' } });
+      expect(after.version).toBe(before.version);
+    });
+
+    it('non-owners cannot change the cuisines', async () => {
+      as('stf');
+      expect(await updateRestaurant('r1', { cuisineTypes: ['BAR'] })).toMatchObject({ ok: false });
+      expect((await t.prisma.restaurant.findUniqueOrThrow({ where: { id: 'r1' } })).cuisineTypes).toEqual([]);
+    });
+  });
+
   it('non-owners cannot create or revoke invites', async () => {
     as('stf');
     await expect(createInvite('r1', { role: 'STAFF' })).resolves.toMatchObject({ ok: false });

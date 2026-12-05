@@ -1158,8 +1158,29 @@ track the rest. Secrets are always pasted by the owner into Vercel/GitHub; Claud
 - **Steps:** open the PR `migration/main` → `main` (owner merges). CI green incl. Appendix E and every `next build`. Release workflow runs migrations on staging, then the staging deploy; **live runs on staging** (`docs/go-live.md` §5: Google sign-in, real SMS, push, Stripe test end to end, E22/E23, gate M6 walk-through) and a DEMO run on staging. Then production: migrations, deploy, `check.mjs production`, smoke test with the owner's own accounts, rollback plan written (previous deployment promote + migrations are backward compatible).
 - **Verify:** staging live runs recorded; production smoke test recorded; `main` = released commit.
 
-**Done when:** `main` is deployed to staging and production on real accounts, demos run on staging, and production
-has no demo data, test keys or console providers.
+### T1806 · OPUS · CLAUDE.md per project
+- **Depends on:** — (best done well before T1803: the guides help during provisioning and deployment)
+- **Files:** `CLAUDE.md` (root: new "Project guides" map), new `CLAUDE.md` in each of: `apps/web`, `apps/workforce`, `apps/calendar`, `apps/marketplace`, `apps/payments`, `apps/notifications`; `packages/contracts`, `packages/deploy-config`, `packages/env`, `packages/events`, `packages/matching`, `packages/observability`, `packages/pricing`, `packages/scheduler-ui`, `packages/service-auth`, `packages/smoke`, `packages/ui`; `packages/config/eslint`, `packages/config/tsconfig`, `packages/config/vitest` (three separate packages; `packages/config` itself has no package.json and gets no file); `infra`; `scripts` (covers `brand/`, `demo/`, `plan-to-github-project.ps1`, and `prod/` once T1802/T1803 add it); `tests/acceptance/src/claude_guides.test.ts` (new guard)
+- **Steps:** owner request (2026-12-05): every project under apps, packages, infra and scripts gets a CLAUDE.md, and the root CLAUDE.md maps to them.
+  1. **Sections per file** (omit a section that does not apply, never pad):
+     - **Purpose**: what the project is, which service owns it (e.g. web = Core), who calls it and whom it calls.
+     - **Run, test, build**: its exact `pnpm --filter …` commands (dev port, `test`, `typecheck`, `next build` + restoring `next-env.d.ts`, `db:migrate:dev`), and which `*_TEST_DATABASE_URL` its DB tests need.
+     - **Env**: the variables it reads through `@mesero/env` (`getEnv('<service>')`), names only, linking `docs/env.md` for the full table; flags that change behavior (`PLATFORM_FEE_ENABLED`, `SMS_PROVIDER`, …).
+     - **Database** (apps and infra): its schema and role, where `prisma/schema.prisma` and migrations live, the migrate-diff check, and that migrations run only in the release workflow and stay backward compatible.
+     - **Interfaces**: the routes it serves (scopes), the events it produces and consumes (by name, pointing at `packages/contracts/src/events.ts`), and the contracts it uses; for packages, the public exports and who imports them.
+     - **Rules and gotchas specific to it**: e.g. web: `revealPhone` is the only phone path, every Server Action re-checks membership; services: compare `tenantId` with `restaurantId`, `consumeOnce` for idempotency, outbox in the same transaction; payments: integer cents, double-entry ledger, Stripe test mode; notifications: the only consumer of `core.user.phone_verified`, never log a phone; infra: roles only via `infra/sql`; scripts: demo scripts refuse non-local databases, no destructive SQL on shared databases; deploy-config: `vercel.ts` relative `.ts` import.
+     - **Docs**: links to its README, `docs/architecture.md`, `docs/payments.md`, `docs/deploy.md`, `docs/security-review.md` as relevant.
+  2. **Length target**: about 40–80 lines per app, 15–40 per package, infra and scripts; the config packages and `packages/smoke` can be a few lines. Point to READMEs and docs instead of copying them, so the files stay cheap as agent context.
+  3. **No duplication**: global rules (phone privacy, secrets, DB roles, Stripe live keys, migrations, git) stay in the root file; per-project files hold only what is specific to that project and refer to the root rule by name where needed.
+  4. **No secrets, ever**: env var names only, no values, connection strings, keys, tokens, real phone numbers or account identifiers beyond what the root file already has. The E25 scan covers the new files.
+  5. **Root map**: the root `CLAUDE.md` gains a "## Project guides" section listing every per-project CLAUDE.md as a relative link with a one-line description (and `packages/smoke`, which the Layout section misses today).
+  6. **AGENTS.md**: apps that have one get CLAUDE.md alongside it. `apps/web/AGENTS.md` (tracked, maintained by `next dev`) is referenced from `apps/web/CLAUDE.md`, not copied. The other apps' AGENTS.md files are untracked and kept by the owner: do not delete, modify or commit them; their CLAUDE.md says "read AGENTS.md if present" instead of importing it.
+  7. Write each file from the code as it is (routes, events, env schema), not from memory of the plan.
+- **Verify:** `tests/acceptance/src/claude_guides.test.ts` fails if any project (each `apps/*` and `packages/*` and `packages/config/*` directory with a package.json, plus `infra` and `scripts`) lacks a CLAUDE.md, if the root "Project guides" map misses one or links a file that does not exist; E25 green; a read-through of every file against its project (commands run as written, names match the code, nothing duplicated from the root).
+
+**Done when:** `main` is deployed to staging and production on real accounts, demos run on staging, production
+has no demo data, test keys or console providers, and every project under apps, packages, infra and scripts has a
+CLAUDE.md guide mapped from the root CLAUDE.md.
 
 ---
 

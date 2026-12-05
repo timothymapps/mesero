@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_PLACE_PHOTOS } from '../image-url';
-import { Id, IsoDateTime, TipNote, TownCode, Version } from '../common';
+import { CuisineTypes, Id, IsoDateTime, TipNote, TownCode, Version } from '../common';
 import { Engagement, GrantReason, MembershipStatus, Role, TipPolicy } from '../enums';
 
 /** POST /api/internal/contact-grants (caller: marketplace). */
@@ -45,6 +45,8 @@ export const RestaurantPublicDto = z.object({
   menuUrl: z.string().url().nullable().optional(),
   tipPolicy: TipPolicy,
   tipNote: TipNote.nullable(),
+  /** "Tipos de cocina" (T1700). Defaults to [] for a reader that predates the field. */
+  cuisineTypes: CuisineTypes.default([]),
   isListed: z.boolean(),
   version: Version,
 });
@@ -60,6 +62,7 @@ export const UpdateRestaurantInput = z.object({
   tipPolicy: TipPolicy.optional(),
   tipNote: TipNote.nullable().optional(),
   isListed: z.boolean().optional(),
+  cuisineTypes: CuisineTypes.optional(),
   /** Shape only here; Core applies the host list (IMAGE_URL_HOSTS) before saving. */
   logoUrl: ImageUrl.nullable().optional(),
   /** T1701: shape only, at most 2, no repeats; Core applies the host list and the "own upload" check. */
@@ -72,6 +75,7 @@ export const CreateRestaurantInput = z.object({
   addressLine: z.string().trim().max(200).optional(),
   tipPolicy: TipPolicy.default('INDIVIDUAL'),
   tipNote: TipNote.optional(),
+  cuisineTypes: CuisineTypes.default([]),
 });
 
 /** The ONLY response that may carry a phone number. Returned by the revealWorkerPhone action. */

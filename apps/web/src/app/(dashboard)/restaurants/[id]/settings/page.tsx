@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { safeImageUrl, safeImageUrls } from '@mesero/contracts';
+import { knownCuisineTypes, safeImageUrl, safeImageUrls } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { RestaurantForm } from 'components/Forms/RestaurantForm';
 import type { RestaurantFormValues } from 'components/Forms/restaurantSchemas';
@@ -42,6 +42,7 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
       logoUrl: true,
       placePhotoUrls: true,
       menuUrl: true,
+      cuisineTypes: true,
     },
   });
   if (!restaurant) notFound();
@@ -54,6 +55,7 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
     tipPolicy: restaurant.tipPolicy,
     tipNote: restaurant.tipNote ?? '',
     isListed: restaurant.isListed,
+    cuisineTypes: knownCuisineTypes(restaurant.cuisineTypes),
   };
 
   return (

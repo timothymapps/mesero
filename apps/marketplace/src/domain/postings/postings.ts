@@ -13,6 +13,7 @@ import { enqueue, prismaTx } from '@mesero/events';
 import {
   CreatePostingBody,
   GigsQuery,
+  knownCuisineTypes,
   PatchPostingBody,
   type PositionCode,
   type PostingDto,
@@ -56,6 +57,7 @@ export function toPostingDto(p: Posting, r: RestaurantPublic): PostingDto {
       ratingAvg: r.ratingAvg,
       tipPolicy: r.tipPolicy,
       tipNote: r.tipNote,
+      cuisineTypes: knownCuisineTypes(r.cuisineTypes),
     },
     positionCode: p.positionCode,
     startAt: p.startAt.toISOString(),

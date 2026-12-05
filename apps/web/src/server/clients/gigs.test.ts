@@ -19,6 +19,7 @@ const GIG = {
     ratingAvg: null,
     tipPolicy: 'POOLED',
     tipNote: null,
+    cuisineTypes: ['MARISCOS'],
   },
   positionCode: 'SERVER',
   startAt: '2027-03-05T17:00:00.000Z',

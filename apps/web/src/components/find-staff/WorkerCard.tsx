@@ -1,6 +1,7 @@
 import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { CuisineChips } from 'components/common/CuisineChips';
 import { OfferWorkerControl, type OpenPostingOption } from 'components/offers/OfferWorkerControl';
 import { formatRating, formatWindow, townNames, workerName } from './format';
 
@@ -38,6 +39,7 @@ export function WorkerCard({ worker, offer }: { worker: WorkerCardDto; offer?: {
           <span className="font-medium">{copy.townsLabel}: </span>
           {towns.join(', ')}
         </p>
+        <CuisineChips cuisineTypes={worker.cuisineTypes} />
       </div>
 
       {windows && windows.length > 0 ? (

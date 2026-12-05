@@ -25,7 +25,7 @@ import GigsPage, { metadata } from './page';
 function gig(id: string, tipPolicy: PostingDto['tipPolicy']): PostingDto {
   return {
     id,
-    restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy, tipNote: null },
+    restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy, tipNote: null, cuisineTypes: [] },
     positionCode: 'SERVER',
     startAt: '2027-03-05T17:00:00.000Z',
     endAt: '2027-03-05T21:00:00.000Z',

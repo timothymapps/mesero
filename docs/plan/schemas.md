@@ -80,6 +80,7 @@ model Restaurant {
   tipPolicy   TipPolicy @default(INDIVIDUAL) @map("tip_policy")   // POOLED | INDIVIDUAL | NONE
   tipNote     String?   @map("tip_note")             // <= 280 chars, public, e.g. "Pozo común, dividido por horas"
   isListed    Boolean   @default(false) @map("is_listed")          // appears on the public gig board
+  cuisineTypes String[] @default([]) @map("cuisine_types")   // CuisineType codes, at most 5 (T1700)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   version     Int       @default(1)
@@ -391,6 +392,7 @@ model WorkerProfile {
   townCodes        String[]       @map("town_codes")
   preferredDays    Int[]          @map("preferred_days")     // 0=Mon..6=Sun
   preferredBands   TimeBand[]     @map("preferred_bands")
+  cuisineTypes     String[]       @default([]) @map("cuisine_types")   // CuisineType codes, at most 5 (T1700)
   maxHoursPerWeek  Int?           @map("max_hours_per_week")
   minHourlyCents   Int?           @map("min_hourly_cents")
   minShiftMinutes  Int?           @map("min_shift_minutes")
@@ -417,6 +419,7 @@ model RestaurantPublic {
   tipPolicy    TipPolicy @map("tip_policy")
   tipNote      String?   @map("tip_note")
   isListed     Boolean   @map("is_listed")
+  cuisineTypes String[]  @default([]) @map("cuisine_types")   // from core.restaurant.updated; [] when absent
   ratingAvg    Float?    @map("rating_avg")
   ratingCount  Int       @default(0) @map("rating_count")
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -685,4 +688,12 @@ model SmsContact {                    // number copy used ONLY for notifications
 
 ## Shared lists
 - **Municipios:** reuse `src/constants/municipios.ts` from the legacy repo (445 lines) as `packages/contracts/src/municipios.ts` with `{ code, name }` entries; `townCode` values must come from this list.
+- **CuisineType** (T1700): shared by Core restaurants and Marketplace worker profiles, stored as `text[]` (not a
+  Postgres enum, so the list can grow without a migration) and validated by `@mesero/contracts`. Labels live in
+  `@mesero/ui` (`esPR.common.cuisine.types`).
+
+```
+enum CuisineType { CRIOLLA TIPICA ASIATICA ITALIANA MEXICANA MARISCOS PARRILLA AMERICANA MEDITERRANEA VEGETARIANA PANADERIA DESAYUNOS BAR ELEGANTE FUSION }
+```
+
 - **PositionCode** labels (Spanish): SERVER "Mesero/a", BUSSER "Ayudante de mesero", HOST "Anfitrión/a", BARTENDER "Bartender", COOK "Cocinero/a", DISHWASHER "Lavaplatos", MANAGER "Gerente", OTHER "Otro".

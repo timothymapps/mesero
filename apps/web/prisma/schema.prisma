@@ -61,6 +61,7 @@ model Restaurant {
   tipPolicy    TipPolicy      @default(INDIVIDUAL) @map("tip_policy")
   tipNote      String?        @map("tip_note") // <= 280 chars, public
   isListed     Boolean        @default(false) @map("is_listed") // appears on the public gig board
+  cuisineTypes String[]       @default([]) @map("cuisine_types") // CuisineType codes (packages/contracts), at most 5
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   version      Int            @default(1)

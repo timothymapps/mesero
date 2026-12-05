@@ -117,7 +117,7 @@ describe('worker summary on offers and matches', () => {
   const T0 = '2027-01-15T22:00:00.000Z';
   const offer = { id, postingId: id, kind: 'APPLICATION', restaurantId: id, workerUserId: id, status: 'APPLIED', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: T0 };
   const match = { id, offerId: id, postingId: id, restaurantId: id, workerUserId: id, shiftId: null, status: 'CONFIRMED', startAt: T0, endAt: T0, hourlyRateCents: 1500 };
-  const worker = { userId: id, firstName: 'Ana', lastInitial: 'R', photoUrl: null, positions: ['SERVER'], ratingAvg: 4.5, ratingCount: 2 };
+  const worker = { userId: id, firstName: 'Ana', lastInitial: 'R', photoUrl: null, positions: ['SERVER'], cuisineTypes: ['CRIOLLA'], ratingAvg: 4.5, ratingCount: 2 };
 
   it('an old producer without `worker` still parses (default null)', () => {
     expect(OfferDto.parse(offer).worker).toBeNull();
@@ -126,8 +126,8 @@ describe('worker summary on offers and matches', () => {
 
   it('carries the summary and strips anything else', () => {
     const parsed = OfferDto.parse({ ...offer, worker: { ...worker, phoneE164: '+17875550100', email: 'a@b.c', townCodes: ['PONCE'], phoneVerified: true } });
-    expect(Object.keys(parsed.worker ?? {}).sort()).toEqual(['firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(parsed.worker ?? {}).sort()).toEqual(['cuisineTypes', 'firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(MatchDto.parse({ ...match, worker }).worker).toEqual(worker);
-    expect(Object.keys(WorkerSummaryDto.shape).sort()).toEqual(['firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(WorkerSummaryDto.shape).sort()).toEqual(['cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
   });
 });
