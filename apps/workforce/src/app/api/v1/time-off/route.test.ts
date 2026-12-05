@@ -94,6 +94,23 @@ run('time off routes (real Postgres)', () => {
     expect(all.map((i) => i.staffId).sort()).toEqual([ANA.staffId, BEN.staffId].sort());
   });
 
+  it('from/to keep only requests that overlap the range, with the status filter (T1600)', async () => {
+    await create(ANA.userId); // Feb 1-3
+    await create(BEN.userId, { startAt: '2027-02-10T00:00:00.000Z', endAt: '2027-02-11T00:00:00.000Z' });
+    const list = async (q: string) => {
+      const res = await GET(
+        apiRequest('GET', `/time-off?restaurantId=${R}&${q}`, { headers: await authFor(keys, MGR.userId, WRITE, R) }),
+        noParams(),
+      );
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { items: TimeOffJson[] }).items.map((i) => i.staffId);
+    };
+    expect(await list('from=2027-02-02T12:00:00.000Z&to=2027-02-09T00:00:00.000Z')).toEqual([ANA.staffId]);
+    expect(await list('from=2027-02-03T00:00:00.000Z&to=2027-02-10T00:00:00.000Z')).toEqual([]); // both edges touch only
+    expect(await list('from=2027-01-01T00:00:00.000Z&to=2027-03-01T00:00:00.000Z')).toHaveLength(2);
+    expect(await list('status=APPROVED&from=2027-01-01T00:00:00.000Z&to=2027-03-01T00:00:00.000Z')).toEqual([]);
+  });
+
   it('a manager approves; deciding again is 409; approval records the decider', async () => {
     const id = ((await (await create(ANA.userId)).json()) as TimeOffJson).id;
     const ok = await decide(MGR.userId, id, 'APPROVED');

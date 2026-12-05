@@ -52,6 +52,20 @@ export interface WeekGridProps {
   busy?: boolean;
   dayTotals?: Record<string, string>;
   resourceTotals?: Record<string, string>;
+  /**
+   * Availability cue per person and day (T1600), host-supplied: `available` shades the cell; `text` (e.g.
+   * "Disponible 4:00–12:00 a. m.") is part of the add button's name, its tooltip, and shows in the cell on hover and
+   * focus, so the shading never relies on color alone. Cells without a note are not shaded.
+   */
+  cellNotes?: Readonly<Record<string, Readonly<Record<string, WeekCellNote>>>>;
+  /** A short line under a person's name (T1600), e.g. "Sin disponibilidad compartida". */
+  rowNotes?: Readonly<Record<string, string>>;
+}
+
+/** See WeekGridProps.cellNotes. */
+export interface WeekCellNote {
+  available: boolean;
+  text: string;
 }
 
 const stopKey = (s: Stop) => `${s.row}:${s.col}:${s.idx}`;
@@ -94,13 +108,28 @@ export function WeekGrid(props: WeekGridProps) {
     const rowClass = row.id === OPEN_ROW ? 'msu-week-open' : row.gig ? 'msu-week-gig' : undefined;
     return (
       <tr key={row.id} data-row={row.id} className={rowClass}>
-        <RowHeader row={row} total={row.id === OPEN_ROW ? undefined : props.resourceTotals?.[row.id]} />
+        <RowHeader
+          row={row}
+          total={row.id === OPEN_ROW ? undefined : props.resourceTotals?.[row.id]}
+          note={row.id === OPEN_ROW || row.gig ? undefined : props.rowNotes?.[row.id]}
+        />
         {dates.map((d, c) => {
           const list = cells.get(row.id)?.[c] ?? [];
           const day = `${weekdayLabel(d)} ${Number(d.slice(8))}`;
           const last = `${r}:${c}:${list.length}`;
+          const note = row.id === OPEN_ROW || row.gig ? undefined : props.cellNotes?.[row.id]?.[d];
+          const cellClass = ['msu-week-cell', c === todayIndex ? 'msu-week-today' : '', note?.available ? 'msu-week-avail' : '']
+            .filter(Boolean)
+            .join(' ');
+          const addLabel = WEEK_STRINGS.addLabel(row.label, day);
           return (
-            <td key={d} className={c === todayIndex ? 'msu-week-cell msu-week-today' : 'msu-week-cell'} data-date={d}>
+            <td key={d} className={cellClass} data-date={d} data-available={note ? String(note.available) : undefined}>
+              {note ? (
+                // Shown on hover and focus (CSS); read through the add button's name, so hidden from the tree here.
+                <span className="msu-week-note" aria-hidden="true">
+                  {note.text}
+                </span>
+              ) : null}
               {list.map((s, i) => (
                 <ShiftCard
                   key={s.id}
@@ -133,7 +162,8 @@ export function WeekGrid(props: WeekGridProps) {
                   className={list.length ? 'msu-week-add' : 'msu-week-add msu-week-add-empty'}
                   data-stop={last}
                   tabIndex={tabKey === last ? 0 : -1}
-                  aria-label={WEEK_STRINGS.addLabel(row.label, day)}
+                  aria-label={note ? `${addLabel}, ${note.text}` : addLabel}
+                  title={note?.text}
                   aria-disabled={busy ? 'true' : undefined}
                   onFocus={() => setActive({ row: r, col: c, idx: list.length })}
                   onClick={() => {
@@ -207,7 +237,7 @@ function DayHeader({ date, today, total }: { date: string; today: boolean; total
   );
 }
 
-function RowHeader({ row, total }: { row: WeekRow; total?: string }) {
+function RowHeader({ row, total, note }: { row: WeekRow; total?: string; note?: string }) {
   const shortened = row.short !== row.label;
   return (
     <th scope="row" className="msu-week-person" title={shortened ? row.label : undefined}>
@@ -232,6 +262,12 @@ function RowHeader({ row, total }: { row: WeekRow; total?: string }) {
         <span className="msu-week-total">
           <span className="msu-sr-only">, </span>
           {total}
+        </span>
+      ) : null}
+      {note ? (
+        <span className="msu-week-rownote">
+          <span className="msu-sr-only">, </span>
+          {note}
         </span>
       ) : null}
     </th>
@@ -292,6 +328,7 @@ function ShiftCard({ shift: s, stop, tabbable, row, day, timezone, status, selec
       <span className="msu-wcard-time">{time}</span>
       {showRole ? <span className="msu-wcard-role">{s.label}</span> : null}
       {conflict ? <span className="msu-wcard-flag">{WEEK_STRINGS.conflict}</span> : null}
+      {reason ? <span className="msu-wcard-reason">{reason}</span> : null}
       {status?.label ? <span className={`msu-pill msu-pill-${status.kind}`}>{status.label}</span> : null}
     </button>
   );

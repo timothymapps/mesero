@@ -61,6 +61,24 @@ export const AvailabilityQuery = z.object({
   freeOnly: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });
 export const AvailabilityWindowsDto = z.object({ windows: z.array(TimeRange) });
+/**
+ * POST /availability/team (T1600): the owner's board reads, for one restaurant and range, what each listed person has
+ * shared with that restaurant. Someone who has not shared gets `shared: false` and empty lists. `busy` is the time
+ * taken elsewhere (other restaurants, gigs, imported calendars), merged, with no kind, place or name.
+ */
+export const TeamAvailabilityBody = z
+  .object({
+    restaurantId: Id,
+    userIds: z.array(Id).min(1).max(100),
+    startAt: IsoDateTime,
+    endAt: IsoDateTime,
+  })
+  .superRefine(startBeforeEnd);
+export const TeamAvailabilityDto = z.object({
+  people: z.array(
+    z.object({ userId: Id, shared: z.boolean(), windows: z.array(TimeRange), busy: z.array(TimeRange) }),
+  ),
+});
 export const MyHoursDto = z.object({ weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), scheduledMinutes: z.number().int().min(0) });
 /** Returned once by POST /feed-token. */
 export const FeedTokenDto = z.object({ url: z.string().url() });
@@ -73,3 +91,5 @@ export type ImportResultDto = z.infer<typeof ImportResultDto>;
 export type AvailabilityRuleInput = z.infer<typeof AvailabilityRuleInput>;
 export type MyAvailabilityDto = z.infer<typeof MyAvailabilityDto>;
 export type AvailabilityWindowsDto = z.infer<typeof AvailabilityWindowsDto>;
+export type TeamAvailabilityBody = z.infer<typeof TeamAvailabilityBody>;
+export type TeamAvailabilityDto = z.infer<typeof TeamAvailabilityDto>;

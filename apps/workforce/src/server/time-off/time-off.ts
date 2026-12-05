@@ -52,7 +52,13 @@ export async function listTimeOff(
 ): Promise<{ items: TimeOffDto[] }> {
   const q = parseInput(ListTimeOffQuery, rawQuery);
   if (!actor.tenantId || actor.tenantId !== q.restaurantId) throw new WorkforceError('FORBIDDEN_TENANT');
-  const where: Prisma.TimeOffRequestWhereInput = { restaurantId: q.restaurantId, ...(q.status ? { status: q.status } : {}) };
+  const where: Prisma.TimeOffRequestWhereInput = {
+    restaurantId: q.restaurantId,
+    ...(q.status ? { status: q.status } : {}),
+    // T1600: only requests that overlap [from, to) (the board's week).
+    ...(q.to ? { startAt: { lt: new Date(q.to) } } : {}),
+    ...(q.from ? { endAt: { gt: new Date(q.from) } } : {}),
+  };
   if (!opts.manager) {
     const me = await findActiveRequester(prisma, actor);
     if (!me) return { items: [] };

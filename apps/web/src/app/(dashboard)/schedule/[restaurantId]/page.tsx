@@ -7,6 +7,7 @@ import { currentWeekStart, localDayKey, parseWeekParam, weekBounds } from 'compo
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
+import { loadWeekAvailability } from 'server/schedule/week-availability';
 import { loadWeekShifts } from 'server/schedule/week-shifts';
 
 export const metadata = { title: esPR.owner.schedule.boardTitle };
@@ -42,6 +43,8 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
       workforce().listStaff(ctx, { restaurantId }),
       workforce().listPositions(ctx, { restaurantId }),
     ]);
+    // Advisory (T1600): never fails the page; a part it cannot read is left out and the board says so.
+    const availability = await loadWeekAvailability(ctx, restaurantId, staff.items, from, to);
     return (
       <section className="flex flex-col gap-6">
         <header className="flex flex-col gap-1">
@@ -73,6 +76,7 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
           weekStart={weekStart}
           initialShifts={shifts}
           staff={staff.items}
+          availability={availability}
           positions={positions.items}
           positionsHref={positionsHref}
           today={localDayKey(new Date())}

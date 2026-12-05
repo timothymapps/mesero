@@ -251,7 +251,7 @@ export function describePlan(plan) {
   }
   out.push(`\nexpected on "Copiar semana anterior" (week of ${plan.currentWeekStart}): Creados ${plan.shifts.length - plan.overlaps.length} · Abiertos por ocupación ${plan.overlaps.length} · No se pudieron copiar 0`);
   for (const c of plan.clashes) {
-    out.push(`availability clash (not flagged by the app until M16/T1600): ${name[c.staffKey]}, ${DAY_SHORT[c.weekday]} ${clock(c.start)}–${clock(c.end)}`);
+    out.push(`availability clash (Horario marks it "Fuera de su disponibilidad", T1600): ${name[c.staffKey]}, ${DAY_SHORT[c.weekday]} ${clock(c.start)}–${clock(c.end)}`);
   }
   out.push(`dates are for a run now; demo3.mjs computes them on the day it runs.`);
   return out;

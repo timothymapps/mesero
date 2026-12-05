@@ -20,6 +20,7 @@ Postgres schema `calendar` (role `svc_calendar`). Models in `prisma/schema.prism
 |---|---|
 | `/api/v1/availability`, `/api/v1/availability/me` | Read and set availability. |
 | `/api/v1/availability/shares/[restaurantId]` | Share availability with one restaurant. |
+| `/api/v1/availability/team` | Owner's board (T1600): shared windows and busy time elsewhere for up to 100 people of the token's restaurant. Unshared people get nothing. |
 | `/api/v1/hours/me` | Weekly hours for the caller. |
 | `/api/v1/imports`, `/api/v1/imports/current` | Upload an ICS file (busy times only) and remove it. |
 | `/api/v1/feed-token` | Issue or regenerate the caller's ICS feed URL. The raw token is shown once. |

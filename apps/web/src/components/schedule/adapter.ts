@@ -75,6 +75,153 @@ export function toSchedulerShift(s: ShiftDto, opts: ToSchedulerShiftOptions = {}
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Availability, time off and conflicts (T1600)
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface TimeSpan {
+  startAt: string;
+  endAt: string;
+}
+
+/**
+ * What one staff member shared with this restaurant for the visible week (Calendar POST /availability/team).
+ * `shared: false` → never shared: no windows, no busy time, and no availability conflicts.
+ * `busy` is time taken elsewhere (another restaurant, a gig, an imported calendar), with no name or kind.
+ */
+export interface StaffAvailability {
+  shared: boolean;
+  windows: readonly TimeSpan[];
+  busy: readonly TimeSpan[];
+}
+
+/** An approved day off, keyed by the staff id (Workforce membership id). Reasons are never sent to the board. */
+export interface BoardTimeOff extends TimeSpan {
+  staffId: string;
+}
+
+/**
+ * The board's availability input. `people` is keyed by staffId and is null when Calendar could not be read (then no
+ * availability is shown and only time-off and overlap conflicts are computed).
+ */
+export interface BoardAvailability {
+  people: Readonly<Record<string, StaffAvailability>> | null;
+  timeOff: readonly BoardTimeOff[];
+}
+
+/** Conflict kinds, in precedence order: a shift shows the first that applies. */
+export type ConflictKind = 'TIME_OFF' | 'OVERLAP' | 'OUTSIDE_AVAILABILITY';
+
+type ConflictShift = Pick<ShiftDto, 'id' | 'staffId' | 'status' | 'startAt' | 'endAt'>;
+
+const overlaps = (a: TimeSpan, b: TimeSpan) =>
+  Date.parse(a.startAt) < Date.parse(b.endAt) && Date.parse(b.startAt) < Date.parse(a.endAt);
+
+/** True when the merged windows contain all of [startAt, endAt). */
+function covered(span: TimeSpan, windows: readonly TimeSpan[]): boolean {
+  let cursor = Date.parse(span.startAt);
+  const end = Date.parse(span.endAt);
+  const sorted = windows
+    .map((w) => ({ start: Date.parse(w.startAt), end: Date.parse(w.endAt) }))
+    .sort((a, b) => a.start - b.start);
+  for (const w of sorted) {
+    if (w.start > cursor) break;
+    if (w.end > cursor) cursor = w.end;
+    if (cursor >= end) return true;
+  }
+  return cursor >= end;
+}
+
+/**
+ * The conflict of each assigned, non-cancelled shift, keyed by shift id (shifts without one are absent).
+ *   TIME_OFF             overlaps one of the person's approved days off
+ *   OVERLAP              overlaps another of their shifts on this board, or time they are busy elsewhere
+ *   OUTSIDE_AVAILABILITY they shared availability and it does not cover the whole shift
+ * People who never shared get no OUTSIDE_AVAILABILITY. Conflicts are warnings: nothing here blocks a save.
+ */
+export function shiftConflicts(shifts: readonly ConflictShift[], availability: BoardAvailability): Record<string, ConflictKind> {
+  const live = shifts.filter((s) => s.status !== 'CANCELLED' && s.staffId !== null);
+  const out: Record<string, ConflictKind> = {};
+  for (const s of live) {
+    const staffId = s.staffId!;
+    const person = availability.people?.[staffId];
+    if (availability.timeOff.some((t) => t.staffId === staffId && overlaps(t, s))) {
+      out[s.id] = 'TIME_OFF';
+    } else if (
+      live.some((o) => o.id !== s.id && o.staffId === staffId && overlaps(o, s)) ||
+      (person?.busy ?? []).some((b) => overlaps(b, s))
+    ) {
+      out[s.id] = 'OVERLAP';
+    } else if (person?.shared && !covered(s, person.windows)) {
+      out[s.id] = 'OUTSIDE_AVAILABILITY';
+    }
+  }
+  return out;
+}
+
+/** The es-PR reason for each conflict kind. */
+export type ConflictLabels = Readonly<Record<ConflictKind, string>>;
+
+/** Conflict reasons keyed by shift id, ready for toSchedulerShift's `conflictReasons`. */
+export function conflictReasons(
+  shifts: readonly ConflictShift[],
+  availability: BoardAvailability,
+  labels: ConflictLabels,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(shiftConflicts(shifts, availability)).map(([id, kind]) => [id, labels[kind]]));
+}
+
+/** A week-grid cell's availability cue: shaded when `available`; `text` is read on focus and shown on hover. */
+export interface CellNote {
+  available: boolean;
+  text: string;
+}
+
+export interface CellNoteLabels {
+  available(ranges: string): string;
+  notAvailable: string;
+  dayOff: string;
+  busy: string;
+}
+
+/**
+ * Availability cue per staff member and restaurant-local day, for people who shared (others get none: the row says
+ * "Sin disponibilidad compartida"). `dayBounds` gives each day's [start, end) instants; `formatRange` writes a window.
+ * Busy time elsewhere only adds the word "ocupado", never its hours. An approved day off is mentioned on its days.
+ */
+export function cellNotes(
+  availability: BoardAvailability,
+  staffIds: readonly string[],
+  dayBounds: readonly { day: string; startAt: string; endAt: string }[],
+  labels: CellNoteLabels,
+  formatRange: (startAt: string, endAt: string) => string,
+): Record<string, Record<string, CellNote>> {
+  const out: Record<string, Record<string, CellNote>> = {};
+  for (const staffId of staffIds) {
+    const person = availability.people?.[staffId];
+    if (!person?.shared) continue;
+    const days: Record<string, CellNote> = {};
+    for (const bounds of dayBounds) {
+      const dayStart = Date.parse(bounds.startAt);
+      const dayEnd = Date.parse(bounds.endAt);
+      const pieces = person.windows
+        .filter((w) => overlaps(w, bounds))
+        .map((w) => ({
+          startAt: new Date(Math.max(Date.parse(w.startAt), dayStart)).toISOString(),
+          endAt: new Date(Math.min(Date.parse(w.endAt), dayEnd)).toISOString(),
+        }));
+      const parts = [pieces.length ? labels.available(pieces.map((p) => formatRange(p.startAt, p.endAt)).join(', ')) : labels.notAvailable];
+      const dayOff = availability.timeOff.some((t) => t.staffId === staffId && overlaps(t, bounds));
+      if (dayOff) parts.push(labels.dayOff);
+      if (person.busy.some((b) => overlaps(b, bounds))) parts.push(labels.busy);
+      // A day off is not shaded, even where the stated windows cover it.
+      days[bounds.day] = { available: pieces.length > 0 && !dayOff, text: parts.join(' · ') };
+    }
+    out[staffId] = days;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Reverse: widget handler input -> request bodies (contracts: PatchShiftBody, AssignShiftBody,
 // UnassignShiftBody, CreateShiftBody)
 // ---------------------------------------------------------------------------------------------------------------

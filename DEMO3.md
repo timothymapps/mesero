@@ -90,8 +90,13 @@ Los lunes La Placita cierra. La semana pasada tiene 32 turnos, todos con persona
    **Creados: 31 · Abiertos por ocupación: 1 · No se pudieron copiar: 0**. Las tarjetas copiadas dicen "Pendiente".
 2. ⬜ El sábado 17:00–23:00 de Bartender quedó en **Sin asignar**: Héctor está ocupado a esa hora (su gig en El Fogón).
    *Qué mirar:* la app no dice dónde está ocupado (privacidad: ni el nombre del otro restaurante ni la hora).
-3. ⬜ (requiere M16/T1600) La tabla marcaría los conflictos de la copia (fuera de disponibilidad, día libre, ocupado) y
-   sombrearía las horas disponibles. **Hoy** no marca nada: el único aviso es "Abiertos por ocupación".
+3. ⬜ La tabla muestra la disponibilidad que cada persona compartió con La Placita: los días disponibles salen
+   sombreados y, al pasar el ratón o enfocar la celda con el teclado, dicen las horas ("Disponible 4:00 p. m.–12:00 a. m.");
+   los días sin disponibilidad dicen "No disponible". La tarjeta del martes 17:00–23:00 de Valeria sale con
+   **Conflicto** y el motivo **"Fuera de su disponibilidad"** (es el único conflicto de la copia).
+   *Qué mirar:* la celda del sábado de Héctor dice "· ocupado", sin hora ni restaurante. El turno abierto del sábado
+   no se marca: no tiene persona. Quien nunca compartió su disponibilidad diría "Sin disponibilidad compartida" bajo
+   su nombre (aquí las 8 la compartieron).
 
 ### C. Revisar por puesto
 1. ⬜ Filtro de puesto → **Bartender**: Héctor (jueves y viernes) y el sábado abierto. **Cocinero/a**: José y
@@ -103,10 +108,12 @@ Los lunes La Placita cierra. La semana pasada tiene 32 turnos, todos con persona
 1. ⬜ **Conflicto:** abre la tarjeta abierta del sábado 17:00–23:00 → **Empleado: Héctor Rosado** → Guardar cambios.
    *Qué mirar:* "Esa persona ya tiene un turno a esa hora." (el Calendario de Héctor lo protege). Cierra sin guardar;
    este turno se arregla arrastrando en el §2 E4.
-2. ⬜ **Choque de disponibilidad:** el martes 17:00–23:00 de Valeria. Valeria ya no trabaja los martes.
-   (requiere M16/T1600 para verlo en la tabla) **Hoy** la tabla no muestra disponibilidad y el dueño no tiene dónde
-   verla: Carmen lo sabe porque Valeria se lo dijo. Abre la tarjeta → **Empleado: Ana Rodríguez** → Guardar cambios.
-   *Qué mirar:* "Turno actualizado."; la tarjeta pasa a la fila de Ana, sigue "Pendiente".
+2. ⬜ **Choque de disponibilidad:** el martes 17:00–23:00 de Valeria, marcado "Fuera de su disponibilidad" (§2 B3);
+   su martes no está sombreado ("No disponible"). Abre la tarjeta → **Empleado: Ana Rodríguez** → Guardar cambios.
+   *Qué mirar:* "Turno actualizado."; la tarjeta pasa a la fila de Ana (su martes está sombreado, 4:00 p. m.–12:00 a. m.),
+   sigue "Pendiente" y ya no dice Conflicto. Si Carmen pulsa **Publicar semana** antes de arreglarlo, la app primero
+   lista el conflicto ("Conflictos antes de publicar": Valeria, martes, la hora y el motivo) con "Publicar de todos
+   modos" y "Volver al horario": avisa, no bloquea.
 3. ⬜ (requiere M16/T1601) El editor mostraría **Sugeridos** con motivos ("Disponible", "18 h esta semana").
    **Hoy** se elige a mano en la lista "Empleado".
 
@@ -254,8 +261,8 @@ Sin arreglar aquí; para revisar en la lectura contra la app y decidir.
 - **Días libres y cambios de turno sin pantalla.** Workforce tiene las API de tiempo libre y de cambios (T304), pero
   la web no tiene pantallas: el personal no puede avisar que no puede ir (§2 H1; `DEMO.md` §3 D2 tampoco se puede
   grabar).
-- **El dueño no ve la disponibilidad del personal** en ningún sitio, ni fuera de la tabla (§2 D2). T1600 lo cubre en la
-  tabla.
+- **El dueño no ve la disponibilidad del personal** fuera de la tabla (§2 D2). T1600 la muestra en la vista "Semana"
+  (sombreado y conflictos); la "Vista por horas" marca los conflictos pero no sombrea horas.
 - **A quien se le quita un turno no se le avisa.** Quitar a la persona emite `workforce.shift.changed` con la persona
   ya vacía, así que Notificaciones no avisa a Andrés (§2 H1). Verificar.
 - **Los borradores llegan al personal antes de publicar.** Crear o copiar un turno con persona emite

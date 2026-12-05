@@ -5,7 +5,9 @@ import {
   ImportResultDto,
   MyAvailabilityDto,
   MyHoursDto,
+  TeamAvailabilityDto,
   type AvailabilityRuleInput,
+  type TeamAvailabilityBody,
 } from '@mesero/contracts';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -28,6 +30,12 @@ export function calendarClient(cfg: Omit<ServiceConfig, 'service'>) {
         query: { ...q, freeOnly: q.freeOnly === undefined ? undefined : String(q.freeOnly) },
         schema: AvailabilityWindowsDto,
       }),
+    /**
+     * Restaurant-side (T1600): shared availability and busy time of up to 100 people for one range. People who have
+     * not shared with the restaurant come back as `shared: false` with empty lists.
+     */
+    teamAvailability: (ctx: CallContext, body: TeamAvailabilityBody) =>
+      callService(c, ctx, { method: 'POST', path: '/availability/team', json: body, schema: TeamAvailabilityDto }),
     myHours: (ctx: CallContext, weekStart: string) =>
       callService(c, ctx, { method: 'GET', path: '/hours/me', query: { weekStart }, schema: MyHoursDto }),
     importIcs: (ctx: CallContext, file: Blob) => {

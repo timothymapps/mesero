@@ -127,7 +127,13 @@ export const CreateTimeOffBody = z
   .superRefine(startBeforeEnd);
 export const DecisionBody = z.object({ decision: z.enum(['APPROVED', 'DENIED']) });
 
-export const ListTimeOffQuery = z.object({ restaurantId: Id, status: RequestStatus.optional() });
+/** `from`/`to` (T1600, optional): only requests that overlap [from, to). */
+export const ListTimeOffQuery = z.object({
+  restaurantId: Id,
+  status: RequestStatus.optional(),
+  from: IsoDateTime.optional(),
+  to: IsoDateTime.optional(),
+});
 export const TimeOffList = z.object({ items: z.array(TimeOffDto) });
 
 export const SwapDto = z.object({
