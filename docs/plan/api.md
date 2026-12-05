@@ -64,7 +64,7 @@ Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 40
 | `GET/POST /positions?restaurantId&includeArchived?` | `shifts:read/write` | `PositionDto { id, restaurantId, code, name, archived }`. GET hides archived positions unless `includeArchived=true`. POST 409 `CONFLICT` on a duplicate code + name. |
 | `PATCH /positions/{id}` | `shifts:write` | Body `{ name?, archived? }` (at least one; `UpdatePositionBody`). Rename (409 `CONFLICT` on a duplicate code + name), archive or restore. Positions are never deleted. Other restaurants' positions → 404. Creating a shift on, or moving a shift onto, an archived position → 422 `POSITION_ARCHIVED`; existing shifts keep it. |
 | `GET /hours?restaurantId&from&to&staffId?` | `hours:read` | `{ items: [{ staffId, weekStart, scheduledMinutes }] }`, weeks in the restaurant time zone. |
-| `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }` |
+| `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }`. GET takes `status?`, and `from?`/`to?` (T1600: requests overlapping the range). |
 | `GET/POST /swaps`, `POST /swaps/{id}/decision` | `shifts:*` | |
 | `POST /api/internal/events`, `/outbox/drain` | event/cron | |
 | `POST /shifts/{id}/book` | `shifts:book`, issuer `marketplace` only | T609. `{ userId, displayName }`, Idempotency-Key = match id. Open GIG shifts only; the worker gets a non-ACTIVE `BOOKING` staff ref. 409 `OCCUPIED` / `CONFLICT`. |
@@ -85,6 +85,7 @@ Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 40
 | `PUT /availability/me` | `availability:write` | Body `{ rules: AvailabilityRuleInput[] }` (replaces all). |
 | `PUT /availability/shares/{restaurantId}`, `DELETE …` | `availability:write` | Share / unshare with a restaurant. |
 | `GET /availability?userId&restaurantId&from&to&freeOnly?` | `availability:read` | Only if shared with that restaurant; `freeOnly` subtracts occupancy. Returns windows `[{ startAt, endAt }]`. |
+| `POST /availability/team` | `availability:read` | T1600. Body `{ restaurantId, userIds (1–100), startAt, endAt }`; token tenant must equal `restaurantId`. → `{ people: [{ userId, shared, windows, busy }] }`. Unshared → `shared: false`, empty lists. `busy` = merged SHIFT / live RESERVED / IMPORTED_BUSY time outside this restaurant, no kind or place. |
 | `GET /hours/me?weekStart` | `availability:read` | Cross-restaurant scheduled minutes for the caller. |
 | `POST /feed-token`, `DELETE /feed-token` | `availability:write` | Returns `{ url }` once. |
 | `GET /api/feed/{token}` | **public** | `text/calendar`. 404 if revoked. |

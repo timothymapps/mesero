@@ -10,6 +10,10 @@
 // successful results replace the local shift.
 // Gig workers booked from the marketplace (T1300) are not staff, so they get their own "Gigs" rows (week grid) or
 // group (timeline) for the weeks they have a shift; nothing new can be created or moved onto them.
+// Availability (T1600): the week grid shades the days each person shared as available (with the hours as text on hover
+// and focus), says "Sin disponibilidad compartida" for people who never shared, and marks shifts that conflict with
+// availability, an approved day off or another commitment. Conflicts warn and never block; "Publicar semana" lists the
+// draft shifts with conflicts first.
 import '@mesero/scheduler-ui/styles.css';
 import {
   Agenda,
@@ -17,6 +21,7 @@ import {
   MOBILE_QUERY,
   Scheduler,
   useMediaQuery,
+  formatShortRange,
   WeekGrid,
   WEEK_STRINGS,
   type SchedulerResource,
@@ -28,8 +33,27 @@ import { esPR } from '@mesero/ui/i18n';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { pillStatusForShift } from 'components/common/StatusPill';
-import { positionLabel, toSchedulerResources, toSchedulerShift, type MoveInput, type ResizeInput } from 'components/schedule/adapter';
-import { localClock, localDayKey, mondayOf, RESTAURANT_TZ, weekBounds } from 'components/schedule/gaps/zone';
+import {
+  cellNotes as buildCellNotes,
+  conflictReasons as buildConflictReasons,
+  positionLabel,
+  toSchedulerResources,
+  toSchedulerShift,
+  type BoardAvailability,
+  type MoveInput,
+  type ResizeInput,
+} from 'components/schedule/adapter';
+import {
+  addDays,
+  formatDayLabel,
+  formatTime,
+  localClock,
+  localDayKey,
+  mondayOf,
+  RESTAURANT_TZ,
+  weekBounds,
+  zonedMidnightIso,
+} from 'components/schedule/gaps/zone';
 import {
   cancelShift,
   copyPreviousWeek,
@@ -41,11 +65,25 @@ import {
 } from './actions';
 import { suggestTimes, valuesFromShift, type EditorValues } from './editor';
 import { dayTotals, defaultPositionId, deriveGroups, gigWorkers, resourceTotals, upsertShift } from './model';
+import { PublishConflictsDialog, type PublishConflict } from './PublishConflictsDialog';
 import type { ActionFailure, ActionResult } from './result';
 import { ShiftEditor } from './ShiftEditor';
 import { ScheduleToolbar, type ScheduleView } from './ScheduleToolbar';
 
 const copy = esPR.owner.schedule;
+const availabilityCopy = copy.availability;
+const CONFLICT_LABELS = {
+  TIME_OFF: availabilityCopy.timeOff,
+  OVERLAP: availabilityCopy.overlap,
+  OUTSIDE_AVAILABILITY: availabilityCopy.outside,
+} as const;
+const NOTE_LABELS = {
+  available: availabilityCopy.available,
+  notAvailable: availabilityCopy.notAvailable,
+  dayOff: availabilityCopy.dayOff,
+  busy: availabilityCopy.busy,
+};
+const NO_AVAILABILITY: BoardAvailability = { people: null, timeOff: [] };
 /** localStorage key of the remembered view. Only 'week' | 'hours' is ever stored; nothing personal. */
 export const VIEW_STORAGE_KEY = 'mesero.schedule.view';
 
@@ -55,6 +93,11 @@ export interface ScheduleBoardProps {
   weekStart: string;
   initialShifts: ShiftDto[];
   staff: StaffDto[];
+  /**
+   * Shared availability and approved days off for the week (T1600; server/schedule/week-availability). Omitted: no
+   * availability shown, only overlaps between this board's shifts are marked. `incomplete` adds a notice.
+   */
+  availability?: BoardAvailability & { incomplete?: boolean };
   positions: PositionDto[];
   /** Where to create positions when there are none (the positions screen). Adds a link to the no-positions alert. */
   positionsHref?: string;
@@ -95,6 +138,7 @@ export function ScheduleBoard({
   weekStart,
   initialShifts,
   staff,
+  availability = NO_AVAILABILITY,
   positions,
   positionsHref,
   today: todayProp,
@@ -111,6 +155,7 @@ export function ScheduleBoard({
   const [saving, setSaving] = useState(false);
   const [view, setView] = useState<ScheduleView>('week');
   const [role, setRole] = useState<string | null>(null);
+  const [publishReview, setPublishReview] = useState<PublishConflict[] | null>(null);
   const mobile = useMediaQuery(MOBILE_QUERY);
 
   // The remembered view is read after mount, so the server markup (always "Semana") never depends on the browser.
@@ -152,10 +197,23 @@ export function ScheduleBoard({
     [gigList, groups],
   );
   const positionNames = useMemo(() => Object.fromEntries(positions.map((p) => [p.id, p.name])), [positions]);
+  const conflictReasons = useMemo(() => buildConflictReasons(shifts, availability, CONFLICT_LABELS), [shifts, availability]);
   const schedulerShifts = useMemo<SchedulerShift[]>(
-    () => shifts.map((s) => toSchedulerShift(s, { positionNames })),
-    [shifts, positionNames],
+    () => shifts.map((s) => toSchedulerShift(s, { positionNames, conflictReasons })),
+    [shifts, positionNames, conflictReasons],
   );
+  const activeIds = useMemo(() => activeStaff.map((s) => s.staffId), [activeStaff]);
+  const notes = useMemo(() => {
+    const bounds = days.map((day) => ({ day, startAt: zonedMidnightIso(day), endAt: zonedMidnightIso(addDays(day, 1)) }));
+    return buildCellNotes(availability, activeIds, bounds, NOTE_LABELS, (a, b) => `${formatTime(a)}–${formatTime(b)}`);
+  }, [availability, activeIds, days]);
+  const rowNotes = useMemo(() => {
+    const people = availability.people;
+    if (!people) return {};
+    return Object.fromEntries(
+      activeIds.filter((id) => people[id]?.shared !== true).map((id) => [id, availabilityCopy.notShared] as const),
+    );
+  }, [availability, activeIds]);
   const byId = useMemo(() => new Map(shifts.map((s) => [s.id, s] as const)), [shifts]);
   const roles = useMemo(() => {
     const labels = new Set(positions.map((p) => positionLabel(p.code, p.name)));
@@ -367,14 +425,40 @@ export function ScheduleBoard({
     onOk(result.data);
   };
 
-  const handlePublish = () =>
-    runBulk(
+  const publishNow = () => {
+    setPublishReview(null);
+    return runBulk(
       () => publishWeek(restaurantId, weekStart),
       (data) => {
         applyShifts(data.published);
         setStatus(copy.published);
       },
     );
+  };
+
+  /** "Publicar semana": the draft shifts of the week with a conflict are listed first; none → publish right away. */
+  const handlePublish = () => {
+    const names = new Map(staff.map((s) => [s.staffId, s.displayName] as const));
+    const week = new Set(days);
+    const review = shifts
+      .filter((s) => s.status === 'DRAFT' && conflictReasons[s.id] && week.has(localDayKey(s.startAt)))
+      .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+      .map(
+        (s): PublishConflict => ({
+          id: s.id,
+          who: (s.staffId && names.get(s.staffId)) || s.staffName || copy.unknownStaff,
+          day: formatDayLabel(localDayKey(s.startAt)),
+          time: formatShortRange(s.startAt, s.endAt, RESTAURANT_TZ),
+          reason: conflictReasons[s.id]!,
+        }),
+      );
+    if (review.length > 0) {
+      clearMessages();
+      setPublishReview(review);
+      return;
+    }
+    void publishNow();
+  };
 
   const handleCopy = () =>
     runBulk(
@@ -407,7 +491,7 @@ export function ScheduleBoard({
         showViewToggle={!mobile}
         busy={busy}
         onNew={() => openCreate({ resourceId: null, date: newShiftDate })}
-        onPublish={() => void handlePublish()}
+        onPublish={handlePublish}
         onCopy={() => void handleCopy()}
       />
 
@@ -424,6 +508,7 @@ export function ScheduleBoard({
           ) : null}
         </p>
       ) : null}
+      {availability.incomplete ? <p className="text-sm text-muted-foreground">{availabilityCopy.loadFailed}</p> : null}
       <div role="status" className="text-sm text-muted-foreground">
         {status}
         {report ? (
@@ -480,6 +565,8 @@ export function ScheduleBoard({
             busy={busy}
             dayTotals={totalsByDay}
             resourceTotals={totalsByPerson}
+            cellNotes={notes}
+            rowNotes={rowNotes}
             onSelect={openEdit}
             onCreate={openCreate}
           />
@@ -505,6 +592,15 @@ export function ScheduleBoard({
           />
         )}
       </div>
+
+      {publishReview ? (
+        <PublishConflictsDialog
+          conflicts={publishReview}
+          busy={busy}
+          onPublish={() => void publishNow()}
+          onClose={() => setPublishReview(null)}
+        />
+      ) : null}
 
       {editor && editorInitial ? (
         <ShiftEditor

@@ -224,6 +224,21 @@ describe('calendar client', () => {
     expect(new URL(s.seen[0]!.url).searchParams.get('freeOnly')).toBe('true');
     expect((await claims(s.seen[0]!, 'calendar')).tenantId).toBe(R);
   });
+
+  it('teamAvailability POSTs the people and range with the tenant and availability:read (T1600)', async () => {
+    const s = fakeServer(() => Response.json({ people: [{ userId: U, shared: false, windows: [], busy: [] }] }));
+    const cal = calendarClient({ baseUrl: 'https://cal.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    const ctx = restaurantContext({ userId: U, restaurantId: R, role: 'OWNER' });
+    const body = { restaurantId: R, userIds: [U], startAt: SHIFT.startAt, endAt: SHIFT.endAt };
+    const res = await cal.teamAvailability(ctx, body);
+    expect(res.people[0]!.shared).toBe(false);
+    expect(s.seen[0]!.method).toBe('POST');
+    expect(s.seen[0]!.url).toBe('https://cal.test/api/v1/availability/team');
+    expect(await s.seen[0]!.json()).toEqual(body);
+    const c = await claims(s.seen[0]!, 'calendar');
+    expect(c.tenantId).toBe(R);
+    expect(c.scopes).toContain('availability:read');
+  });
 });
 
 describe('marketplace client', () => {

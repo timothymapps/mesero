@@ -34,6 +34,7 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   ImportResultDto: calendar.ImportResultDto,
   MyAvailabilityDto: calendar.MyAvailabilityDto,
   AvailabilityWindowsDto: calendar.AvailabilityWindowsDto,
+  TeamAvailabilityDto: calendar.TeamAvailabilityDto,
   MyHoursDto: calendar.MyHoursDto,
   FeedTokenDto: calendar.FeedTokenDto,
   WorkerCardDto: marketplace.WorkerCardDto,

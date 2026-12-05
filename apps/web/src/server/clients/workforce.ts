@@ -84,7 +84,7 @@ export function workforceClient(cfg: Omit<ServiceConfig, 'service'>) {
       callService(c, ctx, { method: 'PATCH', path: `/positions/${encodeURIComponent(id)}`, json: body, schema: PositionDto }),
     hours: (ctx: CallContext, q: { restaurantId: string; from: string; to: string; staffId?: string }) =>
       callService(c, ctx, { method: 'GET', path: '/hours', query: { ...q }, schema: HoursDto }),
-    listTimeOff: (ctx: CallContext, q: { restaurantId: string; status?: string }) =>
+    listTimeOff: (ctx: CallContext, q: { restaurantId: string; status?: string; from?: string; to?: string }) =>
       callService(c, ctx, { method: 'GET', path: '/time-off', query: { ...q }, schema: TimeOffList }),
     createTimeOff: (ctx: CallContext, body: { restaurantId: string; startAt: string; endAt: string; reason?: string }) =>
       callService(c, ctx, { method: 'POST', path: '/time-off', json: body, schema: TimeOffDto }),

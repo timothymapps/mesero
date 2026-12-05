@@ -5,5 +5,5 @@ export type { SchedulerProps, SchedulerResource, SchedulerShift, SchedulerTone }
 export { Agenda, type AgendaProps } from './Agenda';
 export { ResponsiveScheduler, MOBILE_QUERY } from './ResponsiveScheduler';
 export { useMediaQuery } from './useMediaQuery';
-export { WeekGrid, type WeekGridProps } from './week/WeekGrid';
+export { WeekGrid, type WeekCellNote, type WeekGridProps } from './week/WeekGrid';
 export { filterByRole, statusFromTone, weekDates, type WeekStatus, type WeekStatusKind } from './week/model';

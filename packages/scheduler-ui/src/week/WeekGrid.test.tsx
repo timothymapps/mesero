@@ -285,3 +285,51 @@ describe('WeekGrid: gig workers (T1300)', () => {
     expect(result.violations).toEqual([]);
   });
 });
+
+describe('WeekGrid availability cues (T1600)', () => {
+  const cellNotes: WeekGridProps['cellNotes'] = {
+    ana: {
+      '2026-12-07': { available: true, text: 'Disponible 4:00–12:00 a. m.' },
+      '2026-12-08': { available: false, text: 'No disponible' },
+    },
+  };
+  const rowNotes = { maria: 'Sin disponibilidad compartida' };
+  const cellOf = (row: HTMLElement, date: string) => row.querySelector<HTMLElement>(`td[data-date="${date}"]`)!;
+
+  it('shades available cells and gives every cue a text: in the add button name, its tooltip and the cell', () => {
+    setup({ cellNotes, rowNotes });
+    const ana = rowOf(/Ana Rivera/);
+    const mon = cellOf(ana, '2026-12-07');
+    expect(mon).toHaveClass('msu-week-avail');
+    expect(mon).toHaveAttribute('data-available', 'true');
+    const add = within(mon).getByRole('button', { name: 'Nuevo turno: Ana Rivera, lun 7, Disponible 4:00–12:00 a. m.' });
+    expect(add).toHaveAttribute('title', 'Disponible 4:00–12:00 a. m.');
+    expect(within(mon).getByText('Disponible 4:00–12:00 a. m.')).toHaveClass('msu-week-note');
+
+    const tue = cellOf(ana, '2026-12-08');
+    expect(tue).not.toHaveClass('msu-week-avail');
+    expect(within(tue).getByRole('button', { name: 'Nuevo turno: Ana Rivera, mar 8, No disponible' })).toBeInTheDocument();
+    // A day without a note: no shading, no extra text.
+    expect(cellOf(ana, '2026-12-09')).not.toHaveAttribute('data-available');
+    expect(within(cellOf(ana, '2026-12-09')).getByRole('button', { name: 'Nuevo turno: Ana Rivera, mié 9' })).toBeInTheDocument();
+  });
+
+  it('shows the row note under the name, read with the row header', () => {
+    setup({ cellNotes, rowNotes });
+    expect(screen.getByRole('rowheader', { name: /María Soto.*Sin disponibilidad compartida/ })).toBeInTheDocument();
+    expect(cellOf(rowOf(/María Soto/), '2026-12-07')).not.toHaveClass('msu-week-avail');
+  });
+
+  it('a conflict card shows its reason as text and in its name', () => {
+    setup();
+    const card = within(rowOf(/Luis Cruz/)).getByRole('button', { name: /Conflicto/ });
+    expect(within(card).getByText('Tiene otro turno')).toHaveClass('msu-wcard-reason');
+    expect(card).toHaveAccessibleName(/motivo: Tiene otro turno/);
+  });
+
+  it('has no axe violations with availability cues', async () => {
+    const { container } = setup({ cellNotes, rowNotes });
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+    expect(result.violations).toEqual([]);
+  });
+});

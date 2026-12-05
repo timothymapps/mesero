@@ -420,6 +420,26 @@ export const esPR = {
       copyFailed: 'No se pudieron copiar',
       copyTruncated: 'Solo se copiaron los primeros 300 turnos.',
       copySkippedBeyondHorizon: 'Omitidos por estar a más de 3 meses',
+      // Availability, time off and conflicts on the board (T1600). Conflicts warn; the owner decides.
+      availability: {
+        outside: 'Fuera de su disponibilidad',
+        timeOff: 'Tiene el día libre aprobado',
+        overlap: 'Ya tiene un turno a esa hora',
+        notShared: 'Sin disponibilidad compartida',
+        available: (ranges: string) => `Disponible ${ranges}`,
+        notAvailable: 'No disponible',
+        dayOff: 'Día libre aprobado',
+        /** Taken elsewhere: never which restaurant or at what time. */
+        busy: 'ocupado',
+        loadFailed: 'No pudimos cargar la disponibilidad del personal. El horario funciona, pero no marca esos conflictos.',
+        publishTitle: 'Conflictos antes de publicar',
+        publishIntro: (count: number) =>
+          count === 1
+            ? 'Un turno de la semana tiene un conflicto. Puedes publicar igual: tú decides.'
+            : `${count} turnos de la semana tienen conflictos. Puedes publicar igual: tú decides.`,
+        publishAnyway: 'Publicar de todos modos',
+        publishBack: 'Volver al horario',
+      },
       noPosition: 'Sin puesto',
       noPositions: 'Esta cuenta no tiene puestos. Crea uno antes de programar turnos.',
       noPositionsBanner: 'Antes de programar, crea los puestos de tu restaurante.',
