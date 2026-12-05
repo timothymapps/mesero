@@ -1,5 +1,6 @@
 // Puerto Rico calendar helpers for the schedule views (T503). Pure: no Next or server imports, so they are unit-testable.
 // Every day boundary goes through Intl with the restaurant zone. Dates are plain 'YYYY-MM-DD' keys.
+import { plainSpaces } from 'components/gigs/format';
 
 export const RESTAURANT_TZ = 'America/Puerto_Rico';
 
@@ -123,7 +124,7 @@ export function formatLongDate(key: string, locale = 'es-PR'): string {
 }
 
 export function formatTime(iso: string, locale = 'es-PR'): string {
-  return new Intl.DateTimeFormat(locale, { timeZone: RESTAURANT_TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+  return plainSpaces(new Intl.DateTimeFormat(locale, { timeZone: RESTAURANT_TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso)));
 }
 
 /** Restaurant-local wall clock of an instant, 'HH:mm' (24 h, for <input type="time">). */

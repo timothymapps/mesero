@@ -1,4 +1,5 @@
 import { esPR } from '@mesero/ui/i18n';
+import { plainSpaces } from 'components/gigs/format';
 
 /** Puerto Rico has no DST, so a fixed zone keeps week boundaries stable. */
 export const PR_TIME_ZONE = 'America/Puerto_Rico';
@@ -35,14 +36,16 @@ export function formatMinutes(total: number): string {
 
 /** Date and time in Puerto Rico, for shift cards. */
 export function formatPrDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('es-PR', {
-    timeZone: PR_TIME_ZONE,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return plainSpaces(
+    new Date(iso).toLocaleString('es-PR', {
+      timeZone: PR_TIME_ZONE,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    }),
+  );
 }
 
 /** Long date for a YYYY-MM-DD value, read as a calendar date (no timezone shift). */
