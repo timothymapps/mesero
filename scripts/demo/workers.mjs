@@ -7,11 +7,14 @@
 // availability is shared.
 // Every PUT makes marketplace emit marketplace.profile.updated, which gives Core its worker_profile_ref row (T1208,
 // sidebar worker links). Re-run this after upgrading an older demo database so every demo profile has a row.
-// Photos: apps/web/public/demo/faces/*.avif (Unsplash, local only, git-excluded via .git/info/exclude); skipped if absent.
+// Photos: apps/web/public/demo/faces/*.avif (Unsplash, local only, git-excluded via .git/info/exclude) when present;
+// otherwise a generated placeholder (profiles.mjs). Each profile also gets its cuisines and two gallery photos (T1704).
+// The images are the ones setup.mjs writes; run setup first.
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { WORKER_CUISINES, workerImageUrls } from './profiles.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const s = JSON.parse(readFileSync(join(root, '.demo/secrets.json'), 'utf8'));
@@ -44,17 +47,27 @@ async function call(service, port, userId, scope, method, path, body) {
 }
 
 for (const { n, ...profile } of workers) {
-  await call('marketplace', 3004, id(n), 'profile:write', 'PUT', '/profile/me', { ...base, ...profile });
+  const images = workerImageUrls(n);
+  await call('marketplace', 3004, id(n), 'profile:write', 'PUT', '/profile/me', {
+    ...base,
+    ...profile,
+    photoUrl: profile.photoUrl ?? images.photoUrl,
+    galleryUrls: images.galleryUrls,
+    cuisineTypes: WORKER_CUISINES[n],
+  });
   console.log(`profile   ${profile.firstName}`);
 }
-// Sofía: keep her UI-made profile (if she made one) and save it back whole (PUT replaces the profile). The photo is
-// set when the demo face exists; otherwise photoUrl is left out, which keeps the stored one.
+// Sofía: keep her UI-made profile (if she made one) and save it back whole (PUT replaces the profile). Her real face
+// stays when the demo face exists; otherwise her stored photo, or a generated one. Her cuisines and gallery are the demo
+// ones unless she has her own.
 const sofia = await call('marketplace', 3004, id(14), 'profile:read', 'GET', '/profile/me').catch(() => null);
 if (sofia) {
   const keys = ['firstName', 'lastInitial', 'bio', 'positions', 'townCodes', 'preferredDays', 'preferredBands', 'maxHoursPerWeek', 'minHourlyCents', 'minShiftMinutes', 'maxShiftMinutes', 'discoverable'];
   const p = sofia.data ?? sofia;
-  const photo = face(1) ? { photoUrl: face(1) } : {};
-  await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), ...photo });
+  const photo = { photoUrl: face(1) ?? p.photoUrl ?? workerImageUrls(14).photoUrl };
+  const cuisines = { cuisineTypes: p.cuisineTypes?.length ? p.cuisineTypes : WORKER_CUISINES[14] };
+  const gallery = { galleryUrls: p.galleryUrls ?? [] }; // none seeded for her: the DEMO4 script adds them live
+  await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), ...photo, ...cuisines, ...gallery });
   console.log(`profile   Sofía${face(1) ? ' (photo)' : ''}`);
 }
 // Friday and Saturday, 4 PM to midnight (Puerto Rico time).
