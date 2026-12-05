@@ -259,6 +259,16 @@ export const esPR = {
       FAILED_BUSY: 'No se pudo confirmar: la persona ya tiene otro turno a esa hora.',
       FAILED: 'El turno ya no está disponible.',
     },
+    /** The offer or application card after its match FAILED (T1301). The posting is open again. */
+    assign: {
+      generic: 'No se pudo asignar',
+      owner: {
+        WORKER_BUSY: 'No se pudo asignar: la persona ya tiene un turno a esa hora',
+      },
+      worker: {
+        WORKER_BUSY: 'No se pudo asignar: ya tienes un turno a esa hora',
+      },
+    },
     results: {
       posted: 'Turno publicado.',
       cancelled: 'Turno cancelado.',

@@ -24,6 +24,7 @@ function offer(over: Partial<OfferDto>): OfferDto {
     message: null,
     expiresAt: '2027-03-05T20:00:00.000Z',
     worker: null,
+    match: null,
     ...over,
   };
 }
@@ -143,5 +144,42 @@ describe('E34 owner reviews an applicant: name, rating, positions and photo, nev
     expect(text).not.toMatch(/\d{3}[-\s.]?\d{3}[-\s.]?\d{4}/);
     expect(text).not.toMatch(/\+\s?1/);
     expect(container.innerHTML).not.toMatch(/tel:|@/);
+  });
+});
+
+describe('T1301 a match that failed to assign', () => {
+  afterEach(() => cleanup());
+
+  const accepted = { kind: 'APPLICATION' as const, status: 'ACCEPTED_BY_RESTAURANT' as const };
+
+  it('owner: WORKER_BUSY says the person already has a shift at that time, not "Aceptada"', () => {
+    render(<RestaurantOfferCard offer={offer({ ...accepted, match: { status: 'FAILED', failureReason: 'WORKER_BUSY' } })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('No se pudo asignar: la persona ya tiene un turno a esa hora')).toBeInTheDocument();
+    expect(screen.queryByText('Aceptada')).toBeNull();
+  });
+
+  it('owner: any other reason is the generic "No se pudo asignar"', () => {
+    render(<RestaurantOfferCard offer={offer({ ...accepted, match: { status: 'FAILED', failureReason: 'SHIFT_TAKEN' } })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('No se pudo asignar')).toBeInTheDocument();
+    expect(screen.queryByText(/la persona ya tiene/)).toBeNull();
+  });
+
+  it('owner: a match still reserving, or no match, keeps "Aceptada"', () => {
+    const { rerender } = render(<RestaurantOfferCard offer={offer({ ...accepted, match: { status: 'RESERVING', failureReason: null } })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('Aceptada')).toBeInTheDocument();
+    rerender(<RestaurantOfferCard offer={offer({ ...accepted, match: null })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('Aceptada')).toBeInTheDocument();
+    expect(screen.queryByText(/No se pudo asignar/)).toBeNull();
+  });
+
+  it('worker: "Mis solicitudes" shows the busy reason for the worker', () => {
+    render(<WorkerOfferCard offer={offer({ ...accepted, match: { status: 'FAILED', failureReason: 'WORKER_BUSY' } })} />);
+    expect(screen.getByText('No se pudo asignar: ya tienes un turno a esa hora')).toBeInTheDocument();
+    expect(screen.queryByText('Aceptada')).toBeNull();
+  });
+
+  it('worker: any other reason is the generic "No se pudo asignar"', () => {
+    render(<WorkerOfferCard offer={offer({ ...accepted, match: { status: 'FAILED', failureReason: 'SHIFT_UNAVAILABLE' } })} />);
+    expect(screen.getByText('No se pudo asignar')).toBeInTheDocument();
   });
 });

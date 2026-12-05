@@ -59,8 +59,11 @@ type MatchWithOffer = Match & { offer: Offer & { posting: Posting } };
 
 // ── DTOs and events ─────────────────────────────────────────────────────────────────────────────────
 
-/** `worker` is for the restaurant side only; leave it null for the worker's own view. */
-export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null): OfferDto {
+/**
+ * `worker` is for the restaurant side only; leave it null for the worker's own view. `match` is the match the offer
+ * produced, if any (T1301): a FAILED one tells both sides the shift could not be assigned.
+ */
+export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null, match: Match | null = null): OfferDto {
   return {
     id: o.id,
     postingId: o.postingId,
@@ -73,6 +76,7 @@ export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null): Of
     message: o.message,
     expiresAt: o.expiresAt.toISOString(),
     worker,
+    match: match ? { status: match.status, failureReason: match.failureReason ?? null } : null,
   };
 }
 
@@ -284,7 +288,7 @@ export async function respondToOffer(deps: OfferDeps, actor: OfferActor, offerId
 
   const match = m.status === 'RESERVING' ? await settleMatch(deps, m.id) : await loadMatch(deps.prisma, m.id);
   const summary = await worker();
-  return { offer: toOfferDto(o, summary), match: toMatchDto(match, summary) };
+  return { offer: toOfferDto(o, summary, match), match: toMatchDto(match, summary) };
 }
 
 // ── the booking step ────────────────────────────────────────────────────────────────────────────────
@@ -456,13 +460,15 @@ async function summariesFor(
 
 export async function listOffers(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<OfferDto[]> {
   const q = parseInput(ListOffersQuery, input);
+  // The match is one-to-one with the offer (offerId is unique), so one include loads each offer's match (T1301).
   const rows = await prisma.offer.findMany({
     where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
+    include: { match: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: 200,
   });
   const workers = await summariesFor(prisma, q.role, rows, images);
-  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null));
+  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null, o.match));
 }
 
 export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<MatchDto[]> {
