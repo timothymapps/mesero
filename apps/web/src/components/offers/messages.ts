@@ -34,6 +34,7 @@ export function assignFailureMessage(match: OfferMatchDto | null | undefined, au
 export function postingErrorMessage(code: string): string {
   const copy = T.errors.posting;
   if (code === 'RATE_BELOW_MINIMUM') return copy.RATE_BELOW_MINIMUM;
+  if (code === 'BEYOND_HORIZON') return copy.BEYOND_HORIZON;
   if (code === 'UNPROCESSABLE') return copy.UNPROCESSABLE;
   if (code === 'VALIDATION') return copy.VALIDATION;
   if (code === 'PAYMENT_REQUIRED') return copy.PAYMENT_REQUIRED;

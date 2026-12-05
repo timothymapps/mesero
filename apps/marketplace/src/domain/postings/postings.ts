@@ -11,8 +11,10 @@
 import { estimatePay } from '@mesero/pricing';
 import { enqueue, prismaTx } from '@mesero/events';
 import {
+  BEYOND_HORIZON_MESSAGE,
   CreatePostingBody,
   GigsQuery,
+  isBeyondHorizon,
   knownCuisineTypes,
   PatchPostingBody,
   type PositionCode,
@@ -114,6 +116,8 @@ export async function createPosting(
   const startAt = new Date(body.startAt);
   const endAt = new Date(body.endAt);
   if (startAt.getTime() <= deps.now().getTime()) throw new MarketplaceError('VALIDATION', 'startAt must be in the future', { startAt: 'past' });
+  // Scheduling horizon (T1503): no posting past 3 calendar months (Puerto Rico), checked before Workforce creates the shift.
+  if (isBeyondHorizon(startAt, deps.now())) throw new MarketplaceError('BEYOND_HORIZON', BEYOND_HORIZON_MESSAGE);
 
   const restaurant = await restaurantOf(deps.prisma, body.restaurantId);
   const tipPolicy: TipPolicy = body.tipPolicyOverride ?? restaurant.tipPolicy;

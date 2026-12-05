@@ -281,6 +281,7 @@ export const esPR = {
       forbidden: 'No tienes permiso para hacer esto en este restaurante.',
       posting: {
         RATE_BELOW_MINIMUM: 'La tarifa está por debajo del mínimo permitido.',
+        BEYOND_HORIZON: 'Solo puedes programar hasta 3 meses por adelantado.',
         UNPROCESSABLE: 'El restaurante todavía no aparece en el mercado. Intenta en unos minutos.',
         UNAVAILABLE: 'No pudimos crear el turno ahora. Intenta de nuevo.',
         VALIDATION: 'Revisa los datos del turno.',
@@ -363,6 +364,8 @@ export const esPR = {
       weekOf: 'Semana del',
       prevWeek: 'Semana anterior',
       nextWeek: 'Semana siguiente',
+      /** Shown on the disabled next-week control once the week is the last one inside the 3-month horizon (T1503). */
+      horizonLimit: 'Solo puedes programar hasta 3 meses por adelantado.',
       thisWeek: 'Esta semana',
       gapsTab: 'Turnos abiertos',
       hoursTab: 'Horas',
@@ -414,6 +417,7 @@ export const esPR = {
       copyOpened: 'Abiertos por ocupación',
       copyFailed: 'No se pudieron copiar',
       copyTruncated: 'Solo se copiaron los primeros 300 turnos.',
+      copySkippedBeyondHorizon: 'Omitidos por estar a más de 3 meses',
       noPosition: 'Sin puesto',
       noPositions: 'Esta cuenta no tiene puestos. Crea uno antes de programar turnos.',
       noPositionsBanner: 'Antes de programar, crea los puestos de tu restaurante.',
@@ -437,6 +441,7 @@ export const esPR = {
         forbidden: 'No tienes permiso para realizar esta acción.',
         invalid: 'Revisa los datos e intenta de nuevo.',
         generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
+        beyondHorizon: 'Solo puedes programar hasta 3 meses por adelantado.',
       },
       positionCodes: {
         SERVER: 'Mesero',

@@ -106,8 +106,8 @@ run('availability/me routes (real Postgres)', () => {
     expect(rowAt(rows, 0)).toMatchObject({ type: 'calendar.availability.updated', aggregate_id: WORKER, aggregate_version: 1 });
     expect(rowAt(rows, 0).payload.userId).toBe(WORKER);
     expect(rowAt(rows, 0).payload.sharedWith).toEqual([]);
-    // Mondays from 2027-03-01 up to the 60-day horizon: Mar 1, 8, 15, 22, 29, Apr 5, 12, 19, 26.
-    expect(rowAt(rows, 0).payload.windows).toHaveLength(9);
+    // Mondays from 2027-03-01 up to the 93-day horizon: Mar 1, 8, 15, 22, 29, Apr 5, 12, 19, 26, May 3, 10, 17, 24, 31.
+    expect(rowAt(rows, 0).payload.windows).toHaveLength(14);
     expect(rowAt(rows, 0).payload.windows[0]).toEqual({ startAt: '2027-03-01T13:00:00.000Z', endAt: '2027-03-01T21:00:00.000Z' });
     // T1400: the worker's own windows travel too, even with nothing shared.
     expect(rowAt(rows, 0).payload.ownWindows).toEqual(rowAt(rows, 0).payload.windows);

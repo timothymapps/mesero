@@ -1,7 +1,8 @@
 // T301 verify on real Postgres (throwaway schema): version checks, outbox events in the same transaction,
 // Idempotency-Key replay, 23P01 → SHIFT_OVERLAP, Calendar saga with compensation.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { BEYOND_HORIZON_MESSAGE } from '@mesero/contracts';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkforceTestDb, WORKFORCE_TEST_DB_URL, type WorkforceTestDb } from '../../test/workforce-test-db';
 import { InMemoryCalendar, type CalendarClient } from './calendar';
 import { WorkforceError } from './errors';
@@ -109,6 +110,59 @@ run('shift service (real Postgres)', () => {
     expect(await code(createShift(deps, OWNER, { ...base, positionId: randomUUID() }))).toBe('UNPROCESSABLE');
     expect(await code(createShift(deps, OWNER, { ...base, staffId: ENDED.staffId }))).toBe('UNPROCESSABLE');
     expect(await events()).toHaveLength(0);
+  });
+
+  it('T1503: a start past the 3-month horizon → 422 BEYOND_HORIZON; the last Puerto Rico day is allowed; moves are checked too', async () => {
+    // 2027-01-10 in Puerto Rico: the horizon day is 2027-04-10, so starts up to 2027-04-10 23:59:59.999 PR are fine.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-10T12:00:00Z'));
+    try {
+      const last = await createShift(deps, OWNER, {
+        restaurantId: R,
+        positionId: POS,
+        startAt: '2027-04-10T22:00:00-04:00',
+        endAt: '2027-04-10T23:00:00-04:00',
+      });
+      expect(last.status).toBe(201);
+
+      let err: unknown;
+      try {
+        await createShift(deps, OWNER, {
+          restaurantId: R,
+          positionId: POS,
+          startAt: '2027-04-11T00:00:00-04:00',
+          endAt: '2027-04-11T08:00:00-04:00',
+        });
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toMatchObject({ code: 'BEYOND_HORIZON', status: 422, message: BEYOND_HORIZON_MESSAGE });
+      expect(await events()).toHaveLength(1);
+
+      // A move that lands past the horizon is refused and changes nothing.
+      expect(
+        await code(updateShift(deps, OWNER, last.body.id, { version: 1, startAt: '2027-04-11T10:00:00-04:00', endAt: '2027-04-11T12:00:00-04:00' })),
+      ).toBe('BEYOND_HORIZON');
+      const unchanged = await t.prisma.shift.findUniqueOrThrow({ where: { id: last.body.id } });
+      expect(unchanged.startAt.toISOString()).toBe('2027-04-11T02:00:00.000Z');
+      expect(unchanged.version).toBe(1);
+
+      // A shift already past the horizon (created before the limit) is left alone: a note-only patch works, a time change does not.
+      const legacy = await t.prisma.shift.create({
+        data: {
+          restaurantId: R,
+          positionId: POS,
+          startAt: new Date('2027-06-01T14:00:00Z'),
+          endAt: new Date('2027-06-01T22:00:00Z'),
+          createdBy: OWNER.userId,
+        },
+      });
+      const noted = await updateShift(deps, OWNER, legacy.id, { version: 1, note: 'sigue' });
+      expect(noted.body).toMatchObject({ note: 'sigue', version: 2 });
+      expect(await code(updateShift(deps, OWNER, legacy.id, { version: 2, endAt: '2027-06-01T23:00:00Z' }))).toBe('BEYOND_HORIZON');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('creating a staffed shift reserves, commits and emits .assigned', async () => {

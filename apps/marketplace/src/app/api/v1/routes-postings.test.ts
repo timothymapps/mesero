@@ -122,7 +122,14 @@ run('posting and gig routes (real Postgres)', () => {
       const res = await postings.POST(
         apiRequest('POST', '/postings', {
           headers: { ...(await authFor(keys, U, ['postings:write'], R)), 'idempotency-key': randomUUID() },
-          body: { restaurantId: R, positionCode: 'SERVER', startAt: '2030-03-05T22:00:00.000Z', endAt: '2030-03-06T03:00:00.000Z', hourlyRateCents: 1500 },
+          // 30 days ahead: inside the 3-month scheduling horizon (T1503) on any run date.
+          body: {
+            restaurantId: R,
+            positionCode: 'SERVER',
+            startAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+            endAt: new Date(Date.now() + 30 * 86_400_000 + 5 * 3_600_000).toISOString(),
+            hourlyRateCents: 1500,
+          },
         }),
         noParams(),
       );

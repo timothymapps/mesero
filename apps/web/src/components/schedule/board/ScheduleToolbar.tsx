@@ -21,6 +21,8 @@ export interface ScheduleToolbarProps {
   basePath: string;
   weekStart: string;
   currentWeekStart: string;
+  /** Last day a shift may start on (3 calendar months ahead, Puerto Rico; T1503). Next week stops past it. */
+  horizonDate: string;
   roles: readonly string[];
   role: string | null;
   onRole(role: string | null): void;
@@ -35,11 +37,14 @@ export interface ScheduleToolbarProps {
 }
 
 export function ScheduleToolbar(props: ScheduleToolbarProps) {
-  const { basePath, weekStart, currentWeekStart, roles, role, view, busy } = props;
+  const { basePath, weekStart, currentWeekStart, horizonDate, roles, role, view, busy } = props;
   const roleId = useId();
   const range = formatWeekRange(weekStart);
   const weekHref = (week: string) => `${basePath}?week=${week}`;
   const navButton = 'inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-input bg-card text-ink hover:bg-accent';
+  // The week after this one starts past the horizon: no link, a disabled control with the reason.
+  const nextWeek = addDays(weekStart, 7);
+  const nextWeekBeyondHorizon = nextWeek > horizonDate;
   // Items wrap inside a group only on phones (a group can be wider than the screen there).
   const groupClass = 'flex flex-wrap items-center gap-2 sm:flex-nowrap';
 
@@ -54,9 +59,21 @@ export function ScheduleToolbar(props: ScheduleToolbarProps) {
         <span className="inline-flex min-h-11 items-center whitespace-nowrap rounded-control border border-input bg-card px-4 font-semibold tabular-nums text-ink">
           {range}
         </span>
-        <Link href={weekHref(addDays(weekStart, 7))} className={navButton} aria-label={copy.nextWeek}>
-          <ChevronRight className="size-5" aria-hidden />
-        </Link>
+        {nextWeekBeyondHorizon ? (
+          <span
+            aria-disabled="true"
+            aria-label={copy.nextWeek}
+            title={copy.horizonLimit}
+            data-next-week="beyond-horizon"
+            className={cn(navButton, 'cursor-not-allowed opacity-50')}
+          >
+            <ChevronRight className="size-5" aria-hidden />
+          </span>
+        ) : (
+          <Link href={weekHref(nextWeek)} className={navButton} aria-label={copy.nextWeek}>
+            <ChevronRight className="size-5" aria-hidden />
+          </Link>
+        )}
         <Link
           href={basePath}
           aria-current={weekStart === currentWeekStart ? 'date' : undefined}

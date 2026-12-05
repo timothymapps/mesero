@@ -11,6 +11,7 @@ export type ActionCode =
   | 'OCCUPIED'
   | 'CONFLICT'
   | 'UNAVAILABLE'
+  | 'BEYOND_HORIZON'
   | 'GENERIC';
 
 export interface ActionFailure {
@@ -40,6 +41,8 @@ export function actionMessage(code: ActionCode): string {
       return copy.forbidden;
     case 'INVALID':
       return copy.invalid;
+    case 'BEYOND_HORIZON':
+      return copy.beyondHorizon;
     default:
       return copy.generic;
   }

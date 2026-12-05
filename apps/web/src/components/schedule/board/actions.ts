@@ -9,6 +9,7 @@ import {
   AssignShiftBody,
   CreateShiftBody,
   Id,
+  isBeyondHorizon,
   PatchShiftBody,
   PublishShiftsBody,
   type PublishShiftsResult,
@@ -71,6 +72,8 @@ export interface CopyResult {
   failed: number;
   /** True when the previous week had more than COPY_CAP shifts; only the first COPY_CAP were copied. */
   truncated: boolean;
+  /** Previous-week shifts whose copy would start past the 3-month horizon (T1503). They are not copied. */
+  skippedBeyondHorizon: number;
   /** The copies that were created (as DRAFT, or open when they fell back). */
   shifts: ShiftDto[];
 }
@@ -103,6 +106,8 @@ function codeOf(error: unknown): ActionCode {
         return 'CONFLICT';
       case 'UNAVAILABLE':
         return 'UNAVAILABLE';
+      case 'BEYOND_HORIZON':
+        return 'BEYOND_HORIZON';
       case 'NOT_FOUND':
         return 'NOT_FOUND';
       case 'FORBIDDEN':
@@ -329,7 +334,10 @@ export async function copyPreviousWeek(restaurantId: string, weekStart: string):
   const previous = weekBounds(addDays(weekStart, -7));
   return guarded(async () => {
     const { sources, truncated } = await loadCopySources(scope, previous.from, previous.to);
-    const outcomes = await mapLimit(sources, COPY_CONCURRENCY, (src) => copyOne(scope, src, weekStart));
+    // Copies that would start past the horizon are skipped and counted, not sent (T1503).
+    const now = new Date();
+    const inHorizon = sources.filter((src) => !isBeyondHorizon(plusWeek(src.startAt), now));
+    const outcomes = await mapLimit(inHorizon, COPY_CONCURRENCY, (src) => copyOne(scope, src, weekStart));
     const shifts = outcomes.flatMap((o) => (o.shift ? [o.shift] : []));
     return {
       ok: true,
@@ -338,6 +346,7 @@ export async function copyPreviousWeek(restaurantId: string, weekStart: string):
         openedBecauseBusy: outcomes.filter((o) => o.kind === 'opened').length,
         failed: outcomes.filter((o) => o.kind === 'failed').length,
         truncated,
+        skippedBeyondHorizon: sources.length - inHorizon.length,
         shifts,
       },
     };
