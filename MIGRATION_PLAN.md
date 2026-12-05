@@ -873,6 +873,73 @@ data and workflows**; change the look. Strongest brand on public pages, calm ope
 
 **Done when:** the homepage, sign-in, schedule and app shell follow the style guide at desktop and mobile widths, with every workflow unchanged.
 
+## M13 — Fixes from the full demo run (2026-12-05)
+
+Found while recording the full DEMO.md run (sections A–F). Each card is small and independent unless noted.
+
+### T1300 · OPUS · Gig shifts stay visible on the week schedule
+- **Depends on:** —
+- **Files:** `packages/scheduler-ui/src/week/{model.ts,WeekGrid.tsx}`, `apps/web/src/components/schedule/**` (data loader), workforce read of shifts/staff if the loader filters gig staff
+- **Steps:** an accepted gig assigns the shift to the worker's gig `staff_ref` (source `GIG`), but the week grid only builds rows for roster members, so the shift vanishes (seen: 5:15 gig assigned to Sofía, not on the board). Add a "Gigs" group below the roster with one row per gig worker who has a shift that week (display name "Sofía T.", the public card name), read-only drag/edit like other GIG shifts. Hours view and day totals include them.
+- **Verify:** model test (GIG shift of a non-roster worker gets a row; empty week shows no Gigs group), WeekGrid render test, E38 still green.
+
+### T1301 · HAIKU · Owner sees when a booking fails
+- **Depends on:** —
+- **Files:** `apps/marketplace/src/domain/**` (offer/application read: expose the match status/failure reason), `packages/contracts/src/**` (DTO field), `apps/web/src/components/offers/**`
+- **Steps:** after "Aceptar", a `match.failed` (e.g. `WORKER_BUSY`) reopens the posting, but the application still reads "Aceptada". Show "No se pudo asignar: la persona ya tiene un turno a esa hora" (WORKER_BUSY) or a generic "No se pudo asignar" for other reasons, and the posting stays "Abierto". The worker's "Mis solicitudes" shows the same state. No personal data in the reason.
+- **Verify:** contract test, marketplace read test (FAILED match maps to the new state), offers component test with WORKER_BUSY.
+
+### T1302 · HAIKU · "Ver teléfono" for booked gig workers
+- **Depends on:** —
+- **Files:** `apps/web/src/components/offers/**` (accepted application card) and/or `apps/web/src/components/ratings/RestaurantRatings.tsx`, reuse `components/team/RevealPhoneButton.tsx`
+- **Steps:** bookings already create a `BOOKING` contact grant (expires 7 days after the shift ends), but the button only exists on Equipo. Show `RevealPhoneButton` on the accepted booking card while a live grant exists (ask Core for "has live grant" without the phone; the phone still only comes from `revealPhone`, logged in `ContactAccessLog`). Hide it once the grant expires.
+- **Verify:** component test (shown with a live grant, hidden without), authz test unchanged (no other path returns a phone), E-row for contact grants still green.
+
+### T1303 · OPUS · Worker payout after a failed charge: visible, alerted, demo-ready
+- **Depends on:** —
+- **Files:** `apps/payments/src/domain/payments/{gateway.ts,payments.ts}`, `apps/payments/src/lib/**` (logging), `scripts/demo/setup.mjs`, `DEMO.md`, `docs/payments.md`
+- **Steps:**
+  1. `createTransfer` turns every Stripe error into `GatewayUnavailableError`, so a rejected transfer (seen: `balance_insufficient`, test platform had $0 available) is held silently until reconcile. Split real outages from Stripe rejections: log the Stripe error code (no amounts tied to people, no account ids in plain logs), keep the payment held, and after N reconcile attempts emit `payments.alert.raised`. Worker earnings keep "En proceso".
+  2. **Idempotency key per attempt.** Stripe stores the result of a request under its idempotency key, errors included, for 24 h. The transfer key is `mesero:transfer:<paymentId>` with no attempt, so after one `balance_insufficient` every retry replays the same error, even once funds are available (seen in the run: still stuck after a top-up, a manual reconcile and the restaurant's successful re-charge; the re-charge also changes `source_transaction`, which would conflict with the stored request). Add `transfer_attempt` to the payment (migration, backward compatible), use `mesero:transfer:<id>:<attempt>` (like charges), and bump it only after a Stripe *rejection*, never after a network error (a network retry must reuse the key so it can never pay twice).
+  3. **Posting blocked by a payment hold.** `POST /postings` answers 402 `PAYMENT_REQUIRED` while the restaurant has a failed charge, but the owner sees "No pudimos crear el turno ahora." Map 402 to "Tienes un cobro pendiente. Actualiza tu tarjeta en Pagos para publicar turnos." with a link to Pagos.
+  4. Demo: setup tops up the test balance with `pm_card_bypassPending` (test keys only, refuses `sk_live_`), and DEMO.md E6 says the payout needs available platform funds.
+- **Verify:** gateway test (outage vs rejection), payments DB test (held → rejection bumps the attempt → next reconcile pays with the new key; network error keeps the key; alert after N), offers form test for 402, setup refuses live keys, drift check empty for payments.
+
+### T1304 · HAIKU · Small polish from the run
+- **Depends on:** —
+- **Files:** `apps/web/src/components/ratings/**` (worker view), `apps/web/src/app/(dashboard)/me/**` layout or notifications page
+- **Steps:** (1) the worker's rating card names the restaurant ("La Placita · sábado, 5 de diciembre, 1:00 a. m."); (2) owners without a worker profile don't see the worker sub-tabs (Mis turnos, Mi disponibilidad…) on Notificaciones; reuse `navFor`. ("Vista por horas" moved to T1307.)
+- **Verify:** component tests for (1) and (2).
+
+### T1305 · HAIKU · Demo helper: move a gig in time
+- **Depends on:** —
+- **Files:** `scripts/demo/shift-gig.mjs` (new), `DEMO.md`
+- **Steps:** time-based steps (mark worked, auto-pay) wait for a shift to start. `node scripts/demo/shift-gig.mjs --minutes -60 [--shift <id> | --from HH:MM]` moves the gig's times in `workforce.shift`, `marketplace.posting` and the worker's `calendar.occupancy_block` in one transaction, earliest first (no-overlap constraint). Refuses any database other than `mesero_demo` on localhost. DEMO.md E3/E5/E6 use it; note that Git Bash `date` has no `America/Puerto_Rico` zone (use `node -e` for PR time).
+- **Verify:** script dry-run prints the rows it would move; refuses a non-demo URL.
+
+### T1306 · OPUS · "Trabajos para ti": show gigs outside preferences, marked with the reason
+- **Depends on:** —
+- **Files:** `packages/matching/src/{engine.ts,types.ts}`, `apps/marketplace/src/domain/recommend/recommend.ts`, `packages/contracts/src/**` (RankedPostingDto), `apps/web/src/components/**` (Trabajos para ti), `packages/ui/src/i18n/**`
+- **Steps:**
+  1. Owner decision (2026-12-05): don't hide a gig because it misses a worker preference; show it marked **"Fuera de tus preferencias"** and say which ones (horario, salario, pueblo, duración, horas por semana, puesto).
+  2. Split the worker-side filter: **hard** (still hidden: blocked either way, the worker is already busy at that time / rest gap, posting not open) vs **soft** (shown, flagged): position not in `positions`, town not in `townCodes`, rate below `minHourlyCents`, shift length outside min/max, availability not covering the gap, over `maxHoursPerWeek`. Return `mismatches: ReasonKey[]` per posting (new keys `matching.mismatch.{position,town,rate,shift_length,schedule,hours_cap}`).
+  3. Order: gigs within preferences first (current score), then out-of-preference gigs by fewest mismatches, then score. The FILL_GAPS (owner) side keeps its hard filters unchanged.
+  4. UI: a "Fuera de tus preferencias" chip plus one short line per mismatch, e.g. "Paga $12.00/h; tu mínimo es $15.00/h", "10 h; tu máximo semanal es 8 h", "Ponce no está en tus pueblos", "Domingo 11:00 a. m.; fuera de tu horario". Optional filter "Solo dentro de mis preferencias".
+- **Verify:** engine tests (each soft rule flags and keeps; each hard rule still hides; ordering), marketplace test (DTO carries mismatches, no personal data), component test for the chip and lines, E-row for recommendations updated.
+
+### T1307 · OPUS · Restaurant schedule layout pass (nothing mushed together)
+- **Depends on:** T1300 (the Gigs row adds height and rows)
+- **Files:** `packages/scheduler-ui/src/week/{WeekGrid.tsx,model.ts}`, `packages/scheduler-ui/src/**` (hours view, styles), `apps/web/src/components/schedule/{ScheduleToolbar,ShiftEditor}.tsx`, `apps/web/tests/e2e/screenshots.spec.ts`
+- **Steps:** seen in the run at 1512–1568 px with the sidebar open:
+  1. **Week view**: seven day columns plus the name column don't fit, so Sunday is pushed off-screen behind a horizontal scroll and shift chips are cut ("1:45–8:45 p.", "5:25–6:25 a."). Give day columns a minimum width that fits "12:45–10:00 p. m." and a status pill. Keep the name column sticky. Let the grid use the full content width (today it's capped at the narrow page width). Stack chips with a gap when a day has several shifts.
+  2. **Shift chip**: time on one line (allow wrapping only between start and end), position and status underneath, no overlap with the "+" add target. Long names in the employee column wrap to two lines instead of colliding with "· Sin puesto" and the weekly hours.
+  3. **Toolbar**: date navigation, actions (Copiar semana anterior / Publicar semana / Nuevo turno) and filters (rol, Semana / Vista por horas) sit in three tidy groups that wrap as whole groups, not item by item.
+  4. **Vista por horas** (moved from T1304): hour columns get a minimum width with horizontal scroll and a sticky name column, so blocks show their time instead of "M..". Day headers don't overlap their totals ("vie 04 7 h 30 min" ran together).
+  5. Same checks at 1024 px and on mobile (the existing day list).
+- **Verify:** screenshot spec at 1024, 1280 and 1568 px for both views with a crowded week (several shifts per day, a gig row, long names); a11y spec still clean; E38 green.
+
+**Done when:** a full demo run shows gig shifts on the board, failed bookings and held payouts explained to the owner, and no step needs waiting for the clock.
+
 ---
 
 # APPENDICES

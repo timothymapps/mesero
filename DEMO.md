@@ -194,3 +194,14 @@ Still to do for full coverage:
   was completed and charged $16.00; transfer to Sofía; ledger balanced.
 - Decisions (you): owners see applicant name, rating, positions and photo; "Usar mi foto de Google" opt-in;
   restaurant logos on gig cards; uploads as a separate card → M11.
+
+### 2026-12-05 — full recorded run (A–F)
+- All sections recorded. E3 (Confirmar horas, $4.00 Pagado), E5 (Pago automático badge) and E6 (card 0341 → "Falló",
+  owner SMS "No pudimos cobrar el pago automático…") shown; ledger balanced. Gig times were moved back one hour in the
+  demo DB instead of waiting for the clock (helper planned in T1305). Git Bash `date` showed UTC for
+  `America/Puerto_Rico`, which first put the gigs four hours out.
+- Recovery: switching back to 4242 re-charged the failed payment and lifted the posting hold (402 while held).
+- Found: gig shifts missing from the week board (T1300), failed booking still "Aceptada" (T1301), no "Ver teléfono"
+  for booked gig workers (T1302), worker payout after a failed charge stuck behind a replayed Stripe idempotency error
+  and a generic 402 message (T1303), small polish (T1304), crowded schedule layout (T1307). Owner decision: "Trabajos
+  para ti" shows gigs outside preferences, marked with the reason (T1306). Next recording: `DEMO2.md`.
