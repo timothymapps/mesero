@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { ApplyCheckDto, BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -76,6 +76,9 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Worker (workerContext): apply to a public posting. 422 PAYOUTS_NOT_ENABLED once Payments is on. */
     apply: (ctx: CallContext, body: In<typeof CreateApplicationBody>) =>
       callService(c, ctx, { method: 'POST', path: '/applications', json: body, schema: OfferDto }),
+    /** Worker (workerContext): is the caller already busy in the posting's window? Drives the disabled "Aplicar" (T1501). */
+    applyCheck: (ctx: CallContext, postingId: string) =>
+      callService(c, ctx, { method: 'GET', path: `/postings/${encodeURIComponent(postingId)}/apply-check`, schema: ApplyCheckDto }),
     /** The answering side: the worker for an OFFER (workerContext), owner/manager for an APPLICATION (restaurantContext). */
     respondToOffer: (ctx: CallContext, id: string, action: 'ACCEPT' | 'DECLINE') =>
       callService(c, ctx, { method: 'POST', path: `/offers/${encodeURIComponent(id)}/respond`, json: { action }, schema: RespondOfferResult }),

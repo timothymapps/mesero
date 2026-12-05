@@ -296,10 +296,12 @@ export const esPR = {
       },
       workerResponse: {
         PAYOUTS_NOT_ENABLED: 'Antes de aceptar, configura tus pagos.',
+        WORKER_BUSY: 'Ya tienes un turno a esa hora.',
         CONFLICT: 'Esta oferta ya no está disponible.',
       },
       apply: {
         CONFLICT: 'Ya aplicaste a este turno.',
+        WORKER_BUSY: 'Ya tienes un turno a esa hora.',
         UNPROCESSABLE: 'Primero crea tu perfil.',
         NOT_FOUND: 'Este turno ya no está disponible.',
         PAYOUTS_NOT_ENABLED: 'Antes de aplicar, configura tus pagos.',

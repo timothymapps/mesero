@@ -36,11 +36,13 @@ describe('other error mappings', () => {
   it('worker response', () => {
     expect(workerResponseErrorMessage('PAYOUTS_NOT_ENABLED')).toBe('Antes de aceptar, configura tus pagos.');
     expect(workerResponseErrorMessage('CONFLICT')).toBe('Esta oferta ya no está disponible.');
+    expect(workerResponseErrorMessage('WORKER_BUSY')).toBe('Ya tienes un turno a esa hora.');
   });
   it('apply', () => {
     expect(applyErrorMessage('CONFLICT')).toBe('Ya aplicaste a este turno.');
     expect(applyErrorMessage('UNPROCESSABLE')).toBe('Primero crea tu perfil.');
     expect(applyErrorMessage('NOT_FOUND')).toBe('Este turno ya no está disponible.');
+    expect(applyErrorMessage('WORKER_BUSY')).toBe('Ya tienes un turno a esa hora.');
   });
   it('offer from the worker card', () => {
     expect(offerErrorMessage('CONFLICT')).toBe('Ya le ofreciste este turno.');

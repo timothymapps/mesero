@@ -3,11 +3,13 @@
 // worker busy elsewhere → FAILED, Workforce outage → RESERVING then retry, expiry, payouts gate, permissions.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CalendarUnavailableError, FakeOccupancy, type BusyPair } from '../../lib/calendar-http';
 import type { BookOutcome, GigShiftInput, WorkforceGateway } from '../../lib/workforce-http';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
 import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
 import {
+  applyCheck,
   createApplication,
   completeMatch,
   createOffer,
@@ -56,6 +58,9 @@ class FakeWorkforce implements WorkforceGateway {
 run('offers and matches (real Postgres)', () => {
   let t: MarketplaceTestDb;
   let shared: { booked: FakeWorkforce['booked']; busy: Set<string>; down: boolean; calls: FakeWorkforce['calls'] };
+  let calendar: { busy: BusyPair[]; down: boolean };
+  // T1501: a worker busy in the posting's window (20:00 → 01:00 overlaps 22:00 → 03:00).
+  const overlapping = (userId: string): BusyPair => ({ userId, startAt: new Date('2027-03-05T20:00:00Z'), endAt: new Date('2027-03-06T01:00:00Z') });
   let deps: OfferDeps;
   let payoutsOk: boolean;
   let postingId: string;
@@ -97,6 +102,7 @@ run('offers and matches (real Postgres)', () => {
       [postingId, R, shiftId],
     );
     shared = { booked: new Map(), busy: new Set(), down: false, calls: [] };
+    calendar = { busy: [], down: false };
     payoutsOk = true;
     deps = {
       prisma: t.prisma,
@@ -109,6 +115,9 @@ run('offers and matches (real Postgres)', () => {
         return f;
       },
       payouts: { payoutsEnabled: () => Promise.resolve(payoutsOk) },
+      occupancy: () => ({
+        freeMany: (pairs) => (calendar.down ? Promise.reject(new CalendarUnavailableError()) : new FakeOccupancy(calendar.busy).freeMany(pairs)),
+      }),
       offerTtlHours: 24,
       now: () => NOW,
       images: TEST_IMAGES,
@@ -354,5 +363,42 @@ run('offers and matches (real Postgres)', () => {
     } as const;
     expect(await handleEvent(t.prisma, payout, TEST_IMAGES)).toBe('processed');
     expect((await t.prisma.match.findUniqueOrThrow({ where: { id: match!.id } })).status).toBe('PAID');
+  });
+
+  it('T1501: a busy worker cannot apply (WORKER_BUSY, nothing created); a free one can; Calendar down lets it apply', async () => {
+    calendar.busy.push(overlapping(W1));
+    await expect(applyAs(W1)).rejects.toMatchObject({ code: 'WORKER_BUSY', status: 409 });
+    expect((await t.query('SELECT count(*)::int AS n FROM offer')).rows[0]).toEqual({ n: 0 });
+    expect(await events('marketplace.offer.created')).toBe(0);
+    expect(await applyAs(W2)).toMatchObject({ kind: 'APPLICATION', status: 'APPLIED' });
+    calendar.down = true;
+    expect(await applyAs(W1)).toMatchObject({ kind: 'APPLICATION', status: 'APPLIED' });
+  });
+
+  it('T1501: a worker who became busy cannot accept an offer (WORKER_BUSY, no match, no booking, offer stays open)', async () => {
+    const o = await offerTo(W1);
+    calendar.busy.push(overlapping(W1));
+    await expect(respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' })).rejects.toMatchObject({ code: 'WORKER_BUSY' });
+    expect((await t.query('SELECT status FROM offer WHERE id = $1', [o.id])).rows).toEqual([{ status: 'OFFERED' }]);
+    expect((await t.query('SELECT count(*)::int AS n FROM match')).rows[0]).toEqual({ n: 0 });
+    expect(shared.calls).toEqual([]);
+  });
+
+  it('T1501: Calendar down on accept → the accept goes through to CONFIRMED', async () => {
+    const o = await offerTo(W1);
+    calendar.down = true;
+    const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
+    expect(res.match).toMatchObject({ status: 'CONFIRMED' });
+  });
+
+  it('T1501: apply-check is busy for the caller only; Calendar down reads as not busy; unlisted restaurant NOT_FOUND', async () => {
+    calendar.busy.push(overlapping(W1));
+    expect(await applyCheck(deps, worker(W1), postingId)).toEqual({ busy: true });
+    expect(await applyCheck(deps, worker(W2), postingId)).toEqual({ busy: false });
+    calendar.down = true;
+    expect(await applyCheck(deps, worker(W1), postingId)).toEqual({ busy: false });
+    calendar.down = false;
+    await t.query('UPDATE restaurant_public SET is_listed = false WHERE restaurant_id = $1', [R]);
+    await expect(applyCheck(deps, worker(W2), postingId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
