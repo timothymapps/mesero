@@ -5,7 +5,7 @@ import { DEFAULT_IMAGE_URL_HOSTS, imageUrlPolicy, PutProfileBody, WorkerCardDto,
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
 import { GOOGLE_PHOTO, TEST_IMAGES } from '../../test/images';
-import { getMyProfile, putMyProfile, toProfileDto, toWorkerCard, toWorkerSummary, type WorkerProfileRow } from './profile';
+import { getMyProfile, profileVersion, putMyProfile, toProfileDto, toWorkerCard, toWorkerSummary, type WorkerProfileRow } from './profile';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
 
@@ -187,6 +187,46 @@ run('worker profile storage (Postgres)', () => {
     // The same stored value read under a non-development policy is shown as null.
     expect((await getMyProfile(t.prisma, U2, TEST_IMAGES)).photoUrl).toBeNull();
     expect((await putMyProfile(t.prisma, U2, body({ photoUrl: null }), TEST_IMAGES)).photoUrl).toBeNull();
+  });
+
+  it('every PUT (create and update) enqueues marketplace.profile.updated with ids and flags only (T1208)', async () => {
+    const U3 = '00000000-0000-4000-8000-0000000000e3';
+    const events = async () =>
+      (
+        await t.query(
+          `SELECT aggregate_id, aggregate_version, tenant_id, payload FROM outbox_event WHERE type = 'marketplace.profile.updated' AND aggregate_id = $1 ORDER BY seq`,
+          [U3],
+        )
+      ).rows as { aggregate_id: string; aggregate_version: number; tenant_id: string | null; payload: unknown }[];
+
+    await putMyProfile(t.prisma, U3, body({ bio: 'Mesera', photoUrl: GOOGLE_PHOTO }), TEST_IMAGES);
+    await putMyProfile(t.prisma, U3, body({ discoverable: true }), TEST_IMAGES);
+    const rows = await events();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.payload)).toEqual([
+      { userId: U3, hasProfile: true, discoverable: false },
+      { userId: U3, hasProfile: true, discoverable: true },
+    ]);
+    expect(rows.every((r) => r.aggregate_id === U3 && r.tenant_id === null)).toBe(true);
+    const updatedAt = (await t.query(`SELECT updated_at FROM worker_profile WHERE user_id = $1`, [U3])).rows[0].updated_at as Date;
+    expect(rows[1]!.aggregate_version).toBe(profileVersion(updatedAt));
+    expect(rows[1]!.aggregate_version).toBeGreaterThanOrEqual(rows[0]!.aggregate_version);
+    // No name, bio, photo, towns or phone in the stored event.
+    expect(JSON.stringify(rows)).not.toMatch(/Ana|Mesera|googleusercontent|SAN_JUAN|phone/);
+  });
+
+  it('a refused PUT writes neither the profile nor the event (same transaction)', async () => {
+    const U4 = '00000000-0000-4000-8000-0000000000e4';
+    await expect(putMyProfile(t.prisma, U4, body({ photoUrl: 'https://tracker.example.com/p.gif' }), TEST_IMAGES)).rejects.toMatchObject({ code: 'VALIDATION' });
+    // A DB-level refusal (CHECK on first_name) rolls the event back with the row.
+    await expect(putMyProfile(t.prisma, U4, body({ firstName: 'x'.repeat(61) }), TEST_IMAGES)).rejects.toThrow();
+    expect((await t.query(`SELECT count(*)::int AS n FROM worker_profile WHERE user_id = $1`, [U4])).rows).toEqual([{ n: 0 }]);
+    expect((await t.query(`SELECT count(*)::int AS n FROM outbox_event WHERE aggregate_id = $1`, [U4])).rows).toEqual([{ n: 0 }]);
+  });
+
+  it('profileVersion is updated_at in whole seconds (int4-safe)', () => {
+    expect(profileVersion(new Date('2027-01-01T00:00:00.999Z'))).toBe(1798761600);
+    expect(profileVersion(new Date('2027-01-01T00:00:01.000Z'))).toBe(1798761601);
   });
 
   it('rejects minShiftMinutes greater than maxShiftMinutes with VALIDATION', async () => {

@@ -3,7 +3,10 @@
 // service APIs the web app calls (marketplace PUT /profile/me, calendar PUT /availability/me and
 // PUT /availability/shares/:restaurantId), so "Cubrir turnos" has people to suggest. Calendar's
 // calendar.availability.updated event carries the shared windows to marketplace. Idempotent (PUTs).
-// Sofía (…0014) keeps the profile made in the UI; only her availability is shared, and her photo is set.
+// Sofía (…0014) keeps the profile made in the UI; it is saved back as it is (with her photo when present), and her
+// availability is shared.
+// Every PUT makes marketplace emit marketplace.profile.updated, which gives Core its worker_profile_ref row (T1208,
+// sidebar worker links). Re-run this after upgrading an older demo database so every demo profile has a row.
 // Photos: apps/web/public/demo/faces/*.avif (Unsplash, local only, git-excluded via .git/info/exclude); skipped if absent.
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
@@ -44,13 +47,15 @@ for (const { n, ...profile } of workers) {
   await call('marketplace', 3004, id(n), 'profile:write', 'PUT', '/profile/me', { ...base, ...profile });
   console.log(`profile   ${profile.firstName}`);
 }
-// Sofía: keep her UI-made profile, add the photo (PUT replaces the profile, so send it back whole).
+// Sofía: keep her UI-made profile (if she made one) and save it back whole (PUT replaces the profile). The photo is
+// set when the demo face exists; otherwise photoUrl is left out, which keeps the stored one.
 const sofia = await call('marketplace', 3004, id(14), 'profile:read', 'GET', '/profile/me').catch(() => null);
-if (sofia && face(1)) {
+if (sofia) {
   const keys = ['firstName', 'lastInitial', 'bio', 'positions', 'townCodes', 'preferredDays', 'preferredBands', 'maxHoursPerWeek', 'minHourlyCents', 'minShiftMinutes', 'maxShiftMinutes', 'discoverable'];
   const p = sofia.data ?? sofia;
-  await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), photoUrl: face(1) });
-  console.log('photo     Sofía');
+  const photo = face(1) ? { photoUrl: face(1) } : {};
+  await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), ...photo });
+  console.log(`profile   Sofía${face(1) ? ' (photo)' : ''}`);
 }
 // Friday and Saturday, 4 PM to midnight (Puerto Rico time).
 const rules = [5, 6].map((weekday) => ({ kind: 'WEEKLY', weekday, startMinute: 16 * 60, endMinute: 1440, timezone: TZ }));

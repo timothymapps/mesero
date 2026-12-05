@@ -96,11 +96,22 @@ describe('events', () => {
     expect(() => c.parseEvent(envelope('constructor.x.y', {}))).toThrow();
   });
   it('covers every event in the catalog', () => {
-    expect(c.EVENT_TYPES).toHaveLength(30);
+    expect(c.EVENT_TYPES).toHaveLength(31);
     const phoneEvents = c.EVENT_TYPES.filter((t) =>
       Object.keys((c.EVENT_PAYLOADS[t] as z.ZodObject).shape).some((k) => /phone/i.test(k)),
     );
     expect(phoneEvents).toEqual(['core.user.phone_verified']);
+  });
+  it('marketplace.profile.updated carries ids and flags only (T1208)', () => {
+    const schema = c.EVENT_PAYLOADS['marketplace.profile.updated'];
+    expect(Object.keys(schema.shape).sort()).toEqual(['discoverable', 'hasProfile', 'userId']);
+    const e = c.parseEvent(envelope('marketplace.profile.updated', { userId: id, hasProfile: true, discoverable: false }));
+    expect(e.data).toEqual({ userId: id, hasProfile: true, discoverable: false });
+    expect(c.parseEvent(envelope('marketplace.profile.updated', { userId: id, hasProfile: true })).data).toEqual({ userId: id, hasProfile: true });
+    // Personal data a careless producer might add is stripped by the parse (enqueue parses before writing).
+    const leaky = { userId: id, hasProfile: true, firstName: 'Ana', phoneE164: '+17875550100', photoUrl: 'https://x.example/a.png' };
+    expect(c.parseEvent(envelope('marketplace.profile.updated', leaky)).data).toEqual({ userId: id, hasProfile: true });
+    expect(() => c.parseEvent(envelope('marketplace.profile.updated', { userId: id, hasProfile: false }))).toThrow();
   });
 });
 

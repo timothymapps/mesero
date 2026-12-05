@@ -49,9 +49,11 @@ The nav grants nothing: every page keeps its own `requireUser` / `requireMembers
 
 - **Types** (`apps/web/src/server/nav/links.ts`, ACTIVE memberships only, read every request, memoized per request
   with React `cache` in `server/nav/index.ts`):
-  `OWNER` = OWNER or MANAGER membership (links per restaurant); `EMPLOYEE` = STAFF membership; `WORKER` = no
-  OWNER/MANAGER membership, or Core evidence of gig work (a BOOKING contact grant or an uploaded worker photo; the
-  worker profile itself lives in Marketplace and is not called from the layout); `ANY` = everyone signed in.
+  `OWNER` = OWNER or MANAGER membership (links per restaurant); `EMPLOYEE` = STAFF membership; `WORKER` = has a
+  worker profile, or has no OWNER/MANAGER membership (new users still reach Mi perfil to create one); `ANY` =
+  everyone signed in. "Has a worker profile" is a row in `core.worker_profile_ref` (T1208): the profile lives in
+  Marketplace, which emits `marketplace.profile.updated` (ids and flags only, Core only) on every save, and Core's
+  events consumer upserts the row, so the layout never calls Marketplace.
 - **Groups**: general (ANY and global owner links), "Mi restaurante: <nombre>" per owned/managed restaurant, and
   "Mi trabajo" (EMPLOYEE + WORKER, each href once). With several restaurants, AppShell shows only the one in the URL
   (a layout cannot read its child segments' params, so it reads `usePathname()` and picks among the groups the

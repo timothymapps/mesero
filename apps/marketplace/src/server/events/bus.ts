@@ -17,6 +17,8 @@ export const MARKETPLACE_EVENT_ROUTES: Partial<Record<EventType, readonly Consum
   'marketplace.match.confirmed': ['core', 'notifications'],
   'marketplace.match.failed': ['notifications'],
   'marketplace.match.completed': ['payments', 'notifications'],
+  /** Ids and flags only; Core keeps worker_profile_ref for the sidebar (T1208). */
+  'marketplace.profile.updated': ['core'],
 };
 
 export interface BusConfig {

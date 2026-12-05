@@ -1,4 +1,5 @@
 // T1206 against real Postgres: the nav_link migration (enums, CHECKs, default rows) and resolveNav reading it.
+// T1208: the WORKER type comes from core.worker_profile_ref.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CORE_TEST_DB_URL, createCoreTestDb, type CoreTestDb } from '../../test/core-test-db';
 import { isNavIcon } from '../../components/Layout/nav-icons';
@@ -106,6 +107,23 @@ run('nav_link (real Postgres, T1206)', () => {
     expect(hrefs(await nav(owner))).not.toContain('/ratings');
     await t.prisma.navLink.update({ where: { id: 'test-ratings' }, data: { enabled: false } });
     expect(hrefs(await nav(employee))).not.toContain('/ratings');
+  });
+
+  it('WORKER from worker_profile_ref (T1208): an owner with a profile sees worker links, one without does not', async () => {
+    const withProfile = await user();
+    const without = await user();
+    const newcomer = await user();
+    const r = await restaurant('Doble');
+    await member(withProfile, r, 'OWNER');
+    await member(without, r, 'MANAGER');
+    await t.prisma.workerProfileRef.create({ data: { userId: withProfile, updatedAt: new Date() } });
+
+    const ownerNav = await nav(withProfile);
+    expect(ownerNav.map((g) => g.kind)).toEqual(['general', 'restaurant', 'work']);
+    expect(hrefs(ownerNav)).toContain('/for-you');
+    expect(hrefs(await nav(without))).not.toContain('/for-you');
+    // No membership and no profile yet: still a worker, so Mi perfil is reachable to create one.
+    expect(hrefs(await nav(newcomer))).toContain('/for-you');
   });
 
   it('Facturación only for owners and only while SUBSCRIPTION_REQUIRED is on', async () => {

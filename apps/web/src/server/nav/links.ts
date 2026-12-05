@@ -5,10 +5,10 @@
 // User types (all read from Core, every request, ACTIVE memberships only):
 //   OWNER    an ACTIVE OWNER or MANAGER membership (links are per restaurant; `owner_only` rows need OWNER).
 //   EMPLOYEE an ACTIVE STAFF membership.
-//   WORKER   a gig worker. The worker profile lives in Marketplace, so Core uses its own signals instead of a
-//            cross-service call on every page: the user has no ACTIVE OWNER/MANAGER membership (a signed-in user
-//            who does not run a restaurant is here to work), or Core has evidence of gig work: a BOOKING contact
-//            grant naming them (a confirmed marketplace match) or a worker photo they uploaded.
+//   WORKER   a gig worker: the user has a worker profile (a `core.worker_profile_ref` row, Core's copy of
+//            Marketplace's profiles kept by marketplace.profile.updated, T1208), or has no ACTIVE OWNER/MANAGER
+//            membership (a signed-in user who does not run a restaurant is here to work, and reaches Mi perfil to
+//            create one).
 //   ANY      every signed-in user.
 import { esPR } from '@mesero/ui/i18n';
 import type { NavAudience, NavScope, PrismaClient, Role } from '../../generated/prisma/client';
@@ -23,7 +23,7 @@ export const NAV_FLAGS = ['SUBSCRIPTION_REQUIRED'] as const;
 export type NavFlag = (typeof NAV_FLAGS)[number];
 export type NavFlags = Record<NavFlag, boolean>;
 
-export type NavDb = Pick<PrismaClient, 'membership' | 'navLink' | 'contactGrant' | 'storedImage'>;
+export type NavDb = Pick<PrismaClient, 'membership' | 'navLink' | 'workerProfileRef'>;
 
 export interface NavOptions {
   flags: NavFlags;
@@ -115,14 +115,9 @@ export async function audiencesFor(prisma: NavDb, userId: string) {
     .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.restaurantId.localeCompare(b.restaurantId));
   const isEmployee = memberships.some((m) => m.role === 'STAFF');
 
-  let isWorker = managed.length === 0;
-  if (!isWorker) {
-    const [booking, photo] = await Promise.all([
-      prisma.contactGrant.findFirst({ where: { workerUserId: userId, reason: 'BOOKING' }, select: { id: true } }),
-      prisma.storedImage.findFirst({ where: { kind: 'PHOTO', subjectId: userId }, select: { id: true } }),
-    ]);
-    isWorker = booking !== null || photo !== null;
-  }
+  const isWorker =
+    managed.length === 0 ||
+    (await prisma.workerProfileRef.findUnique({ where: { userId }, select: { userId: true } })) !== null;
 
   const audiences: NavAudience[] = ['ANY'];
   if (managed.length > 0) audiences.push('OWNER');

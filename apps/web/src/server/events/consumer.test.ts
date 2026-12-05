@@ -72,3 +72,56 @@ run('Core consumer: marketplace.match.confirmed (real Postgres)', () => {
     expect(await t.prisma.contactGrant.count()).toBe(0);
   });
 });
+
+run('Core consumer: marketplace.profile.updated → worker_profile_ref (real Postgres, T1208)', () => {
+  let t: CoreTestDb;
+  const opts = { grantAfterShiftDays: 2 };
+  const U = 'user-with-profile';
+
+  const updated = (version: number, occurredAt: string, over: Partial<EventEnvelope> = {}, data: Record<string, unknown> = {}) =>
+    ({
+      id: randomUUID(),
+      type: 'marketplace.profile.updated',
+      schemaVersion: 1,
+      occurredAt,
+      aggregateId: U,
+      aggregateVersion: version,
+      data: { userId: U, hasProfile: true, discoverable: true, ...data },
+      ...over,
+    }) as EventEnvelope;
+
+  beforeAll(async () => {
+    t = await createCoreTestDb();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+  beforeEach(async () => {
+    await t.prisma.workerProfileRef.deleteMany();
+  });
+
+  it('upserts the row; a redelivery is a duplicate; a newer version moves updated_at', async () => {
+    const first = updated(1_800_000_000, '2027-01-15T10:00:00.000Z');
+    expect(await handleCoreEvent(t.prisma, first, opts)).toBe('processed');
+    expect(await handleCoreEvent(t.prisma, first, opts)).toBe('duplicate');
+    expect(await t.prisma.workerProfileRef.findMany()).toEqual([{ userId: U, updatedAt: new Date('2027-01-15T10:00:00.000Z') }]);
+
+    expect(await handleCoreEvent(t.prisma, updated(1_800_000_060, '2027-01-15T10:01:00.000Z'), opts)).toBe('processed');
+    expect((await t.prisma.workerProfileRef.findUnique({ where: { userId: U } }))?.updatedAt.toISOString()).toBe('2027-01-15T10:01:00.000Z');
+  });
+
+  it('a stale version (older or equal) is skipped and leaves the row as it was', async () => {
+    expect(await handleCoreEvent(t.prisma, updated(1_800_000_200, '2027-01-15T11:00:00.000Z'), opts)).toBe('processed');
+    expect(await handleCoreEvent(t.prisma, updated(1_800_000_100, '2027-01-15T12:00:00.000Z'), opts)).toBe('stale');
+    expect(await handleCoreEvent(t.prisma, updated(1_800_000_200, '2027-01-15T12:00:00.000Z'), opts)).toBe('stale');
+    expect((await t.prisma.workerProfileRef.findUnique({ where: { userId: U } }))?.updatedAt.toISOString()).toBe('2027-01-15T11:00:00.000Z');
+    expect(await t.prisma.workerProfileRef.count()).toBe(1);
+  });
+
+  it('ignores an event whose aggregate is not the payload user, and writes no outbox event', async () => {
+    const before = await t.prisma.outboxEvent.count();
+    expect(await handleCoreEvent(t.prisma, updated(1_900_000_000, '2027-01-15T10:00:00.000Z', { aggregateId: 'someone-else' }), opts)).toBe('ignored');
+    expect(await t.prisma.workerProfileRef.count()).toBe(0);
+    expect(await t.prisma.outboxEvent.count()).toBe(before);
+  });
+});

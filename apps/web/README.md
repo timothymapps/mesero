@@ -40,7 +40,8 @@ Pages are under `src/app`: `(auth)/login`, `(dashboard)/*` (owner and worker are
 - Publishes (outbox): `core.restaurant.updated`, `core.membership.activated`, `core.membership.ended`,
   `core.user.phone_verified`, `core.contact_grant.created`, `core.contact_grant.revoked`.
 - Consumes: `marketplace.match.confirmed`. It creates a `BOOKING` contact grant so the owner can reach the worker
-  after the shift. Handler: `src/server/events/consumer.ts`.
+  after the shift. `marketplace.profile.updated` upserts `worker_profile_ref` (who has a worker profile, for the
+  sidebar). Handler: `src/server/events/consumer.ts`.
 
 ## Environment
 

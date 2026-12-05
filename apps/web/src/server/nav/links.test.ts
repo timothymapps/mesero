@@ -43,8 +43,7 @@ const DEFAULT_LINKS: LinkRow[] = [
 let memberships: { userId: string; restaurantId: string; role: Role; status: Status }[];
 let restaurants: Record<string, string>;
 let links: LinkRow[];
-let bookings: string[];
-let photos: string[];
+let profiles: string[];
 
 const fakeDb = {
   membership: {
@@ -61,13 +60,8 @@ const fakeDb = {
         .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
     ),
   },
-  contactGrant: {
-    findFirst: vi.fn(async ({ where }: { where: { workerUserId: string } }) =>
-      bookings.includes(where.workerUserId) ? { id: 'g' } : null,
-    ),
-  },
-  storedImage: {
-    findFirst: vi.fn(async ({ where }: { where: { subjectId: string } }) => (photos.includes(where.subjectId) ? { id: 'p' } : null)),
+  workerProfileRef: {
+    findUnique: vi.fn(async ({ where }: { where: { userId: string } }) => (profiles.includes(where.userId) ? { userId: where.userId } : null)),
   },
 } as unknown as NavDb;
 
@@ -85,8 +79,7 @@ beforeEach(() => {
   memberships = [];
   restaurants = { r1: 'La Placita', r2: 'El Batey', r3: 'Ajeno' };
   links = DEFAULT_LINKS.map((l) => ({ ...l }));
-  bookings = [];
-  photos = [];
+  profiles = [];
   log.mockReset();
   resetNavWarnings();
 });
@@ -127,13 +120,20 @@ describe('navFor (T1206)', () => {
     expect(allHrefs(groups).some((h) => h.includes('r2'))).toBe(false); // staff restaurant: no owner links
   });
 
-  it('an owner with Core evidence of gig work (booking grant or worker photo) also gets worker links', async () => {
+  it('an owner with a worker profile (worker_profile_ref, T1208) also gets worker links; without one, none', async () => {
     memberships = [{ userId: 'o', restaurantId: 'r1', role: 'OWNER', status: 'ACTIVE' }];
-    bookings = ['o'];
-    expect(allHrefs(await nav('o'))).toContain('/for-you');
-    bookings = [];
-    photos = ['o'];
-    expect(allHrefs(await nav('o'))).toContain('/for-you');
+    expect(allHrefs(await nav('o'))).not.toContain('/for-you');
+    profiles = ['o'];
+    const groups = await nav('o');
+    expect(groups.map((g) => g.kind)).toEqual(['general', 'restaurant', 'work']);
+    expect(groups[2]?.items.map((i) => i.href)).toEqual(['/me/shifts', '/for-you']);
+  });
+
+  it('a user with no memberships is a worker with or without a profile (reaches Mi perfil to create one)', async () => {
+    const without = summary(await nav('w'));
+    profiles = ['w'];
+    expect(summary(await nav('w'))).toEqual(without);
+    expect(allHrefs(await nav('w'))).toContain('/for-you');
   });
 
   it('manager: owner links except owner-only pages (team, billing)', async () => {

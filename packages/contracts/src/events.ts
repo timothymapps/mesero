@@ -122,6 +122,12 @@ export const EVENT_PAYLOADS = {
     restaurantName: z.string().min(1).max(200).optional(),
   }),
   'marketplace.rating.created': z.object({ matchId: Id, stars: z.number().int().min(1).max(5) }),
+  /**
+   * A worker profile was created or saved (T1208), so Core knows who has one (sidebar). Ids and flags only: no name,
+   * phone, photo or towns; enqueue() parses the payload, so any other key is stripped before it reaches the outbox.
+   * Routed to Core only.
+   */
+  'marketplace.profile.updated': z.object({ userId: Id, hasProfile: z.literal(true), discoverable: z.boolean().optional() }),
   'payments.charge.succeeded': Charge,
   /** autoPaid and shiftEndAt are additive (T1106): older producers omit them, so the defaults keep them valid. */
   'payments.charge.failed': Charge.extend({

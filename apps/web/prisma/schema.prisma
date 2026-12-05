@@ -240,6 +240,15 @@ model NavLink {
   @@map("nav_link")
 }
 
+/// Who has a worker profile (T1208). The profile itself lives in Marketplace; this read model is upserted from
+/// marketplace.profile.updated (ids and flags only) so the sidebar can show worker links without a cross-service call.
+model WorkerProfileRef {
+  userId    String   @id @map("user_id") // ref: core.user (no FK: events may arrive before or after the user row)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  @@map("worker_profile_ref")
+}
+
 // ---- shared tables (docs/plan/schemas.md "Shared tables") ----
 
 model OutboxEvent {
