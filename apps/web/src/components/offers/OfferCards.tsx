@@ -2,7 +2,9 @@
 // a message written by the other side, or a raw user id: OfferDto's workerUserId is used only as an action input.
 import { POSITION_LABELS, type OfferDto, type PositionCode } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { WorkerIdentity } from 'components/common/WorkerIdentity';
+import { workerName } from 'components/find-staff/format';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatDay, formatMoney, formatTime, formatWindow } from 'components/gigs/format';
 import { RevealPhoneButton } from 'components/team/RevealPhoneButton';
@@ -61,6 +63,9 @@ export function RestaurantOfferCard({
         <TipBadge policy={offer.tipPolicy} />
       </div>
       <p className="text-sm text-gray-700">{assignFailureMessage(offer.match, 'owner') ?? T.offerStatus[offer.status]}</p>
+      <div>
+        <ViewDetailsButton id={offer.id} name={offer.worker ? workerName(offer.worker) : T.owner.worker} />
+      </div>
       {canAnswer ? <OfferResponseButtons variant="owner" offerId={offer.id} restaurantId={restaurantId} /> : null}
       {canRevealPhone ? <RevealPhoneButton restaurantId={restaurantId} workerUserId={offer.workerUserId} /> : null}
     </article>

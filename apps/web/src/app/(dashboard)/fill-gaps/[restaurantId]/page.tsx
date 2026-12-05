@@ -3,8 +3,11 @@
 import { notFound } from 'next/navigation';
 import type { PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { DetailsBrowser } from 'components/common/DetailsBrowser';
+import { workerCardDetailEntry } from 'components/find-staff/details';
 import { gapsErrorMessage } from 'components/recommend/errors';
 import { PostingPicker } from 'components/recommend/PostingPicker';
+import { ReasonChips } from 'components/recommend/ReasonChips';
 import type { RankedWorkerDto } from 'components/recommend/types';
 import { RecommendedWorkerCard } from 'components/recommend/RecommendedWorkerCard';
 import { requireUser } from 'lib/session';
@@ -81,13 +84,17 @@ export default async function FillGapsPage({ params, searchParams }: FillGapsPag
           <div className="flex flex-col gap-4">
             {!message && chosen && workers.length === 0 ? <p className="text-sm text-gray-600">{copy.empty}</p> : null}
             {workers.length > 0 ? (
-              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {workers.map((worker) => (
-                  <li key={worker.userId}>
-                    <RecommendedWorkerCard worker={worker} />
-                  </li>
-                ))}
-              </ul>
+              <DetailsBrowser
+                entries={workers.map((worker) => workerCardDetailEntry(worker, { extra: <ReasonChips reasons={worker.reasons} /> }))}
+              >
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {workers.map((worker) => (
+                    <li key={worker.userId}>
+                      <RecommendedWorkerCard worker={worker} />
+                    </li>
+                  ))}
+                </ul>
+              </DetailsBrowser>
             ) : null}
           </div>
         </div>

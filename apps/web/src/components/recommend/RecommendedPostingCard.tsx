@@ -3,6 +3,7 @@ import { POSITION_LABELS, townName } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
+import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { buttonVariants } from 'components/ui/button';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { TipBadge } from 'components/gigs/TipBadge';
@@ -41,10 +42,11 @@ export function RecommendedPostingCard({ posting, prefs = null }: { posting: Ran
       </div>
       <PreferenceMismatches posting={posting} prefs={prefs} />
       <ReasonChips reasons={reasons} />
-      <div>
+      <div className="flex flex-wrap items-start gap-2">
         <Link href={`/gigs/${posting.id}`} className={buttonVariants()}>
           {copy.openGig}
         </Link>
+        <ViewDetailsButton id={posting.id} name={posting.restaurant.name} />
       </div>
     </article>
   );

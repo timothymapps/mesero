@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { DetailsBrowser } from 'components/common/DetailsBrowser';
 import { formatWindow } from 'components/gigs/format';
+import { workerCardDetailEntry } from 'components/find-staff/details';
 import { findStaffErrorMessage } from 'components/find-staff/errors';
 import { FindStaffFilters } from 'components/find-staff/FindStaffFilters';
 import { hrefWithCursor, parseFilters, readFilterValues, type SearchParamsLike } from 'components/find-staff/query';
@@ -72,6 +74,8 @@ export default async function FindStaffPage({ params, searchParams }: FindStaffP
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
   }
 
+  const offerFor = offerPostings ? { restaurantId, postings: offerPostings } : undefined;
+
   return (
     <section className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
@@ -90,13 +94,15 @@ export default async function FindStaffPage({ params, searchParams }: FindStaffP
       {!message && items.length === 0 ? <p className="text-sm text-gray-600">{copy.empty}</p> : null}
 
       {items.length > 0 ? (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((worker) => (
-            <li key={worker.userId}>
-              <WorkerCard worker={worker} offer={offerPostings ? { restaurantId, postings: offerPostings } : undefined} />
-            </li>
-          ))}
-        </ul>
+        <DetailsBrowser entries={items.map((worker) => workerCardDetailEntry(worker, { offer: offerFor }))}>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((worker) => (
+              <li key={worker.userId}>
+                <WorkerCard worker={worker} offer={offerFor} />
+              </li>
+            ))}
+          </ul>
+        </DetailsBrowser>
       ) : null}
 
       {nextCursor ? (

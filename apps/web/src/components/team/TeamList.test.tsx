@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { WorkerSummaryDto } from '@mesero/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TeamList } from './TeamList';
 import type { TeamMemberRow } from './types';
@@ -55,5 +57,44 @@ describe('TeamList verified badge', () => {
     expect(rowFor('Luis').getByText('teléfono verificado ✓')).toBeInTheDocument();
     expect(rowFor('Pedro').getByText('teléfono verificado ✓')).toBeInTheDocument();
     expect(rowFor('Ana').queryByText('teléfono verificado ✓')).not.toBeInTheDocument();
+  });
+});
+
+describe('TeamList "Ver detalles" (T1702)', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('every row gets "Ver detalles"; an employee with a worker profile shows it, others the row facts; no phone in the sheet', async () => {
+    const user = userEvent.setup();
+    const workers = new Map<string, WorkerSummaryDto>([
+      [
+        'u-active',
+        {
+          userId: 'u-active',
+          firstName: 'Luis',
+          lastInitial: 'P',
+          photoUrl: 'https://img.test/luis.webp',
+          galleryUrls: ['https://img.test/luis-2.webp'],
+          positions: ['COOK'],
+          cuisineTypes: ['CRIOLLA', 'MARISCOS', 'BAR'],
+          ratingAvg: 4.5,
+          ratingCount: 3,
+        },
+      ],
+    ]);
+    render(<TeamList restaurantId="r1" members={members} canReveal workers={workers} />);
+    expect(screen.getAllByRole('button', { name: /^Ver detalles de / })).toHaveLength(members.length);
+
+    await user.click(rowFor('Luis').getByRole('button', { name: 'Ver detalles de Luis' }));
+    const dialog = screen.getByRole('dialog', { name: 'Luis' });
+    expect(within(dialog).getByRole('img', { name: 'Foto 1 de Luis' })).toHaveAttribute('src', 'https://img.test/luis.webp');
+    expect(within(dialog).getByText('Bar y coctelería')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Siguiente' }));
+    const next = screen.getByRole('dialog', { name: 'Marta' });
+    expect(within(next).getByText('Este empleado todavía no tiene un perfil de trabajador con fotos.')).toBeInTheDocument();
   });
 });

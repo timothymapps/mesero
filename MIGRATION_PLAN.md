@@ -1262,6 +1262,7 @@ See `docs/plan/api.md` (authoritative).
 | E38 | Owner plans the week in the team-by-day view | creates and edits a shift with the keyboard; status is readable without color (T1203) |
 | E39 | Visitor opens the homepage with reduced motion or without JavaScript | every section, link and CTA is present and readable (T1205) |
 | E40 | Owner and employee open the app | each sees only the sidebar links for their type, read from nav_link; restaurant links point only to restaurants they belong to (T1206) |
+| E41 | Owner or worker opens "Ver detalles" on a card | a sheet with the photos (swipe, arrows, dots, ←/→, "Foto 2 de 3"), cuisines and, for a restaurant, the tip policy and the menu; Anterior / Siguiente and a swipe move through the same list, `?detalle=<id>` reopens it, Esc returns focus; a swipe never decides, only the existing buttons do; signed-out visitors get no upload URLs (T1702) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.

@@ -29,3 +29,21 @@ test.describe('M12 screenshots for owner review (T1205)', () => {
     }
   }
 });
+
+// T1702: the "Ver detalles" sheet, full screen on mobile and a large dialog on desktop. Skipped without gigs.
+test.describe('"Ver detalles" sheet screenshots (T1702)', () => {
+  test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
+
+  for (const width of [360, 1280] as const) {
+    test(`screenshot gig details sheet at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'captured once, on the desktop project');
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/gigs');
+      const trigger = page.getByRole('button', { name: /^Ver detalles/ }).first();
+      test.skip((await trigger.count()) === 0, 'no gigs on the board');
+      await trigger.click();
+      await page.getByRole('dialog').waitFor();
+      await page.screenshot({ path: `${OUT}gig-details-${width}.png`, animations: 'disabled' });
+    });
+  }
+});

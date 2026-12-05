@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { esPR } from '@mesero/ui/i18n';
+import { DetailsBrowser } from 'components/common/DetailsBrowser';
+import { gigDetailEntry } from 'components/gigs/details';
 import { GigCard } from 'components/gigs/GigCard';
 import { GigFilters } from 'components/gigs/GigFilters';
 import { parseGigFilters, type GigSearchParams } from 'components/gigs/query';
@@ -35,13 +37,16 @@ export default async function GigsPage({ searchParams }: GigsPageProps) {
       gigs.length === 0 ? (
         <p className="text-sm text-gray-700">{copy.empty}</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
-          {gigs.map((gig) => (
-            <li key={gig.id}>
-              <GigCard gig={gig} signedIn={Boolean(user)} />
-            </li>
-          ))}
-        </ul>
+        // T1702: "Ver detalles" browses the board; upload URLs are dropped for signed-out visitors (gigDetailEntry).
+        <DetailsBrowser entries={gigs.map((gig) => gigDetailEntry(gig, Boolean(user)))}>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {gigs.map((gig) => (
+              <li key={gig.id}>
+                <GigCard gig={gig} signedIn={Boolean(user)} />
+              </li>
+            ))}
+          </ul>
+        </DetailsBrowser>
       );
   }
 

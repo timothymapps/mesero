@@ -4,6 +4,7 @@ import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
+import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { buttonVariants } from 'components/ui/button';
 import { visibleImageUrl } from '../../server/uploads/urls';
 import { formatMoney, formatWindow } from './format';
@@ -53,7 +54,7 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
           {copy.note}: {gig.note}
         </p>
       ) : null}
-      <div>
+      <div className="flex flex-wrap items-start gap-2">
         {applySlot ?? (
           <Link
             href={applyHref(gig.id, signedIn)}
@@ -62,6 +63,8 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
             {copy.apply}
           </Link>
         )}
+        {/* T1702: shown when the page wraps the list in a DetailsBrowser. */}
+        <ViewDetailsButton id={gig.id} name={gig.restaurant.name} />
       </div>
     </article>
   );
