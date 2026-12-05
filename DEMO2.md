@@ -100,3 +100,21 @@ Signed in as Carmen (La Placita, San Juan), `/offers/<id>`, all for tomorrow:
 
 ## 3. Run log
 _(empty: add a row per run, as in `DEMO.md` §6)_
+
+### 2026-12-05: first DEMO2 recording
+
+A1 ✅ · B1–B4 ✅ (no profile photo) · C1–C4 ✅ · D1–D3 ✅, D4 skipped (logo), D5–D9 ✅ · E1–E3 ✅ (Luis needed
+Stripe payouts set up before applying: "Antes de aplicar, configura tus pagos") · F1 ✅ · F2 ✅ · F3 skipped ·
+F4 owner tabs ✅, rating card not shown (needs a finished gig, which depended on F3) · F5 skipped (part of F3) ·
+G ✅ (relay log; ledger empty since no charge ran).
+
+Follow-ups found during the run (cards M14):
+- **Availability not counted in "Trabajos para ti"** until the worker shares it with a restaurant. Luis (no team) set
+  Fri–Sun 4 PM–midnight, yet the 11 AM and 12 PM gigs showed "Disponible" and no `schedule` mismatch.
+  `recommendForMe` uses only *shared* availability; for the worker's own view it should use all of their availability.
+- **Custom position name on the week grid**: a shift for the custom position "Barista" (type Otro) shows "Otro" on
+  the chip instead of "Barista".
+- **Sidebar after creating a restaurant** kept the worker menu ("Mi trabajo") until the next navigation; it should
+  switch to "Mi restaurante: …" right after creation.
+- **New worker applying**: the first "Aplicar" stops at "Antes de aplicar, configura tus pagos" with no link; add a
+  link to Pagos (/me/payouts) and mention it on the profile/onboarding.
