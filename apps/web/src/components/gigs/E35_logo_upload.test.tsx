@@ -10,6 +10,7 @@ import { memoryBlobStore } from '../../server/uploads/blob';
 import { memoryImageRepo } from '../../server/uploads/repo';
 import { serveImage, uploadImage, type AccessDeps } from '../../server/uploads/service';
 import { fileOf, pngBytes } from '../../server/uploads/test-images';
+import { visibleImageUrl, visibleImageUrls } from '../../server/uploads/urls';
 import { GigCard } from './GigCard';
 
 const ORIGIN = 'https://app.mesero.test';
@@ -72,5 +73,38 @@ describe('E35 owner uploads a logo', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.innerHTML).not.toContain('/api/images/');
     expect((await serveImage({ repo, blob, access }, null, 'logos', id)).status).toBe(404);
+  });
+
+  it('E35 (T1701) photos of the place and the menu are like the logo; worker gallery photos stay private like the main photo', async () => {
+    const repo = memoryImageRepo();
+    const blob = memoryBlobStore();
+    const deps = { repo, blob, origin: ORIGIN, now: () => new Date() };
+    const up = async (kind: 'PLACE' | 'MENU' | 'GALLERY', subjectId: string, userId: string) => {
+      const r = await uploadImage(deps, { kind, subjectId, userId, file: fileOf(await pngBytes(600, 600)), save: async () => ({ ok: true }) });
+      if (!r.ok) throw new Error('upload failed');
+      return r.url;
+    };
+    const place = await up('PLACE', RESTAURANT, 'owner-carmen');
+    const menu = await up('MENU', RESTAURANT, 'owner-carmen');
+    const gallery = await up('GALLERY', 'worker-sofia', 'worker-sofia');
+    const idOf = (url: string) => url.split('/').pop()!;
+
+    // A signed-in worker with no restaurant sees the place and the menu.
+    expect((await serveImage({ repo, blob, access }, { id: 'worker-luis' }, 'places', idOf(place))).status).toBe(200);
+    expect((await serveImage({ repo, blob, access }, { id: 'worker-luis' }, 'menus', idOf(menu))).status).toBe(200);
+    // Another worker, or a restaurant with no relation to Sofía, never sees her gallery; she does.
+    expect((await serveImage({ repo, blob, access }, { id: 'worker-luis' }, 'gallery', idOf(gallery))).status).toBe(404);
+    expect((await serveImage({ repo, blob, access }, { id: 'worker-sofia' }, 'gallery', idOf(gallery))).status).toBe(200);
+    // Signed-out visitors: 404 for all, and public pages drop the URLs before rendering.
+    for (const [kind, url] of [
+      ['places', place],
+      ['menus', menu],
+      ['gallery', gallery],
+    ] as const) {
+      expect((await serveImage({ repo, blob, access }, null, kind, idOf(url))).status).toBe(404);
+    }
+    expect(visibleImageUrls([place], false)).toEqual([]);
+    expect(visibleImageUrl(menu, false)).toBeNull();
+    expect(visibleImageUrls([place], true)).toEqual([place]);
   });
 });

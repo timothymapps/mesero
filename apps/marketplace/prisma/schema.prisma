@@ -81,6 +81,7 @@ model WorkerProfile {
   lastInitial     String         @map("last_initial") // 1 char; the only part of the surname shown
   bio             String?
   photoUrl        String?        @map("photo_url")
+  galleryUrls     String[]       @default([]) @map("gallery_urls") // up to 2 more photos (T1701), same visibility as photo_url
   positions       PositionCode[]
   townCodes       String[]       @map("town_codes")
   preferredDays   Int[]          @map("preferred_days") // 0=Mon..6=Sun
@@ -108,6 +109,8 @@ model RestaurantPublic {
   townCode     String    @map("town_code")
   description  String?
   logoUrl      String?   @map("logo_url")
+  placePhotoUrls String[] @default([]) @map("place_photo_urls") // up to 2 (T1701), like the logo
+  menuUrl      String?   @map("menu_url") // T1701, like the logo
   tipPolicy    TipPolicy @map("tip_policy")
   tipNote      String?   @map("tip_note")
   isListed     Boolean   @map("is_listed")

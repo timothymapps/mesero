@@ -56,6 +56,8 @@ model Restaurant {
   timezone     String         @default("America/Puerto_Rico")
   description  String?
   logoUrl      String?        @map("logo_url")
+  placePhotoUrls String[]     @default([]) @map("place_photo_urls") // up to 2 photos of the place (T1701), like the logo
+  menuUrl      String?        @map("menu_url") // one menu photo (T1701), like the logo
   tipPolicy    TipPolicy      @default(INDIVIDUAL) @map("tip_policy")
   tipNote      String?        @map("tip_note") // <= 280 chars, public
   isListed     Boolean        @default(false) @map("is_listed") // appears on the public gig board
@@ -193,6 +195,9 @@ model OtpSend {
 enum ImageKind {
   PHOTO
   LOGO
+  GALLERY // worker's extra photos (T1701): same access as PHOTO
+  PLACE // restaurant photos of the place (T1701): same access as LOGO
+  MENU // restaurant menu photo (T1701): same access as LOGO
 }
 
 model StoredImage {

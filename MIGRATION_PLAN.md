@@ -1256,7 +1256,7 @@ See `docs/plan/api.md` (authoritative).
 | E32 | Scheduler | acceptance list 1–12 in `docs/plan/scheduler.md` |
 | E33 | New restaurant | owner adds positions on the positions screen, then creates a shift (T1002) |
 | E34 | Owner reviews an applicant | name, rating, positions and photo shown; never the phone (T1101) |
-| E35 | Owner uploads a logo | signed-in workers see it on the gig board; signed-out visitors see initials (T1104) |
+| E35 | Owner uploads a logo | signed-in workers see it on the gig board; signed-out visitors see initials (T1104); photos of the place and the menu follow the logo, worker gallery photos follow the main photo (T1701) |
 | E36 | Owner turns on Pago automático for a worker | their completed shift is charged and paid without confirming hours (T1105) |
 | E37 | An automatic charge fails | the restaurant's owner is notified with a link to Pagos (T1106) |
 | E38 | Owner plans the week in the team-by-day view | creates and edits a shift with the keyboard; status is readable without color (T1203) |

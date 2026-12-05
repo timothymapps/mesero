@@ -146,6 +146,7 @@ type RawWorkerRow = {
   last_initial: string;
   bio: string | null;
   photo_url: string | null;
+  gallery_urls: string[];
   positions: WorkerProfile['positions'];
   cuisine_types: string[];
   town_codes: string[];
@@ -171,6 +172,7 @@ function toProfileRow(r: RawWorkerRow): WorkerProfile {
     lastInitial: r.last_initial,
     bio: r.bio,
     photoUrl: r.photo_url,
+    galleryUrls: r.gallery_urls,
     positions: r.positions,
     cuisineTypes: r.cuisine_types,
     townCodes: r.town_codes,
@@ -240,7 +242,7 @@ export async function searchWorkers(prisma: PrismaClient, input: SearchInput): P
 
   const sql = `
     SELECT ranked.*, ranked.sort_rank::text AS rank_text FROM (
-      SELECT wp.user_id, wp.first_name, wp.last_initial, wp.bio, wp.photo_url,
+      SELECT wp.user_id, wp.first_name, wp.last_initial, wp.bio, wp.photo_url, wp.gallery_urls,
              wp.positions::text[] AS positions, wp.cuisine_types, wp.town_codes, wp.preferred_days,
              wp.preferred_bands::text[] AS preferred_bands, wp.max_hours_per_week, wp.min_hourly_cents,
              wp.min_shift_minutes, wp.max_shift_minutes, wp.discoverable, wp.phone_verified,

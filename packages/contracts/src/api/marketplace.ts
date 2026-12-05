@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ImageUrl } from '../image-url';
+import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_GALLERY_PHOTOS, MAX_PLACE_PHOTOS } from '../image-url';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
 import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
@@ -12,6 +12,8 @@ export const WorkerCardDto = z.object({
   firstName: z.string(),
   lastInitial: z.string().length(1),
   photoUrl: z.string().url().nullable(),
+  /** Up to 2 more photos (T1701), same visibility as photoUrl. Optional so older responses still parse. */
+  galleryUrls: imageUrlListOut(MAX_GALLERY_PHOTOS).optional(),
   positions: z.array(PositionCode),
   /** "Tipos de cocina que conoces" (T1700). Defaults to [] for a Marketplace that predates the field. */
   cuisineTypes: CuisineTypes.default([]),
@@ -31,6 +33,7 @@ export const WorkerSummaryDto = WorkerCardDto.pick({
   firstName: true,
   lastInitial: true,
   photoUrl: true,
+  galleryUrls: true,
   positions: true,
   cuisineTypes: true,
   ratingAvg: true,
@@ -46,6 +49,9 @@ export const PostingDto = z.object({
     slug: z.string(),
     townCode: TownCode,
     logoUrl: z.string().url().nullable(),
+    /** Photos of the place and the menu (T1701), like the logo. Optional so older responses still parse. */
+    placePhotoUrls: imageUrlListOut(MAX_PLACE_PHOTOS).optional(),
+    menuUrl: z.string().url().nullable().optional(),
     ratingAvg: Rating,
     tipPolicy: TipPolicy,
     tipNote: TipNote.nullable(),
@@ -77,6 +83,8 @@ export const WorkerProfileDto = z.object({
   lastInitial: z.string().length(1),
   bio: z.string().max(1000).nullable(),
   photoUrl: z.string().url().nullable(),
+  /** Up to 2 more photos next to the main one, in display order (T1701). The main photo stays the card photo. */
+  galleryUrls: imageUrlListOut(MAX_GALLERY_PHOTOS).optional(),
   positions: z.array(PositionCode),
   cuisineTypes: CuisineTypes.default([]),
   townCodes: z.array(TownCode),
@@ -101,6 +109,8 @@ export const PutProfileBody = WorkerProfileDto.omit({
   lastInitial: z.string().trim().length(1),
   // Shape only here; Marketplace applies the host list (IMAGE_URL_HOSTS) before saving.
   photoUrl: ImageUrl.nullable().optional(),
+  // T1701: shape only, at most 2, no repeats; Marketplace applies the host list. Absent keeps the stored list.
+  galleryUrls: imageUrlListIn(MAX_GALLERY_PHOTOS).optional(),
   // Bounded by the number of distinct values (security review F2: every input array has a max).
   positions: z.array(PositionCode).max(PositionCode.options.length),
   townCodes: z.array(TownCode).max(TownCode.options.length),

@@ -1,5 +1,6 @@
 import { esPR } from '@mesero/ui/i18n';
 import PageHeader from 'components/common/PageHeader';
+import { GallerySection } from 'components/me/profile/GallerySection';
 import { PhotoSection } from 'components/me/profile/PhotoSection';
 import { ProfileForm } from 'components/me/profile/ProfileForm';
 import { loadMyProfile } from 'components/me/profile/actions';
@@ -47,6 +48,7 @@ export default async function MyProfilePage() {
             googlePhotoAvailable={googlePhotoAvailable}
             uploadsEnabled={blobStore() !== null}
           />
+          <GallerySection galleryUrls={result.data?.galleryUrls ?? []} uploadsEnabled={blobStore() !== null} />
           <ProfileForm
             initial={result.data}
             suggestedFirstName={suggested.firstName}

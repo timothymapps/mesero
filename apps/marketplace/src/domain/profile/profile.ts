@@ -1,13 +1,15 @@
 // Worker profile domain (T602). The owner view is WorkerProfileDto; the public view is WorkerCardDto, which never
 // carries a phone number, an email or a surname. Both views are built by explicit field picking, never by spreading the row.
 // Photos (T1100): every view passes the stored photoUrl through the image policy (null when it fails the rule), and a
-// write with a photo outside the policy is refused.
+// write with a photo outside the policy is refused. The gallery (T1701, up to 2 more photos) follows the same rule per
+// image and is shown only where the main photo is.
 // Every successful PUT (create or update) also enqueues marketplace.profile.updated in the same transaction (T1208),
 // so Core can tell who has a worker profile without calling Marketplace.
 import {
   isAllowedImageUrl,
   knownCuisineTypes,
   safeImageUrl,
+  safeImageUrls,
   type ImageUrlPolicy,
   type PutProfileBody,
   type TownCode,
@@ -31,6 +33,7 @@ export function toProfileDto(row: WorkerProfileRow, images: ImageUrlPolicy): Wor
     lastInitial: row.lastInitial,
     bio: row.bio,
     photoUrl: safeImageUrl(row.photoUrl, images),
+    galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
     // text[] like townCodes; validated on write (PutProfileBody), unknown codes dropped on read.
     cuisineTypes: knownCuisineTypes(row.cuisineTypes),
@@ -59,6 +62,7 @@ export function toWorkerCard(row: WorkerProfileRow, images: ImageUrlPolicy, wind
     firstName: row.firstName,
     lastInitial: row.lastInitial,
     photoUrl: safeImageUrl(row.photoUrl, images),
+    galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
     cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     townCodes: row.townCodes as TownCode[],
@@ -77,6 +81,7 @@ export function toWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): 
     firstName: row.firstName,
     lastInitial: row.lastInitial,
     photoUrl: safeImageUrl(row.photoUrl, images),
+    galleryUrls: safeImageUrls(row.galleryUrls, images),
     positions: row.positions,
     cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     ratingAvg: row.ratingAvg,
@@ -122,6 +127,9 @@ export async function putMyProfile(
   if (body.photoUrl != null && !isAllowedImageUrl(body.photoUrl, images)) {
     throw new MarketplaceError('VALIDATION', 'photoUrl: image host is not allowed', { photoUrl: 'image host is not allowed' });
   }
+  if (body.galleryUrls?.some((url) => !isAllowedImageUrl(url, images))) {
+    throw new MarketplaceError('VALIDATION', 'galleryUrls: image host is not allowed', { galleryUrls: 'image host is not allowed' });
+  }
   if (body.minShiftMinutes != null && body.maxShiftMinutes != null && body.minShiftMinutes > body.maxShiftMinutes) {
     throw new MarketplaceError('VALIDATION', 'minShiftMinutes must be <= maxShiftMinutes');
   }
@@ -142,14 +150,22 @@ export async function putMyProfile(
   };
   const row = await marketplaceTx(prisma, async (tx) => {
     // photoUrl: undefined keeps the stored value on update and is null on create; an explicit null clears it.
+    // galleryUrls (T1701): the same, with [] for "none" (order kept: it is the display order).
     // cuisineTypes: likewise, undefined keeps the stored list on update and is [] on create (T1700).
     const cuisineTypes = body.cuisineTypes === undefined ? undefined : [...new Set(body.cuisineTypes)];
     const saved = await tx.workerProfile.upsert({
       where: { userId },
-      create: { ...data, userId, photoUrl: body.photoUrl ?? null, cuisineTypes: cuisineTypes ?? [] },
+      create: {
+        ...data,
+        userId,
+        photoUrl: body.photoUrl ?? null,
+        galleryUrls: [...(body.galleryUrls ?? [])],
+        cuisineTypes: cuisineTypes ?? [],
+      },
       update: {
         ...data,
         ...(body.photoUrl === undefined ? {} : { photoUrl: body.photoUrl }),
+        ...(body.galleryUrls === undefined ? {} : { galleryUrls: [...body.galleryUrls] }),
         ...(cuisineTypes === undefined ? {} : { cuisineTypes }),
       },
     });

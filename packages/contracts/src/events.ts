@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { imageUrlListOut, MAX_PLACE_PHOTOS } from './image-url';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
 import { Engagement, GrantReason, OfferKind, PositionCode, Role, TipPolicy } from './enums';
 
@@ -22,6 +23,9 @@ const RestaurantUpdated = z.object({
   townCode: TownCode,
   description: z.string().nullable(),
   logoUrl: z.string().url().nullable(),
+  /** T1701, additive: absent in events emitted before it (consumers read absent as no photos / no menu). */
+  placePhotoUrls: imageUrlListOut(MAX_PLACE_PHOTOS).optional(),
+  menuUrl: z.string().url().nullable().optional(),
   tipPolicy: TipPolicy,
   tipNote: TipNote.nullable(),
   /** Optional so events emitted before T1700 still parse; consumers treat a missing field as []. */

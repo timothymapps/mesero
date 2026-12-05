@@ -38,7 +38,7 @@ const OWNER2 = '00000000-0000-4000-8000-0000000000d2';
 const PHOTO = 'https://lh3.googleusercontent.com/a/ana-photo=s96-c';
 const OFFER_KEYS = ['expiresAt', 'hourlyRateCents', 'id', 'kind', 'match', 'message', 'postingId', 'restaurantId', 'status', 'tipPolicy', 'worker', 'workerUserId'];
 const MATCH_KEYS = ['endAt', 'failureReason', 'hourlyRateCents', 'id', 'offerId', 'postingId', 'restaurantId', 'shiftId', 'startAt', 'status', 'worker', 'workerUserId'];
-const WORKER_KEYS = ['cuisineTypes', 'firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
+const WORKER_KEYS = ['cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
 
 run('offer and match routes (real Postgres)', () => {
   let t: MarketplaceTestDb;
@@ -122,7 +122,7 @@ run('offer and match routes (real Postgres)', () => {
     const list = await json(await offers.GET(apiRequest('GET', '/offers?role=restaurant', { headers: await ownerOf(R, OWNER) }), noParams()));
     expect(list).toHaveLength(1);
     expect(Object.keys(list[0]!).sort()).toEqual(OFFER_KEYS);
-    expect(list[0]!.worker).toEqual({ userId: W, firstName: 'Ana', lastInitial: 'R', photoUrl: PHOTO, positions: ['SERVER'], cuisineTypes: [], ratingAvg: 4.8, ratingCount: 12 });
+    expect(list[0]!.worker).toEqual({ userId: W, firstName: 'Ana', lastInitial: 'R', photoUrl: PHOTO, galleryUrls: [], positions: ['SERVER'], cuisineTypes: [], ratingAvg: 4.8, ratingCount: 12 });
     expect(Object.keys(list[0]!.worker as object).sort()).toEqual(WORKER_KEYS);
     expect(JSON.stringify(list)).not.toMatch(/phone|email|@/i);
 

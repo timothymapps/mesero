@@ -87,3 +87,28 @@ export function imageUrlSchema(policy: ImageUrlPolicy) {
     .max(IMAGE_URL_MAX_LENGTH)
     .refine((v) => isAllowedImageUrl(v, policy), { message: IMAGE_URL_HOST_MESSAGE });
 }
+
+// ---- image lists (T1701) ----
+
+/** Most extra photos a worker shows next to the main photo. */
+export const MAX_GALLERY_PHOTOS = 2;
+/** Most photos of the place a restaurant shows (the menu is a single image). */
+export const MAX_PLACE_PHOTOS = 2;
+
+/** Output field for a list of images: permissive like the single-image outputs; services sanitize before `respond()`. */
+export function imageUrlListOut(max: number) {
+  return z.array(z.string().url()).max(max);
+}
+
+/** Input field for a list of images: shape only, at most `max`, no repeats. Services add the host rule. */
+export function imageUrlListIn(max: number) {
+  return z
+    .array(ImageUrl)
+    .max(max)
+    .refine((urls) => new Set(urls).size === urls.length, { message: 'images must not repeat' });
+}
+
+/** The allowed images of a stored list, in order (the ones failing the rule are dropped). */
+export function safeImageUrls(values: readonly string[] | null | undefined, policy: ImageUrlPolicy): string[] {
+  return (values ?? []).filter((v) => isAllowedImageUrl(v, policy));
+}

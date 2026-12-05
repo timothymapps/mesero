@@ -8,7 +8,7 @@ import { db } from 'lib/db';
 import { imagePolicy } from 'lib/images';
 import { getSession } from 'lib/session';
 import { getPublicRestaurantBySlug } from '../../../../server/public/restaurants';
-import { visibleImageUrl } from '../../../../server/uploads/urls';
+import { visibleImageUrl, visibleImageUrls } from '../../../../server/uploads/urls';
 
 type RestaurantPageProps = { params: Promise<{ slug: string }> };
 
@@ -32,5 +32,13 @@ export default async function RestaurantPage({ params }: RestaurantPageProps) {
   const [restaurant, user] = await Promise.all([loadRestaurant(slug), getSession()]);
   if (!restaurant) notFound();
   // An uploaded logo is served to signed-in users only: signed-out visitors see initials, and never get the URL (T1104).
-  return <RestaurantPublicView restaurant={{ ...restaurant, logoUrl: visibleImageUrl(restaurant.logoUrl, Boolean(user)) }} />;
+  // The photos of the place and the menu (T1701) follow the same rule.
+  const signedIn = Boolean(user);
+  const visible = {
+    ...restaurant,
+    logoUrl: visibleImageUrl(restaurant.logoUrl, signedIn),
+    placePhotoUrls: visibleImageUrls(restaurant.placePhotoUrls, signedIn),
+    menuUrl: visibleImageUrl(restaurant.menuUrl, signedIn),
+  };
+  return <RestaurantPublicView restaurant={visible} />;
 }

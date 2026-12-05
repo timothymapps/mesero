@@ -66,6 +66,8 @@ run('getPublicRestaurantBySlug (real Postgres)', () => {
       townCode: 'SAN_JUAN',
       description: 'Comida criolla',
       logoUrl: null,
+      placePhotoUrls: [],
+      menuUrl: null,
       tipPolicy: 'POOLED',
       tipNote: 'Se reparte cada viernes',
       cuisineTypes: ['CRIOLLA', 'MARISCOS'],
@@ -83,5 +85,18 @@ run('getPublicRestaurantBySlug (real Postgres)', () => {
       expect((await getPublicRestaurantBySlug(t.prisma, 'publico-1'))?.logoUrl).toBeNull();
     }
     await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { logoUrl: null } });
+  });
+
+  it('returns the photos of the place and the menu under the same rule (T1701)', async () => {
+    const allowed = 'https://lh3.googleusercontent.com/place=s1024';
+    const menu = 'https://lh3.googleusercontent.com/menu=s1600';
+    await t.prisma.restaurant.update({
+      where: { id: 'r-listed' },
+      data: { placePhotoUrls: ['https://tracker.example.com/pixel.gif', allowed], menuUrl: menu },
+    });
+    expect(await getPublicRestaurantBySlug(t.prisma, 'publico-1')).toMatchObject({ placePhotoUrls: [allowed], menuUrl: menu });
+    await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { menuUrl: 'javascript:alert(1)' } });
+    expect((await getPublicRestaurantBySlug(t.prisma, 'publico-1'))?.menuUrl).toBeNull();
+    await t.prisma.restaurant.update({ where: { id: 'r-listed' }, data: { placePhotoUrls: [], menuUrl: null } });
   });
 });

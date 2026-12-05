@@ -75,4 +75,26 @@ describe('GET /api/images/[kind]/[id]', () => {
     state.session = { id: 'someone' };
     expect((await call('logos', logoId)).status).toBe(200);
   });
+
+  it('T1701: gallery like photos, places and menus like logos; signed out → 404 for all', async () => {
+    const deps = { repo: state.repo as ReturnType<typeof memoryImageRepo>, blob: state.blob as ReturnType<typeof memoryBlobStore>, origin: 'http://localhost:3000', now: () => new Date() };
+    const save = async () => ({ ok: true as const });
+    const up = async (kind: 'GALLERY' | 'PLACE' | 'MENU', subjectId: string, userId: string) => {
+      const r = await uploadImage(deps, { kind, subjectId, userId, file: fileOf(await pngBytes()), save });
+      if (!r.ok) throw new Error('setup');
+      return r.url.split('/').pop()!;
+    };
+    const g = await up('GALLERY', 'worker', 'worker');
+    const p = await up('PLACE', 'r1', 'owner');
+    const m = await up('MENU', 'r1', 'owner');
+    expect((await call('gallery', g)).status).toBe(404);
+    expect((await call('places', p)).status).toBe(404);
+    expect((await call('menus', m)).status).toBe(404);
+    state.session = { id: 'someone' };
+    expect((await call('gallery', g)).status).toBe(404);
+    expect((await call('places', p)).status).toBe(200);
+    expect((await call('menus', m)).status).toBe(200);
+    state.session = { id: 'worker' };
+    expect((await call('gallery', g)).status).toBe(200);
+  });
 });

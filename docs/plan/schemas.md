@@ -75,6 +75,8 @@ model Restaurant {
   timezone    String    @default("America/Puerto_Rico")
   description String?
   logoUrl     String?   @map("logo_url")
+  placePhotoUrls String[] @default([]) @map("place_photo_urls") // up to 2, public like the logo (T1701)
+  menuUrl     String?   @map("menu_url")             // one menu photo, public like the logo (T1701)
   tipPolicy   TipPolicy @default(INDIVIDUAL) @map("tip_policy")   // POOLED | INDIVIDUAL | NONE
   tipNote     String?   @map("tip_note")             // <= 280 chars, public, e.g. "Pozo común, dividido por horas"
   isListed    Boolean   @default(false) @map("is_listed")          // appears on the public gig board
@@ -385,6 +387,7 @@ model WorkerProfile {
   lastInitial      String         @map("last_initial")       // 1 char; the only part of the surname shown
   bio              String?
   photoUrl         String?        @map("photo_url")
+  galleryUrls      String[]       @default([]) @map("gallery_urls") // up to 2 more photos, private like photo_url (T1701)
   positions        PositionCode[]
   townCodes        String[]       @map("town_codes")
   preferredDays    Int[]          @map("preferred_days")     // 0=Mon..6=Sun
@@ -411,6 +414,8 @@ model RestaurantPublic {
   townCode     String    @map("town_code")
   description  String?
   logoUrl      String?   @map("logo_url")
+  placePhotoUrls String[] @default([]) @map("place_photo_urls") // T1701
+  menuUrl      String?   @map("menu_url")                       // T1701
   tipPolicy    TipPolicy @map("tip_policy")
   tipNote      String?   @map("tip_note")
   isListed     Boolean   @map("is_listed")

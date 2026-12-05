@@ -5,7 +5,8 @@
 //   description, logo, tip policy + note, cuisine types (T1700; an event without them leaves the stored list, [] for
 //   a new row), listed flag. Ratings are Marketplace's own and are never overwritten.
 //   The logo is stored only when it passes the image URL rule (T1100); otherwise null, so the gig board never
-//   renders an arbitrary third-party image.
+//   renders an arbitrary third-party image. The photos of the place and the menu (T1701) follow the same rule; an
+//   event from before T1701 (fields absent) stores no photos and no menu, since the event carries the full state.
 // payments.charge.failed / succeeded → PaymentHold (posting suspension); payments.payout.created → match PAID.
 // calendar.availability.updated → WorkerAvailability (aggregate = user). The event carries the full state: the
 //   restaurants the worker shares availability with and the concrete windows. Rows for restaurants no longer
@@ -13,7 +14,7 @@
 //   The same event also replaces WorkerOwnAvailability (T1400): the worker's own windows, shared or not, read only
 //   by the worker's own recommendations.
 import { consumeOnce, type ConsumeResult } from '@mesero/events';
-import { EVENT_PAYLOADS, safeImageUrl, type EventEnvelope, type ImageUrlPolicy } from '@mesero/contracts';
+import { EVENT_PAYLOADS, safeImageUrl, safeImageUrls, type EventEnvelope, type ImageUrlPolicy } from '@mesero/contracts';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { marketplaceEventsDb } from '../../lib/events';
 
@@ -23,7 +24,13 @@ type Tx = Prisma.TransactionClient;
 export async function handleEvent(prisma: PrismaClient, event: EventEnvelope, images: ImageUrlPolicy): Promise<ConsumeResult | 'ignored'> {
   if (event.type === 'core.restaurant.updated') {
     const r = EVENT_PAYLOADS['core.restaurant.updated'].parse(event.data);
-    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, { ...r, logoUrl: safeImageUrl(r.logoUrl, images) }));
+    const sanitized = {
+      ...r,
+      logoUrl: safeImageUrl(r.logoUrl, images),
+      placePhotoUrls: safeImageUrls(r.placePhotoUrls, images),
+      menuUrl: safeImageUrl(r.menuUrl, images),
+    };
+    return consumeOnce(marketplaceEventsDb(prisma), event, (tx) => upsertRestaurant(tx, sanitized));
   }
   if (event.type === 'calendar.availability.updated') {
     const a = EVENT_PAYLOADS['calendar.availability.updated'].parse(event.data);
@@ -61,6 +68,8 @@ async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
     townCode: r.townCode,
     description: r.description,
     logoUrl: r.logoUrl,
+    placePhotoUrls: [...(r.placePhotoUrls ?? [])],
+    menuUrl: r.menuUrl ?? null,
     tipPolicy: r.tipPolicy,
     tipNote: r.tipNote,
     isListed: r.isListed,

@@ -1,9 +1,11 @@
 // Photo and logo uploads (T1104): the upload flow, the "old blob is deleted on replace" step, and the image route's
 // access check. Everything is injected (repo, Blob store, clock, the marketplace visibility question), so tests run on
 // fakes with no network. Callers (Server Actions, the route handler) authenticate and authorize the subject first.
+// T1701: kinds with several images (the worker gallery, the photos of the place) keep every upload still in use when
+// one is added or removed; only uploads no longer referenced are retired.
 import { randomUUID } from 'node:crypto';
 import type { BlobStore } from './blob';
-import { checkUpload, reencodeToWebp } from './image';
+import { checkUpload, LARGE_OUTPUT_SIZE_PX, MENU_OUTPUT_SIZE_PX, OUTPUT_SIZE_PX, reencodeToWebp } from './image';
 import { UPLOAD_LIMIT_PER_HOUR, type ImageRepo, type StoredImageRef } from './repo';
 import {
   blobPathname,
@@ -13,8 +15,21 @@ import {
   isUploadId,
   KIND_OF_ROUTE,
   parseImageRouteUrl,
+  uploadIdsOf,
   type ImageKindValue,
 } from './urls';
+
+/** Largest side of the stored WebP per kind: avatars stay small; images shown full size are larger (T1701). */
+export const OUTPUT_SIZE_OF_KIND: Record<ImageKindValue, number> = {
+  PHOTO: OUTPUT_SIZE_PX,
+  LOGO: OUTPUT_SIZE_PX,
+  GALLERY: LARGE_OUTPUT_SIZE_PX,
+  PLACE: LARGE_OUTPUT_SIZE_PX,
+  MENU: MENU_OUTPUT_SIZE_PX,
+};
+
+/** Kinds any signed-in user may see (the restaurant's public face). The others are worker photos. */
+const RESTAURANT_KINDS: ReadonlySet<ImageKindValue> = new Set(['LOGO', 'PLACE', 'MENU']);
 
 export interface UploadDeps {
   repo: ImageRepo;
@@ -39,21 +54,31 @@ export type UploadFailure =
 
 export type UploadResult = { ok: true; url: string } | { ok: false; code: UploadFailure | string };
 
+/**
+ * What `save` answers. `inUse`: every image URL of this kind the subject holds after the save (the new one may be
+ * left out: it is always kept). Uploads of this kind not in it are retired. Absent: only the new upload is kept
+ * (single-image kinds: photo, logo, menu).
+ */
+export type SaveResult = { ok: true; inUse?: readonly (string | null | undefined)[] } | { ok: false; code: string };
+
 export interface UploadInput {
   kind: ImageKindValue;
-  /** The worker (PHOTO) or restaurant (LOGO) the image belongs to. Already authorized by the caller. */
+  /** The worker (PHOTO, GALLERY) or restaurant (LOGO, PLACE, MENU) the image belongs to. Already authorized. */
   subjectId: string;
   /** The signed-in user: the rate limit is per uploader. */
   userId: string;
   file: unknown;
-  /** Saves the new URL on the profile / restaurant. On failure the new blob is removed again. */
-  save: (url: string) => Promise<{ ok: true } | { ok: false; code: string }>;
+  /**
+   * Saves the new URL on the profile / restaurant, and enforces the kind's limit there (a full gallery answers
+   * `{ ok: false }`). On failure the new blob is removed again.
+   */
+  save: (url: string) => Promise<SaveResult>;
 }
 
 /**
- * Checks the file (size, type by magic bytes), applies the per-user limit, re-encodes to 512 px WebP, stores it under
- * a random private pathname, saves `<origin>/api/images/<kind>/<id>` through `save`, then deletes the subject's
- * previous upload.
+ * Checks the file (size, type by magic bytes), applies the per-user limit, re-encodes to WebP (512 px for photos and
+ * logos, larger for gallery, place and menu images), stores it under a random private pathname, saves
+ * `<origin>/api/images/<kind>/<id>` through `save`, then deletes the subject's uploads of this kind no longer in use.
  */
 export async function uploadImage(deps: UploadDeps, input: UploadInput): Promise<UploadResult> {
   const { repo, blob } = deps;
@@ -72,7 +97,7 @@ export async function uploadImage(deps: UploadDeps, input: UploadInput): Promise
 
   let webp: Buffer;
   try {
-    webp = await reencodeToWebp(checked.bytes);
+    webp = await reencodeToWebp(checked.bytes, OUTPUT_SIZE_OF_KIND[input.kind]);
   } catch {
     await repo.markDeleted([id], deps.now());
     return { ok: false, code: 'BAD_TYPE' };
@@ -88,7 +113,7 @@ export async function uploadImage(deps: UploadDeps, input: UploadInput): Promise
   }
 
   const url = imageRouteUrl(deps.origin, input.kind, id);
-  let saved: { ok: true } | { ok: false; code: string };
+  let saved: SaveResult;
   try {
     saved = await input.save(url);
   } catch {
@@ -100,23 +125,26 @@ export async function uploadImage(deps: UploadDeps, input: UploadInput): Promise
     return { ok: false, code: saved.code };
   }
 
-  await retireImages(deps, input.kind, input.subjectId, id);
+  const keep = [id, ...uploadIdsOf(saved.inUse ?? [], input.kind, deps.origin)];
+  await retireImages(deps, input.kind, input.subjectId, keep);
   return { ok: true, url };
 }
 
 /**
- * Deletes the subject's uploads other than `keepId` (null = all of them): after a replace, after "Quitar foto" and
- * after switching to the Google photo. A blob that cannot be deleted stays recorded as live, so the next replace
- * tries again. No-op when uploads are disabled.
+ * Deletes the subject's uploads of `kind` other than `keep`: one id, a set of ids (kinds with several images: every
+ * one still in use), or null for all of them. Runs after a replace, after "Quitar foto" and after switching to the
+ * Google photo. A blob that cannot be deleted stays recorded as live, so the next replace tries again. No-op when
+ * uploads are disabled.
  */
 export async function retireImages(
   deps: Pick<UploadDeps, 'repo' | 'blob' | 'now' | 'log'>,
   kind: ImageKindValue,
   subjectId: string,
-  keepId: string | null,
+  keep: string | null | readonly string[],
 ): Promise<void> {
   if (!deps.blob) return;
-  const old = (await deps.repo.liveFor(kind, subjectId)).filter((r) => r.id !== keepId);
+  const kept = new Set<string>(keep === null ? [] : typeof keep === 'string' ? [keep] : keep);
+  const old = (await deps.repo.liveFor(kind, subjectId)).filter((r) => !kept.has(r.id));
   if (old.length === 0) return;
   try {
     await deps.blob.del(old.map((r) => blobPathname(r.kind, r.id)));
@@ -166,11 +194,12 @@ export interface AccessDeps {
 export const MAX_RESTAURANTS_CHECKED = 10;
 
 /**
- * Logos: any signed-in user. Worker photos: the worker, and OWNER/MANAGER of a restaurant that has an offer,
- * application or match with the worker, or that can find the worker (discoverable, not blocked).
+ * Logos, photos of the place and menus (T1701): any signed-in user. Worker photos and gallery photos (T1701): the
+ * worker, and OWNER/MANAGER of a restaurant that has an offer, application or match with the worker, or that can find
+ * the worker (discoverable, not blocked).
  */
 export async function canViewImage(deps: AccessDeps, viewerUserId: string, image: StoredImageRef): Promise<boolean> {
-  if (image.kind === 'LOGO') return true;
+  if (RESTAURANT_KINDS.has(image.kind)) return true;
   if (image.subjectId === viewerUserId) return true;
   const restaurants = (await deps.managedRestaurants(viewerUserId)).slice(0, MAX_RESTAURANTS_CHECKED);
   for (const m of restaurants) {

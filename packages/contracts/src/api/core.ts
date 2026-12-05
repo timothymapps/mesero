@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ImageUrl } from '../image-url';
+import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_PLACE_PHOTOS } from '../image-url';
 import { CuisineTypes, Id, IsoDateTime, TipNote, TownCode, Version } from '../common';
 import { Engagement, GrantReason, MembershipStatus, Role, TipPolicy } from '../enums';
 
@@ -40,6 +40,9 @@ export const RestaurantPublicDto = z.object({
   townCode: TownCode,
   description: z.string().max(2000).nullable(),
   logoUrl: z.string().url().nullable(),
+  /** Up to 2 photos of the place and one menu photo (T1701), visible like the logo. Optional for older readers. */
+  placePhotoUrls: imageUrlListOut(MAX_PLACE_PHOTOS).optional(),
+  menuUrl: z.string().url().nullable().optional(),
   tipPolicy: TipPolicy,
   tipNote: TipNote.nullable(),
   /** "Tipos de cocina" (T1700). Defaults to [] for a reader that predates the field. */
@@ -62,6 +65,9 @@ export const UpdateRestaurantInput = z.object({
   cuisineTypes: CuisineTypes.optional(),
   /** Shape only here; Core applies the host list (IMAGE_URL_HOSTS) before saving. */
   logoUrl: ImageUrl.nullable().optional(),
+  /** T1701: shape only, at most 2, no repeats; Core applies the host list and the "own upload" check. */
+  placePhotoUrls: imageUrlListIn(MAX_PLACE_PHOTOS).optional(),
+  menuUrl: ImageUrl.nullable().optional(),
 });
 export const CreateRestaurantInput = z.object({
   name: z.string().trim().min(1).max(120),

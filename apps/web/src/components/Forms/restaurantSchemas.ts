@@ -1,6 +1,6 @@
 // Shared zod schemas for owner forms. Used by the client forms (form-level shape) and by the Server Actions
 // (input shape with trimming, empty-to-null and defaults). Not a 'use server' module: schemas are plain values.
-import { CuisineType, MAX_CUISINE_TYPES, TOWN_CODES } from '@mesero/contracts';
+import { CuisineType, MAX_CUISINE_TYPES, MAX_PLACE_PHOTOS, TOWN_CODES } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { z } from 'zod';
 
@@ -66,6 +66,12 @@ export const updateRestaurantInputSchema = z
     cuisineTypes: cuisineTypesSchema,
     /** Shape only here; updateRestaurant applies the image host rule and the "own upload" check (T1104). */
     logoUrl: z.string().trim().min(1).max(2048).nullable(),
+    /** T1701, shape only like logoUrl: up to 2 photos of the place (no repeats) and one menu photo. */
+    placePhotoUrls: z
+      .array(z.string().trim().min(1).max(2048))
+      .max(MAX_PLACE_PHOTOS)
+      .refine((urls) => new Set(urls).size === urls.length),
+    menuUrl: z.string().trim().min(1).max(2048).nullable(),
   })
   .partial();
 

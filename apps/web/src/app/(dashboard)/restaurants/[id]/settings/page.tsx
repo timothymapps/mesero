@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { knownCuisineTypes, safeImageUrl } from '@mesero/contracts';
+import { knownCuisineTypes, safeImageUrl, safeImageUrls } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { RestaurantForm } from 'components/Forms/RestaurantForm';
 import type { RestaurantFormValues } from 'components/Forms/restaurantSchemas';
 import { LogoSection } from 'components/owner/LogoSection';
+import { RestaurantPhotosSection } from 'components/owner/RestaurantPhotosSection';
 import PageHeader from 'components/common/PageHeader';
 import { buttonVariants } from 'components/ui/button';
 import { db } from 'lib/db';
@@ -39,6 +40,8 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
       tipNote: true,
       isListed: true,
       logoUrl: true,
+      placePhotoUrls: true,
+      menuUrl: true,
       cuisineTypes: true,
     },
   });
@@ -70,6 +73,14 @@ export default async function RestaurantSettingsPage({ params }: SettingsPagePro
           restaurantId={restaurant.id}
           restaurantName={restaurant.name}
           logoUrl={safeImageUrl(restaurant.logoUrl, imagePolicy())}
+          uploadsEnabled={blobStore() !== null}
+        />
+      </div>
+      <div className="max-w-xl rounded-panel border border-border bg-card p-6 shadow-soft">
+        <RestaurantPhotosSection
+          restaurantId={restaurant.id}
+          placePhotoUrls={safeImageUrls(restaurant.placePhotoUrls, imagePolicy())}
+          menuUrl={safeImageUrl(restaurant.menuUrl, imagePolicy())}
           uploadsEnabled={blobStore() !== null}
         />
       </div>
