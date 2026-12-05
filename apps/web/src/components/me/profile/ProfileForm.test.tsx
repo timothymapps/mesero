@@ -20,6 +20,7 @@ const SAVED: WorkerProfileDto = {
   bio: null,
   photoUrl: null,
   positions: ['SERVER'],
+  cuisineTypes: [],
   townCodes: ['SAN_JUAN'],
   preferredDays: [1],
   preferredBands: ['DINNER'],
@@ -135,11 +136,36 @@ describe('ProfileForm', () => {
     expect(mocks.saveMyProfile).toHaveBeenCalledWith(
       expect.objectContaining({
         positions: ['SERVER'],
+        cuisineTypes: [],
         townCodes: ['CAROLINA'],
         preferredDays: [2],
         preferredBands: ['DINNER'],
       }),
     );
+  });
+
+  it('"Tipos de cocina que conoces" (T1700): sends the chosen codes and allows at most 5', async () => {
+    const user = userEvent.setup();
+    renderNew();
+    const group = screen.getByRole('group', { name: P.cuisineTitle });
+    const labels = ['Comida criolla', 'Mariscos', 'Bar y coctelería', 'Fusión', 'Italiana'];
+    for (const name of labels) await user.click(within(group).getByRole('checkbox', { name }));
+    // The 6th box is disabled once 5 are picked; unchecking one frees it again.
+    expect(within(group).getByRole('checkbox', { name: 'Mexicana' })).toBeDisabled();
+    await user.click(within(group).getByRole('checkbox', { name: 'Italiana' }));
+    expect(within(group).getByRole('checkbox', { name: 'Mexicana' })).toBeEnabled();
+    await user.click(within(group).getByRole('checkbox', { name: 'Italiana' }));
+    await user.click(screen.getByRole('button', { name: P.save }));
+    expect(mocks.saveMyProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ cuisineTypes: ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA'] }),
+    );
+  });
+
+  it('shows the saved cuisines checked', () => {
+    renderNew({ initial: { ...SAVED, cuisineTypes: ['TIPICA'] } });
+    const group = screen.getByRole('group', { name: P.cuisineTitle });
+    expect(within(group).getByRole('checkbox', { name: 'Comida típica' })).toBeChecked();
+    expect(within(group).getByRole('checkbox', { name: 'Comida criolla' })).not.toBeChecked();
   });
 
   it('shows the Spanish success status after a save', async () => {

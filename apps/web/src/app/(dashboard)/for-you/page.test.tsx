@@ -31,7 +31,7 @@ vi.mock('../../../server/clients', async () => {
 
 const POSTING: RankedPostingDto = {
   id: 'gig-9',
-  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'NONE', tipNote: null },
+  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'NONE', tipNote: null, cuisineTypes: [] },
   positionCode: 'COOK',
   startAt: '2027-12-05T22:00:00.000Z',
   endAt: '2027-12-06T03:00:00.000Z',

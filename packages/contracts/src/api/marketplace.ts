@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ImageUrl } from '../image-url';
-import { Cents, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
+import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
 import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
 const Rating = z.number().min(1).max(5).nullable();
@@ -13,6 +13,8 @@ export const WorkerCardDto = z.object({
   lastInitial: z.string().length(1),
   photoUrl: z.string().url().nullable(),
   positions: z.array(PositionCode),
+  /** "Tipos de cocina que conoces" (T1700). Defaults to [] for a Marketplace that predates the field. */
+  cuisineTypes: CuisineTypes.default([]),
   townCodes: z.array(TownCode),
   ratingAvg: Rating,
   ratingCount: z.number().int().min(0),
@@ -30,6 +32,7 @@ export const WorkerSummaryDto = WorkerCardDto.pick({
   lastInitial: true,
   photoUrl: true,
   positions: true,
+  cuisineTypes: true,
   ratingAvg: true,
   ratingCount: true,
 });
@@ -46,6 +49,8 @@ export const PostingDto = z.object({
     ratingAvg: Rating,
     tipPolicy: TipPolicy,
     tipNote: TipNote.nullable(),
+    /** The restaurant's "Tipos de cocina" (T1700). Defaults to [] for a Marketplace that predates the field. */
+    cuisineTypes: CuisineTypes.default([]),
   }),
   positionCode: PositionCode,
   startAt: IsoDateTime,
@@ -73,6 +78,7 @@ export const WorkerProfileDto = z.object({
   bio: z.string().max(1000).nullable(),
   photoUrl: z.string().url().nullable(),
   positions: z.array(PositionCode),
+  cuisineTypes: CuisineTypes.default([]),
   townCodes: z.array(TownCode),
   preferredDays: z.array(Weekday),
   preferredBands: z.array(TimeBand),
@@ -100,6 +106,8 @@ export const PutProfileBody = WorkerProfileDto.omit({
   townCodes: z.array(TownCode).max(TownCode.options.length),
   preferredDays: z.array(Weekday).max(7), // Weekday is 0..6
   preferredBands: z.array(TimeBand).max(TimeBand.options.length),
+  // Optional: a caller that predates T1700 (or omits it) keeps the stored list; [] clears it. At most 5.
+  cuisineTypes: CuisineTypes.optional(),
 });
 
 export const BlockBody = z.object({ restaurantId: Id });

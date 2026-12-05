@@ -24,4 +24,13 @@ describe('esPR dictionary', () => {
       ['about', 'auth', 'billing', 'common', 'earnings', 'errors', 'footer', 'gigs', 'home', 'legal', 'me', 'nav', 'notifications', 'offers', 'owner', 'payments', 'payouts', 'publicRestaurant', 'ratings', 'recommend', 'team'].sort(),
     );
   });
+
+  it('labels the 15 cuisine types of T1700 in es-PR (keys match CuisineType in @mesero/contracts)', () => {
+    expect(Object.keys(esPR.common.cuisine.types)).toEqual([
+      'CRIOLLA', 'TIPICA', 'ASIATICA', 'ITALIANA', 'MEXICANA', 'MARISCOS', 'PARRILLA', 'AMERICANA', 'MEDITERRANEA',
+      'VEGETARIANA', 'PANADERIA', 'DESAYUNOS', 'BAR', 'ELEGANTE', 'FUSION',
+    ]);
+    expect(esPR.common.cuisine.types.CRIOLLA).toBe('Comida criolla');
+    expect(esPR.common.cuisine.types.AMERICANA).toBe('Americana / comida rápida');
+  });
 });

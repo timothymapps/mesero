@@ -2,7 +2,8 @@
 // event not newer than one already applied for the same aggregate is 'stale' and changes nothing.
 //
 // core.restaurant.updated → RestaurantPublic (aggregate = restaurant). Only the public face: name, slug, town,
-//   description, logo, tip policy + note, listed flag. Ratings are Marketplace's own and are never overwritten.
+//   description, logo, tip policy + note, cuisine types (T1700; an event without them leaves the stored list, [] for
+//   a new row), listed flag. Ratings are Marketplace's own and are never overwritten.
 //   The logo is stored only when it passes the image URL rule (T1100); otherwise null, so the gig board never
 //   renders an arbitrary third-party image.
 // payments.charge.failed / succeeded → PaymentHold (posting suspension); payments.payout.created → match PAID.
@@ -73,8 +74,10 @@ async function upsertRestaurant(tx: Tx, r: RestaurantUpdated): Promise<void> {
     WHERE slug = ${r.slug} AND restaurant_id <> ${r.restaurantId}`;
   await tx.restaurantPublic.upsert({
     where: { restaurantId: r.restaurantId },
-    create: { restaurantId: r.restaurantId, ...fields },
-    update: fields,
+    // cuisineTypes (T1700): an event from a Core before T1700 has none. A new row starts with []; an existing row
+    // keeps its list, so a late old-format event cannot wipe cuisines a newer event already set.
+    create: { restaurantId: r.restaurantId, ...fields, cuisineTypes: r.cuisineTypes ?? [] },
+    update: r.cuisineTypes === undefined ? fields : { ...fields, cuisineTypes: r.cuisineTypes },
   });
 }
 

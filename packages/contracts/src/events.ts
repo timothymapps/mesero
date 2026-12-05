@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Cents, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
+import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
 import { Engagement, GrantReason, OfferKind, PositionCode, Role, TipPolicy } from './enums';
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
@@ -24,6 +24,8 @@ const RestaurantUpdated = z.object({
   logoUrl: z.string().url().nullable(),
   tipPolicy: TipPolicy,
   tipNote: TipNote.nullable(),
+  /** Optional so events emitted before T1700 still parse; consumers treat a missing field as []. */
+  cuisineTypes: CuisineTypes.optional(),
   isListed: z.boolean(),
   version: Version,
 });

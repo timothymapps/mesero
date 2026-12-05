@@ -55,6 +55,7 @@ const STORED: WorkerProfileDto = {
   bio: 'Camarera',
   photoUrl: null,
   positions: ['SERVER'],
+  cuisineTypes: ['CRIOLLA'],
   townCodes: ['SAN_JUAN'],
   preferredDays: [1, 2],
   preferredBands: ['DINNER'],
@@ -100,6 +101,7 @@ describe('applyGooglePhoto', () => {
       bio: 'Camarera',
       photoUrl: GOOGLE,
       positions: ['SERVER'],
+      cuisineTypes: ['CRIOLLA'],
       townCodes: ['SAN_JUAN'],
       preferredDays: [1, 2],
       preferredBands: ['DINNER'],
@@ -271,5 +273,40 @@ describe('saveMyProfile photoUrl (T1104)', () => {
     await repo.reserve({ id, kind: 'PHOTO', subjectId: USER_ID, uploadedBy: USER_ID, now: new Date() }, 10);
     await expect(saveMyProfile({ ...input, photoUrl: `${ORIGIN}/api/images/photos/${id}` })).resolves.toMatchObject({ ok: true });
     await expect(saveMyProfile({ ...input, photoUrl: GOOGLE })).resolves.toMatchObject({ ok: true });
+  });
+});
+
+describe('saveMyProfile cuisine types (T1700)', () => {
+  const input = {
+    firstName: STORED.firstName,
+    lastInitial: STORED.lastInitial,
+    bio: STORED.bio,
+    positions: STORED.positions,
+    townCodes: STORED.townCodes,
+    preferredDays: STORED.preferredDays,
+    preferredBands: STORED.preferredBands,
+    maxHoursPerWeek: STORED.maxHoursPerWeek,
+    minHourlyCents: STORED.minHourlyCents,
+    minShiftMinutes: STORED.minShiftMinutes,
+    maxShiftMinutes: STORED.maxShiftMinutes,
+    discoverable: STORED.discoverable,
+  };
+
+  it('sends up to 5 cuisines to Marketplace', async () => {
+    const five = ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA'];
+    await expect(saveMyProfile({ ...input, cuisineTypes: five })).resolves.toMatchObject({ ok: true });
+    expect(state.putMyProfile).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ cuisineTypes: five }));
+  });
+
+  it('refuses a 6th cuisine or an unknown one before any call', async () => {
+    const six = ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA', 'MEXICANA'];
+    await expect(saveMyProfile({ ...input, cuisineTypes: six })).resolves.toEqual({ ok: false, code: 'INVALID_INPUT' });
+    await expect(saveMyProfile({ ...input, cuisineTypes: ['SUSHI'] })).resolves.toEqual({ ok: false, code: 'INVALID_INPUT' });
+    expect(state.putMyProfile).not.toHaveBeenCalled();
+  });
+
+  it('a photo change sends the stored cuisines back unchanged', async () => {
+    await removeProfilePhoto();
+    expect(state.putMyProfile).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ cuisineTypes: ['CRIOLLA'], photoUrl: null }));
   });
 });

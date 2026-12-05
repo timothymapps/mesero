@@ -22,7 +22,7 @@ const W2 = { startAt: '2027-03-06T13:00:00.000Z', endAt: '2027-03-06T21:00:00.00
 function restaurantEvent(
   restaurantId: string,
   version: number,
-  over: Partial<{ name: string; slug: string; townCode: string; tipPolicy: 'POOLED' | 'INDIVIDUAL' | 'NONE'; isListed: boolean }> = {},
+  over: Partial<{ name: string; slug: string; townCode: string; tipPolicy: 'POOLED' | 'INDIVIDUAL' | 'NONE'; isListed: boolean; cuisineTypes: string[] }> = {},
   id: string = randomUUID(),
 ): EventEnvelope {
   return {
@@ -43,6 +43,8 @@ function restaurantEvent(
       tipPolicy: over.tipPolicy ?? 'POOLED',
       tipNote: 'Pozo común entre meseros',
       isListed: over.isListed ?? true,
+      // Left out unless given, as an event from a Core before T1700.
+      ...(over.cuisineTypes ? { cuisineTypes: over.cuisineTypes } : {}),
       version,
     },
   };
@@ -127,6 +129,29 @@ run('marketplace consumer (real Postgres)', () => {
         'processed',
       );
       expect((await restaurants())[0]).toMatchObject({ name: 'La Placita Nueva', town_code: 'PONCE', tip_policy: 'NONE', is_listed: false, version: 2 });
+    });
+
+    it('stores the cuisine types (T1700); an event without them leaves [] on a new row and keeps a stored list', async () => {
+      const cuisines = async (id: string) =>
+        (await t.query('SELECT cuisine_types FROM restaurant_public WHERE restaurant_id = $1', [id])).rows[0]?.cuisine_types;
+      // Older event (no field) creates the row with an empty list.
+      expect(await apply(restaurantEvent(R2, 1))).toBe('processed');
+      expect(await cuisines(R2)).toEqual([]);
+      // The restaurant's cuisines arrive with the next event.
+      expect(await apply(restaurantEvent(R1, 1, { cuisineTypes: ['CRIOLLA', 'MARISCOS'] }))).toBe('processed');
+      expect(await cuisines(R1)).toEqual(['CRIOLLA', 'MARISCOS']);
+      // A newer event without the field (an old Core instance mid-deploy) does not wipe them.
+      expect(await apply(restaurantEvent(R1, 2, { name: 'Renombrado' }))).toBe('processed');
+      expect(await cuisines(R1)).toEqual(['CRIOLLA', 'MARISCOS']);
+      // An explicit empty list clears them.
+      expect(await apply(restaurantEvent(R1, 3, { cuisineTypes: [] }))).toBe('processed');
+      expect(await cuisines(R1)).toEqual([]);
+    });
+
+    it('refuses a payload with an unknown cuisine or more than 5 (the bus retries, nothing is recorded)', async () => {
+      await expect(apply(restaurantEvent(R1, 1, { cuisineTypes: ['SUSHI'] }))).rejects.toThrow();
+      await expect(apply(restaurantEvent(R1, 1, { cuisineTypes: ['CRIOLLA', 'TIPICA', 'BAR', 'FUSION', 'ITALIANA', 'MEXICANA'] }))).rejects.toThrow();
+      expect(await restaurants()).toEqual([]);
     });
 
     it('a duplicate delivery is ignored', async () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { CuisinePicker } from 'components/common/CuisinePicker';
 import { controlClasses } from 'components/ui/input';
 import { buttonVariants } from 'components/ui/button';
 import { cn } from 'lib/utils';
@@ -9,6 +10,7 @@ import {
   MUNICIPIOS,
   POSITION_LABELS,
   TIME_BAND_LABELS,
+  type CuisineType,
   type PositionCode,
   type PutProfileBody,
   type TimeBand,
@@ -40,6 +42,7 @@ interface Draft {
   lastInitial: string;
   bio: string;
   positions: PositionCode[];
+  cuisineTypes: CuisineType[];
   townCodes: TownCode[];
   preferredDays: number[];
   preferredBands: TimeBand[];
@@ -58,6 +61,7 @@ function draftFrom(p: ProfileFormProps): Draft {
       lastInitial: p.suggestedLastInitial,
       bio: '',
       positions: [],
+      cuisineTypes: [],
       townCodes: [],
       preferredDays: [],
       preferredBands: [],
@@ -73,6 +77,7 @@ function draftFrom(p: ProfileFormProps): Draft {
     lastInitial: i.lastInitial,
     bio: i.bio ?? '',
     positions: i.positions,
+    cuisineTypes: i.cuisineTypes ?? [],
     townCodes: i.townCodes,
     preferredDays: i.preferredDays,
     preferredBands: i.preferredBands,
@@ -122,6 +127,7 @@ function toPayload(d: Draft): PutProfileBody | null {
     lastInitial: d.lastInitial,
     bio: d.bio,
     positions: d.positions,
+    cuisineTypes: d.cuisineTypes,
     townCodes: d.townCodes,
     preferredDays: d.preferredDays,
     preferredBands: d.preferredBands,
@@ -252,6 +258,13 @@ export function ProfileForm(props: ProfileFormProps) {
           </label>
         ))}
       </fieldset>
+
+      <CuisinePicker
+        legend={P.cuisineTitle}
+        helper={P.cuisineHelp}
+        value={draft.cuisineTypes}
+        onChange={(next) => set('cuisineTypes', next)}
+      />
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-base font-semibold text-gray-900">{P.townsTitle}</legend>

@@ -32,7 +32,7 @@ import GigPage, { generateMetadata } from './page';
 
 const gig: PostingDto = {
   id: 'g1',
-  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'INDIVIDUAL', tipNote: null },
+  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'INDIVIDUAL', tipNote: null, cuisineTypes: [] },
   positionCode: 'COOK',
   startAt: '2027-03-05T17:00:00.000Z',
   endAt: '2027-03-05T21:00:00.000Z',

@@ -8,7 +8,7 @@ import { RecommendedPostingCard } from './RecommendedPostingCard';
 
 const posting: RankedPostingDto = {
   id: 'gig-1',
-  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null },
+  restaurant: { id: 'r1', name: 'La Fonda', slug: 'la-fonda', townCode: 'SAN_JUAN', logoUrl: null, ratingAvg: null, tipPolicy: 'POOLED', tipNote: null, cuisineTypes: [] },
   positionCode: 'SERVER',
   // 13:00 and 17:00 in Puerto Rico (UTC-4).
   startAt: '2027-03-05T17:00:00.000Z',

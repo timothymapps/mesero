@@ -113,6 +113,7 @@ describe('E34 owner reviews an applicant: name, rating, positions and photo, nev
     lastInitial: 'T',
     photoUrl: 'https://blob.example.com/photos/sofia.webp',
     positions: ['SERVER' as const, 'COOK' as const],
+    cuisineTypes: [],
     ratingAvg: 4.8,
     ratingCount: 12,
   };

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CuisineType } from './enums';
 import { TOWN_CODES } from './municipios';
 
 export const Id = z.string().min(1).max(64);
@@ -14,6 +15,22 @@ export type TownCode = z.infer<typeof TownCode>;
 export const Weekday = z.number().int().min(0).max(6);
 export const Version = z.number().int().min(1);
 export const TipNote = z.string().max(280);
+
+/** A restaurant or a worker picks at most this many cuisine types (T1700). */
+export const MAX_CUISINE_TYPES = 5;
+/** "Tipos de cocina": known values only, no repeats, at most MAX_CUISINE_TYPES (security review F2: arrays are capped). */
+export const CuisineTypes = z
+  .array(CuisineType)
+  .max(MAX_CUISINE_TYPES)
+  .refine((list) => new Set(list).size === list.length, { message: 'cuisineTypes: no repeated values' });
+/**
+ * Cuisine codes read from a text[] column: unknown codes (none are written today; a removed value could be) are
+ * dropped, repeats too, and the list is cut at MAX_CUISINE_TYPES, so a stored row always fits CuisineTypes.
+ */
+export function knownCuisineTypes(stored: readonly string[]): CuisineType[] {
+  const known = stored.filter((c): c is CuisineType => CuisineType.safeParse(c).success);
+  return [...new Set(known)].slice(0, MAX_CUISINE_TYPES);
+}
 
 /** Start must be before end. Use with `.superRefine(startBeforeEnd)` on objects with startAt/endAt. */
 export function startBeforeEnd(v: { startAt?: string; endAt?: string }, ctx: z.RefinementCtx): void {

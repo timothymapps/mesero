@@ -85,6 +85,7 @@ model WorkerProfile {
   townCodes       String[]       @map("town_codes")
   preferredDays   Int[]          @map("preferred_days") // 0=Mon..6=Sun
   preferredBands  TimeBand[]     @map("preferred_bands")
+  cuisineTypes    String[]       @default([]) @map("cuisine_types") // CuisineType codes (packages/contracts), at most 5
   maxHoursPerWeek Int?           @map("max_hours_per_week")
   minHourlyCents  Int?           @map("min_hourly_cents")
   minShiftMinutes Int?           @map("min_shift_minutes")
@@ -110,6 +111,7 @@ model RestaurantPublic {
   tipPolicy    TipPolicy @map("tip_policy")
   tipNote      String?   @map("tip_note")
   isListed     Boolean   @map("is_listed")
+  cuisineTypes String[]  @default([]) @map("cuisine_types") // from core.restaurant.updated; [] for older events
   ratingAvg    Float?    @map("rating_avg")
   ratingCount  Int       @default(0) @map("rating_count")
   /// Core's restaurant version of the last applied event (stale events are ignored).

@@ -1,6 +1,6 @@
 // Core event builders (T211). Payloads carry public fields only; the phone appears in exactly one event,
 // core.user.phone_verified, which is routed to Notifications only.
-import type { TownCode } from '@mesero/contracts';
+import { knownCuisineTypes, type TownCode } from '@mesero/contracts';
 import type { Membership, Restaurant } from '../../generated/prisma/client';
 import type { outboxFor } from './outbox';
 
@@ -23,6 +23,7 @@ export function emitRestaurantUpdated(emit: Emit, r: Restaurant) {
       logoUrl: r.logoUrl,
       tipPolicy: r.tipPolicy,
       tipNote: r.tipNote,
+      cuisineTypes: knownCuisineTypes(r.cuisineTypes),
       isListed: r.isListed,
       version: r.version,
     },

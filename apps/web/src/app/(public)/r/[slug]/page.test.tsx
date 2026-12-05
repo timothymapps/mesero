@@ -45,6 +45,7 @@ const listed = {
   logoUrl: null,
   tipPolicy: 'NONE',
   tipNote: null,
+  cuisineTypes: [],
 };
 
 const params = (slug: string) => Promise.resolve({ slug });

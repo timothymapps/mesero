@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { POSITION_LABELS, townName } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { CuisineChips } from 'components/common/CuisineChips';
 import { buttonVariants } from 'components/ui/button';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { TipBadge } from 'components/gigs/TipBadge';
@@ -30,6 +31,7 @@ export function RecommendedPostingCard({ posting, prefs = null }: { posting: Ran
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-lg font-semibold text-foreground">{POSITION_LABELS[posting.positionCode]}</h2>
           <p className="text-sm text-muted-foreground">{`${posting.restaurant.name} · ${town}`}</p>
+          <CuisineChips cuisineTypes={posting.restaurant.cuisineTypes} />
         </div>
       </header>
       <p className="text-sm text-foreground">{formatWindow(posting.startAt, posting.endAt)}</p>

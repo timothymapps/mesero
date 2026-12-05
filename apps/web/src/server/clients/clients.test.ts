@@ -234,6 +234,7 @@ describe('marketplace client', () => {
     bio: null,
     photoUrl: null,
     positions: ['SERVER'],
+    cuisineTypes: ['CRIOLLA'],
     townCodes: ['SAN_JUAN'],
     preferredDays: [5, 6],
     preferredBands: ['DINNER'],
@@ -270,7 +271,7 @@ describe('marketplace client', () => {
 
   it("listOffers/listMatches keep the worker card (T1100) and read an older response without it as null", async () => {
     const offer = { id: U, postingId: U, kind: 'APPLICATION', restaurantId: R, workerUserId: U, status: 'APPLIED', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: SHIFT.startAt };
-    const worker = { userId: U, firstName: 'Ana', lastInitial: 'R', photoUrl: 'https://lh3.googleusercontent.com/a/x', positions: ['SERVER'], ratingAvg: 4.8, ratingCount: 12 };
+    const worker = { userId: U, firstName: 'Ana', lastInitial: 'R', photoUrl: 'https://lh3.googleusercontent.com/a/x', positions: ['SERVER'], cuisineTypes: [], ratingAvg: 4.8, ratingCount: 12 };
     const match = { id: U, offerId: U, postingId: U, restaurantId: R, workerUserId: U, shiftId: null, status: 'CONFIRMED', startAt: SHIFT.startAt, endAt: SHIFT.endAt, hourlyRateCents: 1500 };
     const s = fakeServer((_req, n) => Response.json(n === 1 ? [{ ...offer, worker }, offer] : [{ ...match, worker: { ...worker, phoneE164: '+17875550100' } }]));
     const mp = marketplaceClient({ baseUrl: 'https://mp.test', privateKeyPem: priv, fetch: s.fetchImpl });

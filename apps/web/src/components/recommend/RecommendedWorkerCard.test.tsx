@@ -11,6 +11,7 @@ const worker: RankedWorkerDto = {
   lastInitial: 'R',
   photoUrl: null,
   positions: ['SERVER'],
+  cuisineTypes: [],
   townCodes: ['SAN_JUAN'],
   ratingAvg: 4.8,
   ratingCount: 10,
