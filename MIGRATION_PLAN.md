@@ -971,6 +971,38 @@ Found while recording DEMO2.md (run log §3). Each card is small and independent
 
 **Done when:** a DEMO2 rerun needs no workaround for availability, position names, the sidebar or payouts.
 
+
+## M15 — Location for hired workers, busy check on apply, DEMO3 (2026-12-05)
+
+Owner requests after DEMO2. Each card is independent.
+
+### T1500 · OPUS · Restaurant location (pin or full address) shared with hired workers
+- **Depends on:** —
+- **Files:** `apps/web/prisma/schema.prisma` (+ migration), `apps/web/src/components/Forms/{RestaurantForm.tsx,restaurantSchemas.ts}`, `apps/web/src/actions/restaurants.ts`, `apps/web/src/server/authz/**` (new `revealLocation`), worker views (Mis turnos shift detail, accepted application in Mis solicitudes), `packages/ui/src/i18n/es-PR.ts`, `docs/security-review.md`
+- **Steps:**
+  1. **Owner input** (Configuración and Crear restaurante): a map pin *or* the full address. Required: one of the two. Full address = `addressLine` (exists), optional second line, ZIP, plus the municipio already stored. Pin = `latitude`/`longitude` (Decimal, nullable), set by dropping/dragging a pin on a small map (Leaflet + OpenStreetMap tiles, no API key; settings page only, low volume) or "Usar mi ubicación actual" (browser geolocation). Validate the pin is inside Puerto Rico's bounding box. Migration is additive and nullable.
+  2. **Privacy**: address and pin stay PRIVATE, like the phone: never in public DTOs, events, the gigs board or logs. One read path, `revealLocation(restaurantId)` in `server/authz`, allowed for: owners/managers of the restaurant, active members (staff), and a gig worker with a live booking (CONFIRMED/COMPLETED/PAID match at that restaurant, from booking until 24 h after the shift ends). Everyone else gets nothing (not even "hidden").
+  3. **Worker view**: on the booked shift (Mis turnos and the accepted application) show "Cómo llegar": the address text and/or a "Abrir en mapas" link built from the pin (`https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`) or from the address. No embedded map for workers (no tiles needed there).
+  4. Public pages (`/r/<slug>`, gig cards) keep showing only the municipio.
+- **Verify:** schema/migration drift empty; form tests (pin only, address only, neither → error, pin outside PR → error); authz tests for `revealLocation` (owner, staff, booked worker within window, worker after window, unrelated worker, worker with FAILED match); no address/lat/lng in any contract DTO or event (extend the phone-leak guard test); E-row added for location sharing.
+
+### T1501 · HAIKU · "Ya tienes un turno a esa hora" when applying
+- **Depends on:** —
+- **Files:** `apps/marketplace/src/domain/offers/offers.ts` (`createApplication`, worker ACCEPT in `respondToOffer`), `apps/marketplace/src/lib/**` (Calendar check-many client, already used by recommend), `packages/ui/src/i18n/es-PR.ts`, `apps/web/src/components/gigs/**`, `apps/web/src/components/offers/messages.ts`
+- **Steps:** today a worker can apply to a gig that overlaps a shift they already have; the conflict only appears when the owner accepts (T1301 "No se pudo asignar…"). Check Calendar free/busy for the posting window when the worker applies, and when the worker accepts an offer: if busy, answer 409 `WORKER_BUSY` and create nothing. Web shows "Ya tienes un turno a esa hora." under the button. On the gig detail page, a signed-in worker who is busy sees the same note and a disabled "Aplicar". If Calendar is unreachable, allow the application (the owner-side check at booking still protects), and log it. The owner-side check stays as is (state can change between apply and accept).
+- **Verify:** marketplace tests (busy → 409, nothing created; free → created; calendar down → created), web message test, gig detail component test (busy → disabled with the note).
+
+### T1502 · OPUS · DEMO3: running a restaurant's week from Horario
+- **Depends on:** T1501 (one step shows it); T1500 optional (the location step is skipped if not merged)
+- **Files:** `DEMO3.md` (new), `scripts/demo/setup.mjs` (a `--demo3` seed), `scripts/demo/workers.mjs` if needed
+- **Steps:**
+  1. **Seed** (demo DB only, same guards as setup): La Placita with ~8 staff across Mesero/a, Bartender, Cocinero/a, Ayudante de mesa, Anfitrión; each with availability shared with La Placita (some partial, one with a day off); **last week fully scheduled and published** (so "Copiar semana anterior" has something to copy); one staff member with a gig booked elsewhere that overlaps a La Placita slot (to show a conflict).
+  2. **Script**, owner-first, focused on Horario: empty week → "Copiar semana anterior" → review by role filter → fix a conflict and an availability clash → "Vista por horas": drag to create, move, resize, drag an open shift onto a person → "Publicar semana" (Pendiente → Confirmado/Abierto; staff notified) → staff side: Mis turnos, Calendario (and the calendar feed subscription) → a staff member can't make it → the shift goes to "Sin asignar" → "Cubrir turnos" (open shifts) → post it as a gig → a gig worker applies (and a busy one gets "Ya tienes un turno a esa hora", T1501) → accept → the Gigs row on the board → "Horas": the week's hours by person, then Pagos for the gig.
+  3. Tracker like DEMO2 (status key, run log), and each step lists what to look for. Note gaps found while writing it as M16 candidates rather than fixing them in this card.
+- **Verify:** `setup.mjs --demo3 --dry-run` prints what it would create and refuses a non-demo database; a dry read-through of DEMO3.md against the running app (the owner does the recording).
+
+**Done when:** a booked worker can find the restaurant, a busy worker is told before applying, and DEMO3 is ready to record.
+
 ---
 
 # APPENDICES
