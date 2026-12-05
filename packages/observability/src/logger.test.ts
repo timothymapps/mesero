@@ -50,6 +50,24 @@ describe("createLogger redaction", () => {
     expect(JSON.stringify(lines)).not.toContain("tok-123");
   });
 
+  it("censors a restaurant's address and pin (T1500)", () => {
+    const { lines, destination } = capture();
+    const logger = createLogger({ service: "test", destination });
+    logger.info({
+      restaurant: { addressLine: "Calle Luna 12", addressLine2: "Local 3", zipCode: "00901", latitude: 18.4655, longitude: -66.1057 },
+    });
+    expect(lines[0]).toMatchObject({
+      restaurant: {
+        addressLine: "[Redacted]",
+        addressLine2: "[Redacted]",
+        zipCode: "[Redacted]",
+        latitude: "[Redacted]",
+        longitude: "[Redacted]",
+      },
+    });
+    expect(JSON.stringify(lines)).not.toMatch(/Calle Luna|00901|18\.4655|66\.1057/);
+  });
+
   it("leaves normal fields untouched and sets base service and ISO time", () => {
     const { lines, destination } = capture();
     const logger = createLogger({ service: "web", destination });

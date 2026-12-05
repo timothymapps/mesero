@@ -5,6 +5,8 @@ import { formatPrDateTime } from 'components/me/time';
 import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionCode, type ShiftStatus } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
+import { HowToGetThere } from 'components/location/HowToGetThere';
+import { revealLocation, type RestaurantLocation } from '../../../../server/authz';
 
 type RestaurantRole = Parameters<typeof restaurantContext>[0]['role'];
 
@@ -13,7 +15,14 @@ export const metadata = { title: esPR.me.shifts.title };
 const WINDOW_DAYS = 14;
 
 type ShiftRow = { id: string; startAt: string; endAt: string; positionCode: PositionCode; status: ShiftStatus };
-type RestaurantShifts = { restaurantId: string; name: string; shifts: ShiftRow[]; failed: boolean };
+type RestaurantShifts = {
+  restaurantId: string;
+  name: string;
+  shifts: ShiftRow[];
+  failed: boolean;
+  /** "Cómo llegar" (T1500): staff are active members, so revealLocation allows it; null when the restaurant has none. */
+  location: RestaurantLocation | null;
+};
 
 export default async function MyShiftsPage() {
   const user = await requireUser();
@@ -27,6 +36,7 @@ export default async function MyShiftsPage() {
   // check below is a second guard.
   const groups: RestaurantShifts[] = await Promise.all(
     restaurants.map(async (r): Promise<RestaurantShifts> => {
+      const location = await revealLocation(r.restaurantId);
       try {
         const page = await workforce().listShifts(
           restaurantContext({ userId: user.id, restaurantId: r.restaurantId, role: r.role as RestaurantRole }),
@@ -36,10 +46,10 @@ export default async function MyShiftsPage() {
           .filter((s) => s.userId === user.id)
           .map((s) => ({ id: s.id, startAt: s.startAt, endAt: s.endAt, positionCode: s.positionCode, status: s.status }))
           .sort((a, b) => a.startAt.localeCompare(b.startAt));
-        return { restaurantId: r.restaurantId, name: r.name, shifts, failed: false };
+        return { restaurantId: r.restaurantId, name: r.name, shifts, failed: false, location };
       } catch (e) {
         if (!(e instanceof ServiceError) && !(e instanceof ServiceUnavailableError)) throw e;
-        return { restaurantId: r.restaurantId, name: r.name, shifts: [], failed: true };
+        return { restaurantId: r.restaurantId, name: r.name, shifts: [], failed: true, location };
       }
     }),
   );
@@ -53,6 +63,7 @@ export default async function MyShiftsPage() {
       {groups.map((g) => (
         <div key={g.restaurantId} className="flex flex-col gap-2">
           <h2 className="text-base font-semibold text-gray-900">{g.name}</h2>
+          {g.location ? <HowToGetThere location={g.location} /> : null}
           {g.failed ? (
             <p role="alert" className="text-sm text-red-700">{esPR.me.shifts.restaurantLoadError}</p>
           ) : g.shifts.length === 0 ? (

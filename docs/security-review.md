@@ -63,6 +63,26 @@ Every `phoneNumber` / `phoneE164` reference outside tests was read:
 - Team page selects `phoneNumberVerified` only. No DTO, search result or other event carries a phone (E6).
 - Logs: `@mesero/observability` redacts `phoneNumber` / `phoneE164`; the console SMS sender masks the number.
 
+## Restaurant location (T1500)
+
+The street address (`addressLine`, `addressLine2`, `zipCode`) and the pin (`latitude` / `longitude`) live only in
+`core.restaurant` and are treated like the phone:
+- One read path for someone else: `server/authz` `revealLocation` (`canSeeLocation` in `core.ts`). Allowed: an ACTIVE
+  member of the restaurant (owner, manager, staff), or a gig worker with an unrevoked BOOKING contact grant there
+  (Core creates it only on `marketplace.match.confirmed`, so CONFIRMED → COMPLETED/PAID; a FAILED match never has
+  one), from the booking until 24 h after the shift ends (`contact_grant.shift_end_at`; older grants derive it from
+  `expires_at` − `CONTACT_GRANT_AFTER_SHIFT_DAYS`). Everyone else gets `null`, with no "hidden" marker. The only
+  other reader is the owner's settings form behind `requireOwner`.
+- Shown on Mis turnos (per restaurant) and on confirmed bookings in Mis solicitudes as "Cómo llegar": the address
+  text and an "Abrir en mapas" link to `https://www.google.com/maps/search/?api=1&query=…` (pin first, else the
+  address). No embedded map and no third-party script, so the CSP is unchanged.
+- Not in `core.restaurant.updated` (built field by field in `core-events.ts`), not in any DTO or event: the contracts
+  guard (`privacy.test.ts`, E42) fails on an address, ZIP or lat/lng key in any response or event payload. Public
+  pages and the gig board read `RestaurantPublic` / explicit selects (municipio only).
+- Logs: `@mesero/observability` also redacts `addressLine`, `addressLine2`, `zipCode`, `latitude`, `longitude`.
+- `Permissions-Policy` allows `geolocation=(self)` for "Usar mi ubicación actual" on the restaurant form; frames
+  still cannot ask.
+
 ## Uploads and SSRF
 
 - ICS import: `content-length` precheck **and** a streamed hard cap (`readCapped`) at `ICS_MAX_BYTES` + 16 KB, then a
@@ -147,7 +167,8 @@ Every `phoneNumber` / `phoneE164` reference outside tests was read:
 - `script-src` keeps `'unsafe-inline'`: the pages are static (no per-request nonce). A nonce-based CSP would force
   dynamic rendering of every page; revisit if a third-party script is ever added.
 - Also: HSTS (2 years, subdomains), `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`,
-  `Permissions-Policy` (camera/mic/geolocation/topics off; payment self + Stripe), COOP `same-origin-allow-popups`.
+  `Permissions-Policy` (camera/mic/topics off; geolocation self only, T1500; payment self + Stripe), COOP
+  `same-origin-allow-popups`.
 - Verified: production build served with `next start`, headless Chrome loaded `/`, `/login`, `/about`, `/terminos`,
   `/privacidad`, `/gigs`: headers present, **0 CSP violations**. The card form (signed-in) is to be checked in the
   live Stripe run (T800 / M8 live).

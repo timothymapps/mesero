@@ -59,7 +59,7 @@ run('outbox → drain → bus (real Postgres)', () => {
 
   it('T211_activate_membership_is_delivered_once', async () => {
     state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
-    const created = await createRestaurant({ name: 'La Fonda', townCode: 'PONCE', addressLine: 'Calle Secreta 9', tipPolicy: 'POOLED' });
+    const created = await createRestaurant({ name: 'La Fonda', townCode: 'PONCE', addressLine: 'Calle Secreta 9', zipCode: '00731', tipPolicy: 'POOLED' });
     if (!created.ok) throw new Error('create failed');
     const r = created.restaurantId;
     const m = await t.prisma.membership.create({ data: { userId: 'w', restaurantId: r, role: 'STAFF', status: 'PENDING' } });
@@ -82,7 +82,7 @@ run('outbox → drain → bus (real Postgres)', () => {
 
   it('T1106 creating a restaurant announces its OWNER membership, so Notifications can find the owner', async () => {
     state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
-    const created = await createRestaurant({ name: 'La Ceiba', townCode: 'PONCE', addressLine: 'Calle Real 1', tipPolicy: 'POOLED' });
+    const created = await createRestaurant({ name: 'La Ceiba', townCode: 'PONCE', addressLine: 'Calle Real 1', zipCode: '00731', tipPolicy: 'POOLED' });
     if (!created.ok) throw new Error('create failed');
     const owner = await t.prisma.membership.findFirstOrThrow({ where: { restaurantId: created.restaurantId, role: 'OWNER' } });
     const rows = await t.prisma.outboxEvent.findMany({ where: { aggregateId: owner.id, type: 'core.membership.activated' } });
@@ -92,7 +92,7 @@ run('outbox → drain → bus (real Postgres)', () => {
 
   it('create and update restaurant emit core.restaurant.updated with public fields only (no addressLine)', async () => {
     state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
-    const created = await createRestaurant({ name: 'El Patio', townCode: 'CAGUAS', addressLine: 'Calle Privada 7', tipPolicy: 'NONE' });
+    const created = await createRestaurant({ name: 'El Patio', townCode: 'CAGUAS', addressLine: 'Calle Privada 7', addressLine2: 'Piso 2', zipCode: '00725', latitude: '18.2341', longitude: '-66.0485', tipPolicy: 'NONE' });
     if (!created.ok) throw new Error('create failed');
     await updateRestaurant(created.restaurantId, { tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true, cuisineTypes: ['PARRILLA'] });
     const evs = await t.prisma.outboxEvent.findMany({
@@ -103,13 +103,14 @@ run('outbox → drain → bus (real Postgres)', () => {
     expect(evs[0]!.payload).toMatchObject({ cuisineTypes: [] });
     expect(evs[1]!.payload).toMatchObject({ tipPolicy: 'INDIVIDUAL', tipNote: 'Cada quien la suya', isListed: true, cuisineTypes: ['PARRILLA'], version: 2 });
     for (const e of evs) {
-      expect(JSON.stringify(e.payload)).not.toMatch(/Calle Privada|addressLine/);
+      // T1500: the location never leaves Core in an event.
+      expect(JSON.stringify(e.payload)).not.toMatch(/Calle Privada|addressLine|Piso 2|00725|zipCode|latitude|longitude|18\.2341|66\.0485/);
     }
   });
 
   it('a failed update leaves no event behind (same transaction)', async () => {
     state.session = { id: 'own', name: 'Owner', phoneVerified: true, isPlatformAdmin: false };
-    const created = await createRestaurant({ name: 'Rollback', townCode: 'PONCE', tipPolicy: 'NONE' });
+    const created = await createRestaurant({ name: 'Rollback', townCode: 'PONCE', latitude: '18.0119', longitude: '-66.6141', tipPolicy: 'NONE' });
     if (!created.ok) throw new Error('create failed');
     // An invalid town code in the DB makes the event payload fail validation → the whole tx rolls back.
     await t.prisma.restaurant.update({ where: { id: created.restaurantId }, data: { townCode: 'ATLANTIS' } });

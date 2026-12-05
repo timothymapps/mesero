@@ -4,10 +4,11 @@ import 'server-only';
 import { cache } from 'react';
 import type { Role } from '../../generated/prisma/client';
 import { db } from '../../lib/db';
+import { env } from '../../lib/env';
 import { getSession, type SessionUser } from '../../lib/session';
 import * as core from './core';
 
-export { AuthzError, type AuthzCode, type RevealDecision } from './core';
+export { AuthzError, type AuthzCode, type RestaurantLocation, type RevealDecision } from './core';
 
 /** Per-request dedup only: a role change or firing takes effect on the next request (E8). */
 const activeMembership = cache((userId: string, restaurantId: string) =>
@@ -46,6 +47,17 @@ export async function workersWithLiveGrant(restaurantId: string, workerIds: read
   const { membership } = await requireMembership(restaurantId);
   if (membership.role !== 'OWNER') return new Set();
   return core.workersWithLiveGrant(db(), restaurantId, workerIds);
+}
+
+/**
+ * The restaurant's address and pin for the signed-in viewer (T1500), or null: active members and gig workers with a
+ * live booking there (until 24 h after the shift) only; see core.canSeeLocation. Never put the result in a DTO, an
+ * event or a log line.
+ */
+export async function revealLocation(restaurantId: string): Promise<core.RestaurantLocation | null> {
+  const user = await getSession();
+  if (!user) return null;
+  return core.revealLocation(db(), user.id, restaurantId, { grantAfterShiftDays: env().CONTACT_GRANT_AFTER_SHIFT_DAYS });
 }
 
 /** Owner-only: returns the worker's phone and records the access. Throws AuthzError otherwise. */

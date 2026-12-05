@@ -35,7 +35,8 @@ export function securityHeaders(env: HeaderEnv): { key: string; value: string }[
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'X-Frame-Options', value: 'DENY' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=(), payment=(self "https://js.stripe.com")' },
+    // geolocation=(self) (T1500): "Usar mi ubicación actual" on the restaurant form; no third-party frame may ask.
+    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), browsing-topics=(), payment=(self "https://js.stripe.com")' },
     { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' }, // allow-popups: Stripe 3-D Secure / Connect
   ];
 }

@@ -43,6 +43,7 @@ const validCreate = {
   name: 'Café Ñandú  #1!',
   townCode: 'PONCE',
   addressLine: 'Calle Marina 1',
+  zipCode: '00731',
   description: 'Comida criolla',
   tipPolicy: 'POOLED',
   tipNote: 'Se reparte cada viernes',
@@ -125,7 +126,7 @@ run('owner restaurant actions', () => {
 
   it('slug is lowercase ascii, accents stripped, with a 4-char lowercase alphanumeric suffix', async () => {
     as('own');
-    const result = await createRestaurant({ name: 'Café Ñandú  #1!', townCode: 'PONCE' });
+    const result = await createRestaurant({ name: 'Café Ñandú  #1!', townCode: 'PONCE', latitude: '18.0119', longitude: '-66.6141' });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.slug).toMatch(/^cafe-nandu-1-[a-z0-9]{4}$/);

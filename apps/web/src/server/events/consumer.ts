@@ -34,6 +34,8 @@ async function grantBooking(prisma: PrismaClient, tx: CoreTx, d: MatchConfirmed,
       sourceId: d.matchId,
       createdAt: now,
       expiresAt: new Date(new Date(d.endAt).getTime() + afterShiftDays * DAY_MS),
+      // T1500: the location window (revealLocation) ends 24 h after this.
+      shiftEndAt: new Date(d.endAt),
     },
   });
   await outboxFor(prisma, tx)({

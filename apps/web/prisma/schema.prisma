@@ -53,6 +53,12 @@ model Restaurant {
   slug         String         @unique // url-safe, generated from name + suffix
   townCode     String         @map("town_code") // municipio code (packages/contracts MUNICIPIOS)
   addressLine  String?        @map("address_line") // PRIVATE: never in public DTOs
+  // T1500 location, PRIVATE like addressLine: read for others only through revealLocation (server/authz). The owner
+  // gives a full address (addressLine + zipCode, optional second line), a pin inside Puerto Rico, or both.
+  addressLine2 String?        @map("address_line2")
+  zipCode      String?        @map("zip_code")
+  latitude     Decimal?       @db.Decimal(9, 6)
+  longitude    Decimal?       @db.Decimal(9, 6)
   timezone     String         @default("America/Puerto_Rico")
   description  String?
   logoUrl      String?        @map("logo_url")
@@ -121,6 +127,7 @@ model ContactGrant {
   createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   expiresAt    DateTime?   @map("expires_at") @db.Timestamptz(3)
   revokedAt    DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  shiftEndAt   DateTime?   @map("shift_end_at") @db.Timestamptz(3) // BOOKING only (T1500): when the booked shift ends
   restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@index([restaurantId, workerUserId])

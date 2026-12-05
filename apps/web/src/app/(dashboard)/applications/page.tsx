@@ -1,9 +1,11 @@
 import { esPR } from '@mesero/ui/i18n';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { WorkerOfferCard } from 'components/offers/OfferCards';
+import { HowToGetThere } from 'components/location/HowToGetThere';
 import { requireUser } from 'lib/session';
 import { marketplace, ServiceError, ServiceUnavailableError, workerContext } from 'server/clients';
 import type { MatchDto, OfferDto } from '@mesero/contracts';
+import { revealLocation, type RestaurantLocation } from '../../../server/authz';
 
 export const metadata = { title: esPR.offers.worker.title };
 
@@ -23,6 +25,13 @@ export default async function WorkerApplicationsPage() {
   } catch (error) {
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
     loadFailed = true;
+  }
+
+  // "Cómo llegar" (T1500): one revealLocation per restaurant with a confirmed booking. It decides from Core's own
+  // records (the BOOKING grant and its window), not from this list, and returns null for anyone else.
+  const locations = new Map<string, RestaurantLocation | null>();
+  for (const restaurantId of new Set(matches.map((m) => m.restaurantId))) {
+    locations.set(restaurantId, await revealLocation(restaurantId));
   }
 
   const incoming = offers.filter((o) => o.kind === 'OFFER');
@@ -79,10 +88,15 @@ export default async function WorkerApplicationsPage() {
             <li key={m.id} className="flex flex-col gap-1 rounded-lg border border-gray-200 bg-white p-4">
               <p className="text-sm font-semibold text-gray-900">{formatWindow(m.startAt, m.endAt)}</p>
               <p className="text-sm text-gray-800">{`${formatMoney(m.hourlyRateCents)}${esPR.gigs.perHour}`}</p>
+              <MatchLocation location={locations.get(m.restaurantId) ?? null} />
             </li>
           ))}
         </ul>
       </section>
     </section>
   );
+}
+
+function MatchLocation({ location }: { location: RestaurantLocation | null }) {
+  return location ? <HowToGetThere location={location} /> : null;
 }

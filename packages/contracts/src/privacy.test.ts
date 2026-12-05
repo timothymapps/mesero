@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { ENUMS, PHONE_ALLOWED_RESPONSES, RESPONSE_SCHEMAS } from './index';
+import { ENUMS, EVENT_PAYLOADS, PHONE_ALLOWED_RESPONSES, RESPONSE_SCHEMAS } from './index';
 import * as all from './index';
 
 type Hit = { path: string; isBoolean: boolean };
@@ -107,6 +107,37 @@ describe('privacy: no phone numbers in responses', () => {
       walk(schema, name, hits);
       expect(hits.filter((h) => /addressLine/i.test(h.path))).toEqual([]);
     }
+  });
+});
+
+/**
+ * T1500: the restaurant's street address and pin are private like the phone. They are read only through Core's
+ * revealLocation and shown in Core's own pages; no response DTO and no event payload may carry them.
+ */
+const LOCATION_KEY = /^(address(Line\d?)?|street\w*|zip(Code)?|postalCode|lat(itude)?|lng|lon(gitude)?|coordinates?|geo\w*)$/i;
+
+describe('privacy: no restaurant location in responses or events (T1500)', () => {
+  const offenders = (schemas: Record<string, z.ZodType>) => {
+    const out: string[] = [];
+    for (const [name, schema] of Object.entries(schemas)) {
+      const hits: Hit[] = [];
+      walk(schema, name, hits);
+      for (const h of hits) if (LOCATION_KEY.test(h.path.split('.').pop()!.replace(/\[\]|\{\}/g, ''))) out.push(h.path);
+    }
+    return out;
+  };
+
+  it('E42 no response DTO has an address, ZIP or lat/lng key', () => {
+    expect(offenders(RESPONSE_SCHEMAS as unknown as Record<string, z.ZodType>)).toEqual([]);
+  });
+
+  it('E42 no event payload has an address, ZIP or lat/lng key', () => {
+    expect(offenders(EVENT_PAYLOADS as unknown as Record<string, z.ZodType>)).toEqual([]);
+  });
+
+  it('the location walker would catch them (self-test)', () => {
+    const leaky = z.object({ restaurant: z.object({ addressLine2: z.string(), zipCode: z.string(), latitude: z.number(), lng: z.number() }) });
+    expect(offenders({ X: leaky })).toEqual(['X.restaurant.addressLine2', 'X.restaurant.zipCode', 'X.restaurant.latitude', 'X.restaurant.lng']);
   });
 });
 
