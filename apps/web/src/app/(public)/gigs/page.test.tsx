@@ -99,6 +99,35 @@ describe('/gigs page', () => {
     expect(listGigs.mock.calls[0]?.[0]).not.toHaveProperty('positionCode');
   });
 
+  it('E35/E41: "Ver detalles" on the board opens the gig sheet; signed out, no upload URL is rendered (logo, place, menu)', async () => {
+    const UP = 'https://app.mesero.test/api/images';
+    const id = '3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    const withPhotos = (g: PostingDto): PostingDto => ({
+      ...g,
+      restaurant: {
+        ...g.restaurant,
+        logoUrl: `${UP}/logos/${id}`,
+        placePhotoUrls: [`${UP}/places/${id}`, 'https://images.example.org/place.webp'],
+        menuUrl: `${UP}/menus/${id}`,
+        cuisineTypes: ['CRIOLLA', 'MARISCOS', 'BAR'],
+      },
+    });
+    state.result = { ok: true, data: [withPhotos(gig('g1', 'POOLED')), withPhotos(gig('g2', 'NONE'))] };
+    window.history.replaceState(null, '', '/gigs?town=SAN_JUAN&detalle=g2');
+    await render_({ town: 'SAN_JUAN', detalle: 'g2' });
+    const dialog = screen.getByRole('dialog', { name: /· La Fonda$/ });
+    expect(within(dialog).getByText('2 de 2')).toBeInTheDocument();
+    // An allow-listed external photo still shows; uploads (logo, place, menu) are never handed to a signed-out visitor.
+    expect(within(dialog).getByRole('img', { name: 'Foto 1 del lugar, La Fonda' })).toHaveAttribute('src', 'https://images.example.org/place.webp');
+    expect(within(dialog).queryByRole('button', { name: 'Ver menú' })).toBeNull();
+    expect(within(dialog).getByText('Bar y coctelería')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/login?next=/gigs/g2');
+    expect(document.body.innerHTML).not.toContain('/api/images/');
+    // The page behind the modal sheet is aria-hidden while it is open.
+    expect(screen.getAllByRole('button', { name: /^Ver detalles/, hidden: true })).toHaveLength(2);
+    window.history.replaceState(null, '', '/');
+  });
+
   it('shows the empty message when there are no gigs', async () => {
     await render_();
     expect(screen.getByText('No hay trabajos disponibles con estos filtros.')).toBeInTheDocument();

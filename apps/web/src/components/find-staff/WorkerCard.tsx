@@ -2,6 +2,7 @@ import { POSITION_LABELS, type WorkerCardDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
+import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { OfferWorkerControl, type OpenPostingOption } from 'components/offers/OfferWorkerControl';
 import { formatRating, formatWindow, townNames, workerName } from './format';
 
@@ -52,6 +53,10 @@ export function WorkerCard({ worker, offer }: { worker: WorkerCardDto; offer?: {
           </ul>
         </section>
       ) : null}
+
+      <div>
+        <ViewDetailsButton id={worker.userId} name={name} />
+      </div>
 
       {offer ? <OfferWorkerControl restaurantId={offer.restaurantId} workerUserId={worker.userId} postings={offer.postings} /> : null}
     </article>

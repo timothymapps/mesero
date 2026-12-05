@@ -4,6 +4,8 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
+import { DetailsBrowser } from 'components/common/DetailsBrowser';
+import { gigDetailEntry } from 'components/gigs/details';
 import type { MismatchPrefs } from 'components/recommend/mismatches';
 import { RecommendedPostingCard } from 'components/recommend/RecommendedPostingCard';
 import { buttonVariants } from 'components/ui/button';
@@ -79,13 +81,16 @@ export default async function ForYouPage({ searchParams }: ForYouPageProps) {
       ) : null}
 
       {shown.length > 0 ? (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((posting) => (
-            <li key={posting.id}>
-              <RecommendedPostingCard posting={posting} prefs={prefs} />
-            </li>
-          ))}
-        </ul>
+        // T1702: the worker is signed in here, so the sheet's Aplicar is the real ApplyButton.
+        <DetailsBrowser entries={shown.map((posting) => gigDetailEntry(posting, true))}>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {shown.map((posting) => (
+              <li key={posting.id}>
+                <RecommendedPostingCard posting={posting} prefs={prefs} />
+              </li>
+            ))}
+          </ul>
+        </DetailsBrowser>
       ) : null}
     </section>
   );

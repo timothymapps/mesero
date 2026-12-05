@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { PostingDto } from '@mesero/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -78,6 +79,35 @@ describe('/gigs/[id] page', () => {
     render(await GigPage({ params: params('g1') }));
     expect(screen.getByRole('button', { name: 'apply:g1' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Aplicar' })).toBeNull();
+  });
+
+  it('E35/E41: "Ver detalles" opens the restaurant sheet; signed out it renders no upload URL, signed in it shows them with "Ver menú"', async () => {
+    const UP = 'https://app.mesero.test/api/images';
+    const id = '3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    state.result = {
+      ok: true,
+      data: { ...gig, restaurant: { ...gig.restaurant, logoUrl: `${UP}/logos/${id}`, placePhotoUrls: [`${UP}/places/${id}`], menuUrl: `${UP}/menus/${id}` } },
+    };
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/gigs/g1');
+    render(await GigPage({ params: params('g1') }));
+    await user.click(screen.getByRole('button', { name: 'Ver detalles de La Fonda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cocinero/a · La Fonda' });
+    expect(window.location.search).toBe('?detalle=g1');
+    // A single gig: no Anterior / Siguiente.
+    expect(within(dialog).queryByRole('button', { name: 'Siguiente' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Ver menú' })).toBeNull();
+    expect(document.body.innerHTML).not.toContain('/api/images/');
+    cleanup();
+
+    state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
+    window.history.replaceState(null, '', '/gigs/g1?detalle=g1');
+    render(await GigPage({ params: params('g1') }));
+    const signedIn = screen.getByRole('dialog');
+    expect(within(signedIn).getByRole('img', { name: 'Logo de La Fonda' })).toHaveAttribute('src', `${UP}/logos/${id}`);
+    expect(within(signedIn).getByRole('button', { name: 'Ver menú' })).toBeInTheDocument();
+    expect(within(signedIn).getByRole('button', { name: 'apply:g1' })).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
   });
 
   it('shows the rate-limit message without a not-found page', async () => {

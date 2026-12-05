@@ -692,6 +692,8 @@ export const esPR = {
     tipsHeading: 'Propinas',
     tipsOffApp: 'Las propinas se manejan directamente en el restaurante, fuera de la app.',
     ratingsSoon: 'Calificaciones próximamente',
+    /** T1702: the photos of the place and the menu, shown inline on the public page. */
+    photosHeading: 'Fotos y menú',
     notFoundTitle: 'Restaurante no encontrado',
   },
   billing: {
@@ -1271,6 +1273,53 @@ export const esPR = {
         BAR: 'Bar y coctelería',
         ELEGANTE: 'Gastronomía elegante',
         FUSION: 'Fusión',
+      },
+    },
+    /**
+     * "Ver detalles" (T1702): the profile sheet opened from a worker or restaurant card. Browsing only: a swipe or
+     * Anterior / Siguiente moves through the list; decisions stay the existing buttons.
+     */
+    details: {
+      open: 'Ver detalles',
+      /** Hidden after "Ver detalles" so each card's button has its own accessible name. */
+      openFor: 'de {name}',
+      dialogDescription: 'Desliza o usa Anterior y Siguiente para ver los demás. Nada se decide al deslizar.',
+      listNav: 'Navegar la lista',
+      previous: 'Anterior',
+      next: 'Siguiente',
+      position: '{index} de {total}',
+      close: 'Cerrar detalles',
+      about: 'Sobre mí',
+      description: 'Sobre el restaurante',
+      positions: 'Puestos',
+      rating: 'Calificación',
+      ratingNew: 'Nuevo',
+      tips: 'Propinas',
+      actions: 'Acciones',
+      photoAlt: {
+        worker: 'Foto {n} de {name}',
+        logo: 'Logo de {name}',
+        place: 'Foto {n} del lugar, {name}',
+      },
+      carousel: {
+        label: 'Fotos de {name}',
+        roleDescription: 'carrusel',
+        slideRoleDescription: 'foto',
+        previous: 'Foto anterior',
+        next: 'Foto siguiente',
+        goTo: 'Ver foto {n}',
+        status: 'Foto {index} de {total}',
+      },
+      menu: {
+        open: 'Ver menú',
+        title: 'Menú de {name}',
+        alt: 'Menú de {name}',
+        zoomIn: 'Acercar',
+        zoomOut: 'Alejar',
+        hint: 'Toca la imagen para acercar o alejar. En el celular, usa dos dedos.',
+      },
+      team: {
+        noProfile: 'Este empleado todavía no tiene un perfil de trabajador con fotos.',
       },
     },
   },

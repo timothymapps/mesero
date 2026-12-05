@@ -1,11 +1,13 @@
 import { notFound } from 'next/navigation';
 import { POSITION_LABELS, type OfferDto, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { DetailsBrowser } from 'components/common/DetailsBrowser';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { PostingCancelButton } from 'components/offers/PostingCancelButton';
 import { PostingForm } from 'components/offers/PostingForm';
-import { isBookedApplication, RestaurantOfferCard } from 'components/offers/OfferCards';
+import { offerDetailEntry } from 'components/offers/details';
+import { isBookedApplication, RestaurantOfferCard, type PostingFacts } from 'components/offers/OfferCards';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership, workersWithLiveGrant } from 'server/authz';
 import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError } from 'server/clients';
@@ -39,6 +41,10 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
   }
 
   const postingById = new Map(postings.map((p) => [p.id, p]));
+  const factsOf = (offer: OfferDto): PostingFacts | undefined => {
+    const posting = postingById.get(offer.postingId);
+    return posting ? { positionCode: posting.positionCode, startAt: posting.startAt, endAt: posting.endAt } : undefined;
+  };
   // T1302: one boolean-only lookup for the booked workers; the helper returns nothing unless the viewer is the owner.
   const liveGrantWorkers = await workersWithLiveGrant(
     restaurantId,
@@ -86,21 +92,21 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
           {copy.requestsTitle}
         </h2>
         {offers.length === 0 && !loadFailed ? <p className="text-sm text-gray-600">{copy.requestsEmpty}</p> : null}
-        <ul className="grid gap-3">
-          {offers.map((offer) => {
-            const posting = postingById.get(offer.postingId);
-            return (
+        {/* T1702: "Ver detalles" moves through the applicants of the same posting. */}
+        <DetailsBrowser entries={offers.map((offer) => offerDetailEntry(offer, restaurantId, factsOf(offer)))}>
+          <ul className="grid gap-3">
+            {offers.map((offer) => (
               <li key={offer.id}>
                 <RestaurantOfferCard
                   offer={offer}
                   restaurantId={restaurantId}
                   hasLiveGrant={liveGrantWorkers.has(offer.workerUserId)}
-                  posting={posting ? { positionCode: posting.positionCode, startAt: posting.startAt, endAt: posting.endAt } : undefined}
+                  posting={factsOf(offer)}
                 />
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </DetailsBrowser>
       </section>
     </section>
   );

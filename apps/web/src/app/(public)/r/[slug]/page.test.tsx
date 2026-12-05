@@ -84,4 +84,25 @@ describe('/r/[slug] page', () => {
     expect(signedIn).toContain(`src="${UPLOADED_LOGO}"`);
     state.session = null;
   });
+
+  it('E35/E41: photos of the place, "Ver menú" and every cuisine chip inline; signed out, no upload URL is rendered', async () => {
+    const PLACE = 'https://app.mesero.test/api/images/places/3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    const MENU = 'https://app.mesero.test/api/images/menus/3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b';
+    state.restaurant = { ...listed, logoUrl: UPLOADED_LOGO, placePhotoUrls: [PLACE], menuUrl: MENU, cuisineTypes: ['CRIOLLA', 'MARISCOS', 'BAR'] };
+    state.session = null;
+    const signedOut = renderToStaticMarkup(await Page({ params: params('la-fonda') }));
+    expect(signedOut).not.toContain('/api/images/');
+    expect(signedOut).not.toContain('Ver menú');
+    expect(signedOut).toContain('Bar y coctelería');
+
+    state.session = { id: 'u1' };
+    const signedIn = renderToStaticMarkup(await Page({ params: params('la-fonda') }));
+    expect(signedIn).toContain(`src="${PLACE}"`);
+    expect(signedIn).toContain('Foto 1 del lugar, La Fonda');
+    expect(signedIn).toContain('Ver menú');
+    // The menu image itself loads only when "Ver menú" is opened.
+    expect(signedIn).not.toContain(`src="${MENU}"`);
+    expect(signedIn).toContain('Mariscos');
+    state.session = null;
+  });
 });

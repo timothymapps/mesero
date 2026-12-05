@@ -2,6 +2,7 @@ import { POSITION_LABELS } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
+import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { formatRating, workerName } from 'components/find-staff/format';
 import { ReasonChips } from './ReasonChips';
 import type { RankedWorkerDto } from './types';
@@ -26,6 +27,9 @@ export function RecommendedWorkerCard({ worker }: { worker: RankedWorkerDto }) {
       </p>
       <CuisineChips cuisineTypes={worker.cuisineTypes} />
       <ReasonChips reasons={worker.reasons} />
+      <div>
+        <ViewDetailsButton id={worker.userId} name={workerName(worker)} />
+      </div>
     </article>
   );
 }
