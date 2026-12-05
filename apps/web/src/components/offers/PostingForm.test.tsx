@@ -69,5 +69,18 @@ describe('PostingForm', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publicar turno' })).toBeEnabled());
     await fillAndSubmit(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('La tarifa está por debajo del mínimo permitido.');
+    expect(screen.queryByRole('link', { name: 'Ir a Pagos' })).not.toBeInTheDocument();
+  });
+
+  it('T1303: a payment hold (402) says why and links to Pagos for this restaurant', async () => {
+    mocks.createPostingAction.mockResolvedValue({ ok: false, scope: 'posting', code: 'PAYMENT_REQUIRED' });
+    const user = userEvent.setup();
+    render(<PostingForm restaurantId="r1" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publicar turno' })).toBeEnabled());
+    await fillAndSubmit(user);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Tienes un cobro pendiente. Actualiza tu tarjeta en Pagos para publicar turnos.');
+    expect(alert).not.toHaveTextContent('No pudimos crear el turno ahora.');
+    expect(screen.getByRole('link', { name: 'Ir a Pagos' })).toHaveAttribute('href', '/payments/r1');
   });
 });

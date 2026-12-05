@@ -24,8 +24,14 @@ export function postingErrorMessage(code: string): string {
   if (code === 'RATE_BELOW_MINIMUM') return copy.RATE_BELOW_MINIMUM;
   if (code === 'UNPROCESSABLE') return copy.UNPROCESSABLE;
   if (code === 'VALIDATION') return copy.VALIDATION;
+  if (code === 'PAYMENT_REQUIRED') return copy.PAYMENT_REQUIRED;
   if (code === 'FORBIDDEN' || code === 'NOT_FOUND') return T.errors.forbidden;
   return copy.UNAVAILABLE;
+}
+
+/** True when a posting failed because of the restaurant's payment hold (402): the form links to Pagos. */
+export function isPaymentHold(result: ActionResult): boolean {
+  return result !== null && !result.ok && result.scope === 'posting' && result.code === 'PAYMENT_REQUIRED';
 }
 
 export function cancelErrorMessage(code: string): string {

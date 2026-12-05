@@ -50,6 +50,8 @@ export interface EnvVars {
   PAY_HOURS_ADJUST_MAX_MINUTES: number;
   PAY_AUTO_CONFIRM_HOURS: number;
   PAY_DISPUTE_WINDOW_HOURS: number;
+  /** Stripe rejections of one worker transfer before payments.alert.raised (TRANSFER_REJECTED). */
+  PAY_TRANSFER_ALERT_ATTEMPTS: number;
   OFFER_TTL_HOURS: number;
   RESERVATION_TTL_SECONDS: number;
   CONTACT_GRANT_AFTER_SHIFT_DAYS: number;
@@ -200,6 +202,7 @@ const SERVICE_VARS = {
     "PAY_HOURS_ADJUST_MAX_MINUTES",
     "PAY_AUTO_CONFIRM_HOURS",
     "PAY_DISPUTE_WINDOW_HOURS",
+    "PAY_TRANSFER_ALERT_ATTEMPTS",
   ],
   notifications: [
     ...SHARED_VARS,
@@ -369,6 +372,7 @@ const SPECS: { readonly [K in keyof EnvVars]-?: Spec } = {
   PAY_HOURS_ADJUST_MAX_MINUTES: int(0, 120),
   PAY_AUTO_CONFIRM_HOURS: int(1, 24),
   PAY_DISPUTE_WINDOW_HOURS: int(1, 48),
+  PAY_TRANSFER_ALERT_ATTEMPTS: int(1, 3, 20),
   OFFER_TTL_HOURS: int(1, 48),
   RESERVATION_TTL_SECONDS: int(1, 300, 600),
   CONTACT_GRANT_AFTER_SHIFT_DAYS: int(0, 7),

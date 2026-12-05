@@ -1,7 +1,8 @@
 // Local demo, step 1 of 2: `node scripts/demo/setup.mjs` (then `node scripts/demo/run.mjs`).
 // Creates a separate local database (mesero_demo), generates demo-only keys and secrets into .demo/ (git-ignored;
 // never printed), validates every service's environment with @mesero/env, applies all migrations, seeds Core with
-// fake restaurants and workers, and enqueues the events the seed did not emit.
+// fake restaurants and workers, and enqueues the events the seed did not emit. With Stripe TEST keys in
+// .demo/stripe.env it also tops up the test platform balance (stripe-topup.mjs) so E6's worker payout can be paid.
 // Needs a local Postgres with a superuser `postgres` reachable without a password (DEMO_PG, default below).
 // Re-runnable: keeps existing keys; pass --reset to drop and recreate the demo database.
 import { execSync } from 'node:child_process';
@@ -10,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { topUpTestBalance } from './stripe-topup.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const demoDir = join(root, '.demo');
@@ -187,6 +189,8 @@ async function main() {
   for (const app of Object.keys(APPS)) run('pnpm exec prisma migrate deploy', join(root, 'apps', app), envFor(app, s));
   run('pnpm exec prisma db seed', join(root, 'apps/web'), envFor('web', s));
   run('pnpm exec tsx prisma/demo-backfill.ts', join(root, 'apps/web'), envFor('web', s));
+  const StripeSdk = reqFrom('apps/payments')('stripe');
+  await topUpTestBalance(stripeKeys(), { makeStripe: (key) => new (StripeSdk.default ?? StripeSdk)(key) });
   console.log('\nSetup done. Next: node scripts/demo/run.mjs');
 }
 

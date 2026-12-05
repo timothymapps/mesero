@@ -274,6 +274,9 @@ export const esPR = {
         UNPROCESSABLE: 'El restaurante todavía no aparece en el mercado. Intenta en unos minutos.',
         UNAVAILABLE: 'No pudimos crear el turno ahora. Intenta de nuevo.',
         VALIDATION: 'Revisa los datos del turno.',
+        /** 402 from POST /postings: the restaurant has a failed charge (payment hold, T1303). */
+        PAYMENT_REQUIRED: 'Tienes un cobro pendiente. Actualiza tu tarjeta en Pagos para publicar turnos.',
+        paymentsLink: 'Ir a Pagos',
       },
       cancel: {
         CONFLICT: 'Este turno ya tiene a alguien confirmado.',

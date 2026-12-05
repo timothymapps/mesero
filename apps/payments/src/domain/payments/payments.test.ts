@@ -1,7 +1,7 @@
 // The payment flow on real Postgres with FakeStripe (T803): the E24 cycle (rate × hours → charge → payout, ledger
 // balanced, duplicates ignored, failed charge flagged), E26/E27 fee switch, idempotency under repeats and races.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPaymentsTestDb, PAYMENTS_TEST_DB_URL, type PaymentsTestDb } from '../../test/payments-test-db';
 import { balances } from '../ledger/ledger';
 import { FakeStripe } from './gateway';
@@ -17,6 +17,7 @@ import {
   type PaymentDeps,
 } from './payments';
 import { paymentsTx } from '../../lib/tx';
+import { retryFailedCharges } from './methods';
 
 const run = PAYMENTS_TEST_DB_URL ? describe : describe.skip;
 const FEE_OFF = { enabled: false, bps: 0, minCents: 0, maxCents: 0 };
@@ -226,5 +227,83 @@ run('payment flow (real Postgres, FakeStripe)', () => {
     const p = await t.prisma.payment.findUniqueOrThrow({ where: { matchId } });
     await settleTransfer(deps, p.id);
     expect(stripe.transfers).toHaveLength(0);
+  });
+
+  describe('T1303 transfer rejected by Stripe (failed charge, no platform funds)', () => {
+    const alerts = async (paymentId: string) =>
+      (await t.query(`SELECT payload FROM outbox_event WHERE type = 'payments.alert.raised' AND aggregate_id = $1`, [paymentId])).rows.map((r) => r.payload);
+    const row = (id: string) => t.prisma.payment.findUniqueOrThrow({ where: { id } });
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('held → the rejection bumps the attempt → the next reconcile pays once with the new key', async () => {
+      stripe.nextCharge = 'declined';
+      stripe.transferRejection = 'balance_insufficient';
+      const p = await confirmPayment(deps, owner(), await completed(), {});
+      expect(p).toMatchObject({ status: 'FAILED', stripeTransferId: null, transferAttempt: 1 });
+      expect(stripe.transferKeysTried).toEqual([`mesero:transfer:${p.id}`]);
+      expect((await balances(t.prisma, p.id)).WORKER_PAYABLE).toBe(-9000);
+      const logged = JSON.stringify((console.warn as unknown as { mock: { calls: unknown[] } }).mock.calls);
+      expect(logged).toContain('balance_insufficient');
+      expect(logged).not.toMatch(/acct_|9000/);
+
+      stripe.transferRejection = null; // the platform's balance was topped up
+      expect((await reconcile(deps)).transferred).toBe(1);
+      const after = await row(p.id);
+      expect(after.stripeTransferId).toBe(`tr_${stripe.tag}_1`);
+      expect(after.transferAttempt).toBe(1);
+      expect(stripe.transfers).toHaveLength(1);
+      expect(stripe.transfers[0]!.key).toBe(`mesero:transfer:${p.id}:1`);
+      expect((await balances(t.prisma, p.id)).WORKER_PAYABLE).toBe(0);
+      await reconcile(deps);
+      expect(stripe.transfers).toHaveLength(1);
+      expect(await alerts(p.id)).toHaveLength(0);
+    });
+
+    it('a network error keeps the key: no bump, the retry reuses mesero:transfer:<id>', async () => {
+      stripe.nextCharge = 'declined';
+      stripe.transferUnavailable = true;
+      const p = await confirmPayment(deps, owner(), await completed(), {});
+      await reconcile(deps);
+      expect((await row(p.id)).transferAttempt).toBe(0);
+      stripe.transferUnavailable = false;
+      await reconcile(deps);
+      expect(stripe.transferKeysTried).toEqual([`mesero:transfer:${p.id}`, `mesero:transfer:${p.id}`, `mesero:transfer:${p.id}`]);
+      expect(stripe.transfers.map((x) => x.key)).toEqual([`mesero:transfer:${p.id}`]);
+    });
+
+    it('after the restaurant re-charges, the transfer uses the charge and a fresh key (no replayed error)', async () => {
+      stripe.nextCharge = 'declined';
+      stripe.transferRejection = 'balance_insufficient';
+      const p = await confirmPayment(deps, owner(), await completed(), {});
+      stripe.transferRejection = null;
+      stripe.nextCharge = 'succeeded';
+      expect(await retryFailedCharges(deps, R)).toBe(1);
+      const after = await row(p.id);
+      expect(after).toMatchObject({ status: 'SUCCEEDED', chargeAttempt: 1, transferAttempt: 1 });
+      expect(after.stripeTransferId).not.toBeNull();
+      expect(stripe.transfers[0]!).toMatchObject({ key: `mesero:transfer:${p.id}:1`, req: { sourceChargeId: after.stripeChargeId } });
+      expect(zero(await balances(t.prisma, p.id))).toBe(0);
+    });
+
+    it('raises payments.alert.raised TRANSFER_REJECTED once, after N rejections (ids only)', async () => {
+      const d = { ...deps, transferAlertAttempts: 3 };
+      stripe.nextCharge = 'declined';
+      stripe.transferRejection = 'balance_insufficient';
+      const p = await confirmPayment(d, owner(), await completed(), {});
+      await reconcile(d);
+      expect(await alerts(p.id)).toHaveLength(0);
+      await reconcile(d);
+      expect((await row(p.id)).transferAttempt).toBe(3);
+      expect(await alerts(p.id)).toEqual([{ kind: 'TRANSFER_REJECTED', paymentId: p.id, matchId: p.matchId }]);
+      await reconcile(d);
+      expect((await row(p.id)).transferAttempt).toBe(4);
+      expect(await alerts(p.id)).toHaveLength(1);
+      expect(new Set(stripe.transferKeysTried).size).toBe(4);
+      expect(stripe.transfers).toHaveLength(0);
+    });
   });
 });

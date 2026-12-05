@@ -13,7 +13,7 @@ import { paymentsTx, type PaymentsTx } from '../../lib/tx';
 import { PaymentsError, parseInput } from '../../server/errors';
 import { post } from '../ledger/ledger';
 import { raiseAlert } from './alerts';
-import { GatewayUnavailableError, type IntentResult, type PaymentsGateway } from './gateway';
+import { GatewayUnavailableError, TransferRejectedError, type IntentResult, type PaymentsGateway } from './gateway';
 
 export interface PaymentDeps {
   prisma: PrismaClient;
@@ -22,7 +22,11 @@ export interface PaymentDeps {
   adjustMaxMinutes: number;
   autoConfirmHours: number;
   now: () => Date;
+  /** PAY_TRANSFER_ALERT_ATTEMPTS: Stripe rejections of one transfer before TRANSFER_REJECTED is raised. Default 3. */
+  transferAlertAttempts?: number;
 }
+
+export const DEFAULT_TRANSFER_ALERT_ATTEMPTS = 3;
 
 export interface PaymentActor {
   userId: string;
@@ -316,7 +320,13 @@ async function recordStripeFee(deps: PaymentDeps, paymentId: string): Promise<vo
 /**
  * Pays the worker once the charge has settled either way: after SUCCEEDED from the charge, after FAILED from the
  * platform balance (T800 default: the worker is paid even if the restaurant's charge fails). Held while the
- * worker cannot receive transfers; reconciliation retries with the same idempotency key.
+ * worker cannot receive transfers; reconciliation retries.
+ *
+ * Idempotency (T1303): the key is `mesero:transfer:<id>[:<transferAttempt>]`. An outage keeps the key (Stripe may
+ * have made the transfer, so only the same key is safe). A Stripe rejection (e.g. balance_insufficient) is stored
+ * by Stripe under the key for 24 h and would be replayed forever, so it bumps `transferAttempt`: the next try (the
+ * next reconcile, after funds arrive or the restaurant's re-charge) sends a new key. A rejected key never created a
+ * transfer, so the new key cannot pay twice. After PAY_TRANSFER_ALERT_ATTEMPTS rejections a person is alerted.
  */
 export async function settleTransfer(deps: PaymentDeps, paymentId: string): Promise<Payment> {
   const p = await deps.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
@@ -332,10 +342,11 @@ export async function settleTransfer(deps: PaymentDeps, paymentId: string): Prom
         paymentId: p.id,
         sourceChargeId: p.status === 'SUCCEEDED' ? p.stripeChargeId : null,
       },
-      stripeIdempotencyKey('transfer', p.id),
+      stripeIdempotencyKey('transfer', p.id, p.transferAttempt),
     );
   } catch (e) {
-    if (e instanceof GatewayUnavailableError) return p; // T4: retried by reconciliation
+    if (e instanceof GatewayUnavailableError) return p; // T4: retried by reconciliation with the same key
+    if (e instanceof TransferRejectedError) return transferRejected(deps, p, e.code);
     throw e;
   }
   return paymentsTx(deps.prisma, async (tx) => {
@@ -356,6 +367,23 @@ export async function settleTransfer(deps: PaymentDeps, paymentId: string): Prom
       tenantId: p.restaurantId,
       data: { matchId: p.matchId, workerUserId: p.workerUserId, cents: p.payCents! },
     });
+    return after;
+  });
+}
+
+/** T4 after a Stripe rejection: still held (WORKER_PAYABLE open), next attempt key, alert once at the threshold. */
+async function transferRejected(deps: PaymentDeps, p: Payment, code: string): Promise<Payment> {
+  const threshold = deps.transferAlertAttempts ?? DEFAULT_TRANSFER_ALERT_ATTEMPTS;
+  return paymentsTx(deps.prisma, async (tx) => {
+    const r = await tx.payment.updateMany({
+      where: { id: p.id, stripeTransferId: null, transferAttempt: p.transferAttempt },
+      data: { transferAttempt: { increment: 1 }, version: { increment: 1 } },
+    });
+    const after = await tx.payment.findUniqueOrThrow({ where: { id: p.id } });
+    if (r.count !== 1) return after; // a concurrent try already moved on
+    // Stripe's code and our payment id only: no account id, no amount, no message.
+    console.warn('[payments] transfer rejected', { code, paymentId: p.id, attempt: after.transferAttempt });
+    if (after.transferAttempt === threshold) await raiseAlert(tx, 'TRANSFER_REJECTED', after);
     return after;
   });
 }

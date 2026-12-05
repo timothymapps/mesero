@@ -35,6 +35,7 @@ export interface PaymentsGateway {
   retrieveIntent(intentId: string): Promise<IntentResult>;
   /** Stripe's processing fee for a charge, or null while the balance transaction is not ready. */
   chargeFee(chargeId: string): Promise<number | null>;
+  /** Throws GatewayUnavailableError on an outage (retry with the same key) or TransferRejectedError when Stripe says no. */
   createTransfer(req: TransferRequest, idempotencyKey: string): Promise<{ id: string }>;
   /** A Customer for a restaurant; metadata carries only our restaurant id (no name, no email). */
   createCustomer(restaurantId: string, idempotencyKey: string): Promise<{ id: string }>;
@@ -57,6 +58,49 @@ export class GatewayUnavailableError extends Error {
     super('stripe unavailable');
     this.name = 'GatewayUnavailableError';
   }
+}
+
+/**
+ * Stripe refused the transfer (T1303), e.g. `balance_insufficient` while the platform has no available funds. Not an
+ * outage: Stripe stores this error under the idempotency key for 24 h, so the next try needs a new attempt key.
+ * `code` is Stripe's error code only (never the message, which can echo account or amount details).
+ */
+export class TransferRejectedError extends Error {
+  constructor(readonly code: string) {
+    super(`stripe rejected the transfer: ${code}`);
+    this.name = 'TransferRejectedError';
+  }
+}
+
+/** Stripe error types where nothing was decided: retry later with the SAME idempotency key (it can never pay twice). */
+const OUTAGE_TYPES = new Set([
+  'StripeConnectionError',
+  'StripeAPIError',
+  'StripeRateLimitError',
+  // The key already holds a request with other parameters (e.g. source_transaction changed after a re-charge). That
+  // stored request may have succeeded, so a new key could pay twice: held like an outage, never a bump.
+  'StripeIdempotencyError',
+  // Our key or permissions are wrong: a configuration problem, not this transfer's.
+  'StripeAuthenticationError',
+  'StripePermissionError',
+]);
+/** Stripe error types where Stripe decided "no" (4xx): a typed rejection carrying the error code. */
+const REJECTION_TYPES = new Set(['StripeInvalidRequestError', 'StripeCardError']);
+
+/**
+ * Splits a Stripe SDK error from a transfer into an outage (GatewayUnavailableError) or a rejection
+ * (TransferRejectedError). Anything unknown counts as an outage: keeping the key is always the safe side.
+ */
+export function classifyTransferError(e: unknown): GatewayUnavailableError | TransferRejectedError {
+  const err = (e ?? {}) as { type?: unknown; code?: unknown; statusCode?: unknown };
+  const type = typeof err.type === 'string' ? err.type : '';
+  const status = typeof err.statusCode === 'number' ? err.statusCode : undefined;
+  if (OUTAGE_TYPES.has(type) || (status !== undefined && (status >= 500 || status === 429))) return new GatewayUnavailableError();
+  if (REJECTION_TYPES.has(type)) {
+    const code = typeof err.code === 'string' && /^[a-z0-9_]{1,64}$/.test(err.code) ? err.code : 'transfer_rejected';
+    return new TransferRejectedError(code);
+  }
+  return new GatewayUnavailableError();
 }
 
 function toIntent(pi: Stripe.PaymentIntent): IntentResult {
@@ -170,8 +214,14 @@ export class StripeGateway implements PaymentsGateway {
         { idempotencyKey },
       );
       return { id: t.id };
-    } catch {
-      throw new GatewayUnavailableError();
+    } catch (e) {
+      const out = classifyTransferError(e);
+      if (out instanceof GatewayUnavailableError) {
+        // Type and code only: no message, no account id, no amount.
+        const err = e as { type?: unknown; code?: unknown };
+        console.warn('[payments] transfer not reached', { type: String(err?.type ?? 'unknown'), code: typeof err?.code === 'string' ? err.code : null });
+      }
+      throw out;
     }
   }
 }
@@ -263,10 +313,23 @@ export class FakeStripe implements PaymentsGateway {
     return this.cards.get(paymentMethodId) ?? null;
   }
 
+  /** Rejections replayed per key, like Stripe stores an error under its idempotency key. */
+  readonly rejectedKeys = new Map<string, string>();
+  /** When set, a new transfer key is rejected with this Stripe code (e.g. 'balance_insufficient'). */
+  transferRejection: string | null = null;
+  readonly transferKeysTried: string[] = [];
+
   async createTransfer(req: TransferRequest, key: string): Promise<{ id: string }> {
+    this.transferKeysTried.push(key);
     const known = this.transfers.find((t) => t.key === key);
     if (known) return { id: known.id };
+    const rejected = this.rejectedKeys.get(key);
+    if (rejected) throw new TransferRejectedError(rejected);
     if (this.transferUnavailable) throw new GatewayUnavailableError();
+    if (this.transferRejection) {
+      this.rejectedKeys.set(key, this.transferRejection);
+      throw new TransferRejectedError(this.transferRejection);
+    }
     const id = `tr_${this.tag}_${this.transfers.length + 1}`;
     this.transfers.push({ key, req, id });
     return { id };

@@ -51,6 +51,7 @@ export function paymentFlowDeps(): PaymentDeps {
     fee: { enabled: cfg.PLATFORM_FEE_ENABLED, bps: cfg.PLATFORM_FEE_BPS, minCents: cfg.PLATFORM_FEE_MIN_CENTS, maxCents: cfg.PLATFORM_FEE_MAX_CENTS },
     adjustMaxMinutes: cfg.PAY_HOURS_ADJUST_MAX_MINUTES,
     autoConfirmHours: cfg.PAY_AUTO_CONFIRM_HOURS,
+    transferAlertAttempts: cfg.PAY_TRANSFER_ALERT_ATTEMPTS,
     now: () => new Date(),
   };
 }

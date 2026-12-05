@@ -16,6 +16,7 @@ describe('posting error mapping', () => {
     ['UNPROCESSABLE', 'El restaurante todavía no aparece en el mercado. Intenta en unos minutos.'],
     ['UNAVAILABLE', 'No pudimos crear el turno ahora. Intenta de nuevo.'],
     ['VALIDATION', 'Revisa los datos del turno.'],
+    ['PAYMENT_REQUIRED', 'Tienes un cobro pendiente. Actualiza tu tarjeta en Pagos para publicar turnos.'],
   ])('maps %s', (code, text) => {
     expect(postingErrorMessage(code)).toBe(text);
   });

@@ -131,6 +131,13 @@ shift has started), Sofía applies, Carmen accepts; once it starts, Carmen marks
    card (4000 0000 0000 0341), repeat step 5 → the charge fails, Sofía is still paid (payment hold), and
    `notifications.log` shows Carmen's urgent message "No pudimos cobrar el pago automático de $… Revisa tu tarjeta
    en Pagos." with the link to Pagos.
+   Sofía's payout after a failed charge comes from the platform's **available** Stripe balance (there is no charge to
+   fund it). A new test account has $0 available, so `setup.mjs` tops it up with $500 through
+   `pm_card_bypassPending` (only with an `sk_test_` key in `.demo/stripe.env`; live keys are refused). Without funds
+   Stripe rejects the transfer (`balance_insufficient`): the payment stays held ("En proceso"), each rejection moves
+   to a new transfer attempt key, the next reconcile pays once funds exist, and after 3 rejections
+   `payments.alert.raised` (`TRANSFER_REJECTED`) is emitted. While the charge stays failed, "Publicar turno" answers
+   "Tienes un cobro pendiente. Actualiza tu tarjeta en Pagos para publicar turnos." with a link to Pagos (T1303).
 
 ### F. Behind the scenes (show in a terminal)
 1. ✅ `relay.log` — every event and which service accepted it.
@@ -161,7 +168,9 @@ refused. You paste the values; they never go through chat.
    It prints one `whsec_…` signing secret; it goes in **both** `STRIPE_WEBHOOK_SECRET` and
    `STRIPE_CONNECT_WEBHOOK_SECRET`. To write it without showing it:
    `stripe listen --print-secret` gives just the secret.
-5. Restart the demo (`node scripts/demo/run.mjs`). Subscription price ids stay placeholders: the subscription is off.
+5. Re-run `node scripts/demo/setup.mjs` once (it tops up the test balance with $500 of available funds for E6; it
+   prints only the result, never the key), then restart the demo (`node scripts/demo/run.mjs`). Subscription price
+   ids stay placeholders: the subscription is off.
 6. Test data: card `4242 4242 4242 4242`, any future date, any CVC; Connect onboarding in test mode accepts the
    test values Stripe pre-fills (e.g. SSN `000-00-0000`, phone code `000000`).
 

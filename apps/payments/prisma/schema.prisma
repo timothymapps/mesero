@@ -78,6 +78,7 @@ model Payment {
   stripeChargeId        String?       @map("stripe_charge_id") // the PaymentIntent's charge (source_transaction)
   stripeFeeCents        Int?          @map("stripe_fee_cents") // set when ledger posting L3 is made
   chargeAttempt         Int           @default(0) @map("charge_attempt")
+  transferAttempt       Int           @default(0) @map("transfer_attempt") // bumped only after a Stripe rejection (T1303)
   autoPaid              Boolean       @default(false) @map("auto_paid") // set on create only (match.completed), from auto_pay_*
   shiftEndAt            DateTime      @map("shift_end_at") @db.Timestamptz(3)
   paidOutAt             DateTime?     @map("paid_out_at") @db.Timestamptz(3)
