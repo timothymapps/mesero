@@ -8,6 +8,7 @@
 import {
   isAllowedImageUrl,
   knownCuisineTypes,
+  maskPhoneNumbers,
   safeImageUrl,
   safeImageUrls,
   type ImageUrlPolicy,
@@ -69,7 +70,7 @@ export function toWorkerCard(row: WorkerProfileRow, images: ImageUrlPolicy, wind
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
     phoneVerified: row.phoneVerified,
-    bio: row.bio,
+    bio: publicBio(row.bio),
   };
   if (windows !== undefined) card.availability = { windows: windows.map((w) => ({ startAt: w.startAt, endAt: w.endAt })) };
   return card;
@@ -87,8 +88,16 @@ export function toWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): 
     cuisineTypes: knownCuisineTypes(row.cuisineTypes),
     ratingAvg: row.ratingAvg,
     ratingCount: row.ratingCount,
-    bio: row.bio,
+    bio: publicBio(row.bio),
   };
+}
+
+/**
+ * The bio as another user sees it (T1705 review). A bio stored before the no-phone rule may still carry a number: it is
+ * masked here, so no card or summary ever shows one. The owner's own view (toProfileDto) keeps the text as written.
+ */
+export function publicBio(bio: string | null): string | null {
+  return bio === null ? null : maskPhoneNumbers(bio);
 }
 
 /**

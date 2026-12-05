@@ -93,6 +93,19 @@ describe('team page: employee profiles without offers (T1705)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
   });
 
+  it('sends only ACTIVE members to Marketplace; an invited or ended member is still listed, without a profile call', async () => {
+    db.membership.findMany.mockResolvedValue([
+      MARTA,
+      { ...MARTA, id: 'm-invited', status: 'INVITED', user: { id: 'u-invited', name: 'Invitado I.', phoneNumberVerified: false } },
+      { ...MARTA, id: 'm-ended', status: 'ENDED', user: { id: 'u-ended', name: 'Ex E.', phoneNumberVerified: false } },
+    ]);
+    mp.workerSummaries.mockResolvedValue([martaProfile]);
+    await renderPage();
+    expect(mp.workerSummaries).toHaveBeenCalledWith(expect.anything(), { restaurantId: R, userIds: ['u-marta'] });
+    expect(screen.getByText('Invitado I.')).toBeInTheDocument();
+    expect(screen.getByText('Ex E.')).toBeInTheDocument();
+  });
+
   it('when Marketplace is down the page still renders and the sheet shows the row facts', async () => {
     const user = userEvent.setup();
     const { ServiceError } = await import('../../../../server/clients/http');

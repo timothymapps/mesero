@@ -298,6 +298,12 @@ describe('saveMyProfile cuisine types (T1700)', () => {
     expect(state.putMyProfile).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ cuisineTypes: five }));
   });
 
+  it('refuses a phone number in "Sobre mí" with its own code, before any call; years in the bio are fine (T1705 review)', async () => {
+    await expect(saveMyProfile({ ...input, bio: 'Llámame al 787-555-0100' })).resolves.toEqual({ ok: false, code: 'BIO_PHONE' });
+    expect(state.putMyProfile).not.toHaveBeenCalled();
+    await expect(saveMyProfile({ ...input, bio: 'Cinco años, 2019-2023' })).resolves.toMatchObject({ ok: true });
+  });
+
   it('refuses a 6th cuisine or an unknown one before any call', async () => {
     const six = ['CRIOLLA', 'MARISCOS', 'BAR', 'FUSION', 'ITALIANA', 'MEXICANA'];
     await expect(saveMyProfile({ ...input, cuisineTypes: six })).resolves.toEqual({ ok: false, code: 'INVALID_INPUT' });

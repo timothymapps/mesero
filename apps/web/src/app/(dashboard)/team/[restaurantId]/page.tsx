@@ -44,7 +44,8 @@ export default async function TeamPage({ params }: TeamPageProps) {
   // whether or not they ever had an offer. Members without a profile are simply absent. Best effort: if Marketplace
   // is down, the sheet shows the row facts. Marketplace takes at most 200 ids per call.
   const workers = new Map<string, WorkerSummaryDto>();
-  const memberIds = [...new Set(memberships.map((m) => m.user.id))].slice(0, 200);
+  // Only ACTIVE members are sent (the rows of other statuses show the row facts only). The cap applies after the filter.
+  const memberIds = [...new Set(memberships.filter((m) => m.status === 'ACTIVE').map((m) => m.user.id))].slice(0, 200);
   try {
     if (memberIds.length > 0) {
       const summaries = await marketplace().workerSummaries(restaurantContext({ userId: user.id, restaurantId, role: 'OWNER' }), {

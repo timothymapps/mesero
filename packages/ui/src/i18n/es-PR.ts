@@ -835,7 +835,7 @@ export const esPR = {
       lastInitial: 'Inicial del apellido',
       lastInitialHelp: 'Solo la inicial. Tu apellido completo no se muestra.',
       bio: 'Sobre mí',
-      bioHelp: 'Hasta 1000 caracteres.',
+      bioHelp: 'Hasta 1000 caracteres. No incluyas números de teléfono: los restaurantes te contactan por la app.',
       positionsTitle: 'Puestos',
       cuisineTitle: 'Tipos de cocina que conoces',
       cuisineHelp: 'Opcional. Escoge hasta 5 en los que tienes experiencia.',
@@ -893,6 +893,7 @@ export const esPR = {
       errors: {
         INVALID_INPUT: 'Revisa la información e intenta de nuevo.',
         VALIDATION: 'Revisa la información e intenta de nuevo.',
+        BIO_PHONE: 'No incluyas números de teléfono en «Sobre mí». Los restaurantes te contactan por la app.',
         NOT_FOUND: 'No encontramos tu perfil.',
         UNAVAILABLE: 'Tu perfil no está disponible ahora. Intenta de nuevo en unos minutos.',
         FORBIDDEN: 'No tienes permiso para realizar esta acción.',

@@ -76,6 +76,15 @@ describe('photos follow the image URL rule (T1100)', () => {
     expect(toWorkerCard(local, imageUrlPolicy(DEFAULT_IMAGE_URL_HOSTS, 'development')).photoUrl).toBe('http://localhost:3000/a.png');
   });
 
+  it('a bio stored with a phone (from before the rule) is masked on the card and summary, but not on the owner view (T1705 review)', () => {
+    const row = rowFixture({ bio: 'Llámame al 787-555-0100, gracias' });
+    expect(toWorkerCard(row, TEST_IMAGES).bio).toBe('Llámame al •••, gracias');
+    expect(toWorkerSummary(row, TEST_IMAGES).bio).toBe('Llámame al •••, gracias');
+    expect(toProfileDto(row, TEST_IMAGES).bio).toBe('Llámame al 787-555-0100, gracias');
+    expect(JSON.stringify(toWorkerCard(row, TEST_IMAGES))).not.toContain('555');
+    expect(toWorkerCard(rowFixture({ bio: 'Cinco años, 2019-2023' }), TEST_IMAGES).bio).toBe('Cinco años, 2019-2023');
+  });
+
   it('the bio (T1705) reaches the card, the summary and the owner view, and parses as the card contract', () => {
     const row = rowFixture({ bio: 'Sé de vinos y de mesa.' });
     expect(toWorkerCard(row, TEST_IMAGES).bio).toBe('Sé de vinos y de mesa.');

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_GALLERY_PHOTOS, MAX_PLACE_PHOTOS } from '../image-url';
+import { BIO_PHONE_MESSAGE, containsPhoneNumber } from '../phone-text';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
 import { CuisineType, MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
@@ -116,6 +117,13 @@ export const PutProfileBody = WorkerProfileDto.omit({
 }).extend({
   firstName: z.string().trim().min(1).max(60),
   lastInitial: z.string().trim().length(1),
+  // T1705 review: no phone number in "Sobre mí" on save (restaurants see it). Output DTOs do not refuse: a bio stored
+  // before this rule is masked on output instead (phone-text.ts).
+  bio: z
+    .string()
+    .max(1000)
+    .nullable()
+    .refine((v) => v === null || !containsPhoneNumber(v), { message: BIO_PHONE_MESSAGE }),
   // Shape only here; Marketplace applies the host list (IMAGE_URL_HOSTS) before saving.
   photoUrl: ImageUrl.nullable().optional(),
   // T1701: shape only, at most 2, no repeats; Marketplace applies the host list. Absent keeps the stored list.

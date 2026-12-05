@@ -31,6 +31,29 @@ Nothing else found. E25 (secrets scan) passes in CI (`tests/acceptance`).
 - **Legacy**: tRPC (incl. the public `signIn.createUser`), NextAuth, the WS server, Mobiscroll and the session-dump
   debug code are no longer tracked. A local, untracked `session.json` remains on the developer machine only.
 
+## Team profiles on Equipo (T1705)
+
+- **Access matrix**, `POST /api/v1/workers/summaries` (`apps/marketplace/src/app/api/v1/workers/summaries/route.ts`):
+
+  | Caller | Scope | Tenant | Body | Returns |
+  |---|---|---|---|---|
+  | Signed out or no token | 401 | | | |
+  | Token without `search:read` (staff, workers) | 403 `FORBIDDEN` | | | |
+  | Owner or manager, token for another restaurant or none | 403 `FORBIDDEN_TENANT` | `restaurantId` must be the token's tenant | | |
+  | Owner or manager of the restaurant | `search:read` | the restaurant | `restaurantId`, 1 to 200 member ids | `WorkerSummaryDto` for the ids that have a profile |
+
+  **Trust model.** The web app (Core) mints the token only after `requireOwner` for the restaurant, and it passes the
+  ids of that restaurant's ACTIVE members, read from Core's own database. Marketplace cannot check memberships, so it
+  relies on that: a token that carries `search:read` for a restaurant is trusted to name its members. The response is
+  the summary every restaurant already sees on its own offers (name, last initial, photo, positions, rating, bio); it
+  ignores `discoverable`, because a member is shown whether or not they are discoverable. No phone, email or address
+  is in the DTO, and the route is not reachable without the owner's token. Web calls it best effort: if it fails, the
+  Equipo rows show only the row facts.
+- **Bio.** A worker's "Sobre mí" is shown to restaurants, so it is refused on save when it carries a phone-like number
+  (`PutProfileBody`, T1705 review; `packages/contracts/src/phone-text.ts`). Output masks any phone-like run in a stored
+  bio (`publicBio` in the Marketplace profile domain), so a bio written before the rule never shows a number to
+  another user. The owner's own profile view keeps the text as written.
+
 ## Phone exposure
 
 Every `phoneNumber` / `phoneE164` reference outside tests was read:

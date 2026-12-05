@@ -1,6 +1,7 @@
 // T1705: the worker bio on the worker DTOs, the restaurant description on PostingDto, and the team-profiles body.
 import { describe, expect, it } from 'vitest';
-import { PostingDto, WorkerCardDto, WorkerSummariesBody, WorkerSummaryDto } from './marketplace';
+import { PostingDto, PutProfileBody, WorkerCardDto, WorkerSummariesBody, WorkerSummaryDto } from './marketplace';
+import { BIO_PHONE_MESSAGE } from '../phone-text';
 
 const id = 'b3f1c1de-1111-4a4a-9c9c-000000000001';
 const T0 = '2027-01-15T22:00:00.000Z';
@@ -87,5 +88,38 @@ describe('WorkerSummariesBody (T1705)', () => {
     expect(WorkerSummariesBody.safeParse({ userIds: [id] }).success).toBe(false);
     expect(WorkerSummariesBody.safeParse({ restaurantId: id, userIds: [''] }).success).toBe(false);
     expect(WorkerSummariesBody.safeParse({ restaurantId: id, userIds: ['x'.repeat(65)] }).success).toBe(false);
+  });
+});
+
+describe('bio on save refuses phone numbers (T1705 review)', () => {
+  const body = {
+    firstName: 'Ana',
+    lastInitial: 'R',
+    positions: ['SERVER'],
+    townCodes: ['SAN_JUAN'],
+    preferredDays: [],
+    preferredBands: [],
+    maxHoursPerWeek: null,
+    minHourlyCents: null,
+    minShiftMinutes: null,
+    maxShiftMinutes: null,
+    discoverable: true,
+  };
+
+  it('PutProfileBody refuses a bio with a phone number, with the es-PR message on the bio field', () => {
+    const res = PutProfileBody.safeParse({ ...body, bio: 'Llámame al 787-555-0100' });
+    expect(res.success).toBe(false);
+    expect(res.error?.issues[0]?.path).toEqual(['bio']);
+    expect(res.error?.issues[0]?.message).toBe(BIO_PHONE_MESSAGE);
+  });
+
+  it('PutProfileBody accepts a normal bio, years and null', () => {
+    expect(PutProfileBody.safeParse({ ...body, bio: 'Cinco años en cocina, 2019-2023.' }).success).toBe(true);
+    expect(PutProfileBody.safeParse({ ...body, bio: null }).success).toBe(true);
+  });
+
+  it('the output DTOs still parse a stored bio with a phone (masked by the mappers, never refused)', () => {
+    expect(WorkerCardDto.safeParse({ ...card, bio: 'Tel 787-555-0100' }).success).toBe(true);
+    expect(WorkerSummaryDto.safeParse({ ...card, bio: 'Tel 787-555-0100', cuisineTypes: [], ratingAvg: null, ratingCount: 0 }).success).toBe(true);
   });
 });
