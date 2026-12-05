@@ -16,8 +16,9 @@ Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (
 - Start the apps: `node scripts/demo/run.mjs`, plus `stripe listen` as in `DEMO.md` §5.
 - Puerto Rico time: `node -e "console.log(new Date().toLocaleTimeString('es-PR',{timeZone:'America/Puerto_Rico'}))"`.
   Git Bash `date` has no `America/Puerto_Rico` zone and silently shows UTC.
-- Time-based steps (mark worked, auto-pay) use `node scripts/demo/shift-gig.mjs` to move a gig back in time instead
-  of waiting for the clock (T1305).
+- Time-based steps (mark worked, auto-pay) use `node scripts/demo/shift-gig.mjs --minutes -60` (add `--shift <id>` or
+  `--from HH:MM` to pick the gig; `--dry-run` to preview) to move a gig back in time instead of waiting for the clock
+  (T1305; DEMO.md §1).
 - New accounts use fictional 555-01xx numbers: worker **Luis** `+1 787-555-0120`, owner **Marisol** `+1 787-555-0121`.
   Codes are printed in `.demo/logs/web.log` (`[dev-sms]`).
 
@@ -89,7 +90,8 @@ Signed in as Carmen (La Placita, San Juan), `/offers/<id>`, all for tomorrow:
    Luis's payout goes out (new transfer attempt key) and his earnings change from "En proceso" to "Pagado".
 4. ⬜ **Polish** (T1304): the worker's rating card names the restaurant; owners don't see the worker sub-tabs on
    Notificaciones; "Vista por horas" readable at 1512 px.
-5. ⬜ **No waiting** (T1305): `shift-gig.mjs` moves a gig back 60 minutes before "Marcar como trabajado".
+5. ⬜ **No waiting** (T1305): `node scripts/demo/shift-gig.mjs --minutes -60` moves the gig back 60 minutes before
+   "Marcar como trabajado".
 
 ### G. Behind the scenes (terminal)
 - Relay log: `marketplace.profile.updated`, `core.membership.activated` (OWNER), `marketplace.match.failed`
