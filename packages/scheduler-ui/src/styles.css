@@ -154,6 +154,10 @@
 .msu-week-cell:hover .msu-week-add, .msu-week-add:focus-visible { opacity: 1; }
 @media (hover: none) { .msu-week-add { opacity: 1; } }
 .msu-week-add[aria-disabled="true"] { cursor: progress; }
+/* Gigs group (T1300): a heading row, then gig workers' rows; their cells have no add button, only a quiet locked stop. */
+.msu-week-group th { position: sticky; left: 0; padding: .375rem .75rem; border-left: 0 !important; background: rgb(var(--muted, 245 233 219)); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-week-add.msu-week-locked { border-color: transparent; cursor: default; }
+.msu-week-add.msu-week-locked:focus-visible { border-style: dotted; border-color: rgb(var(--input, 129 118 107)); }
 .msu-week-grid[aria-busy="true"] .msu-wcard { cursor: progress; }
 @media print {
   .msu-week-scroll { max-height: none; overflow: visible; border-color: #000; }

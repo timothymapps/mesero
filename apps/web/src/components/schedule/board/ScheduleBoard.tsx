@@ -8,6 +8,8 @@
 // The view choice is remembered per browser (localStorage). On a failed timeline change the Spanish message shows in
 // an alert AND the handler's promise rejects, so the widget rolls back. The server is the source of truth:
 // successful results replace the local shift.
+// Gig workers booked from the marketplace (T1300) are not staff, so they get their own "Gigs" rows (week grid) or
+// group (timeline) for the weeks they have a shift; nothing new can be created or moved onto them.
 import '@mesero/scheduler-ui/styles.css';
 import {
   Agenda,
@@ -16,6 +18,8 @@ import {
   Scheduler,
   useMediaQuery,
   WeekGrid,
+  WEEK_STRINGS,
+  type SchedulerResource,
   type SchedulerShift,
   type WeekStatus,
 } from '@mesero/scheduler-ui';
@@ -36,7 +40,7 @@ import {
   type CopyResult,
 } from './actions';
 import { suggestTimes, valuesFromShift, type EditorValues } from './editor';
-import { dayTotals, defaultPositionId, deriveGroups, resourceTotals, upsertShift } from './model';
+import { dayTotals, defaultPositionId, deriveGroups, gigWorkers, resourceTotals, upsertShift } from './model';
 import type { ActionFailure, ActionResult } from './result';
 import { ShiftEditor } from './ShiftEditor';
 import { ScheduleToolbar, type ScheduleView } from './ScheduleToolbar';
@@ -127,13 +131,22 @@ export function ScheduleBoard({
   const days = useMemo(() => weekBounds(weekStart).days, [weekStart]);
   const activeStaff = useMemo(() => staff.filter((s) => s.status === 'ACTIVE'), [staff]);
   const staffIds = useMemo(() => staff.map((s) => s.staffId), [staff]);
-  const groups = useMemo(() => deriveGroups(shifts, staffIds, copy.noPosition), [shifts, staffIds]);
+  const gigList = useMemo(() => gigWorkers(shifts, staffIds, days, copy.unknownStaff), [shifts, staffIds, days]);
+  const gigIds = useMemo(() => new Set(gigList.map((g) => g.id)), [gigList]);
+  const groups = useMemo(
+    () => deriveGroups(shifts, [...staffIds, ...gigIds], copy.noPosition),
+    [shifts, staffIds, gigIds],
+  );
   const resources = useMemo(
     () =>
       toSchedulerResources(staff, positions)
         .map((r) => ({ ...r, group: groups.get(r.id) }))
         .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '', 'es') || a.label.localeCompare(b.label, 'es')),
     [staff, positions, groups],
+  );
+  const gigs = useMemo<SchedulerResource[]>(
+    () => gigList.map((g) => ({ id: g.id, label: g.label, group: groups.get(g.id) })),
+    [gigList, groups],
   );
   const schedulerShifts = useMemo<SchedulerShift[]>(() => shifts.map((s) => toSchedulerShift(s)), [shifts]);
   const byId = useMemo(() => new Map(shifts.map((s) => [s.id, s] as const)), [shifts]);
@@ -149,6 +162,12 @@ export function ScheduleBoard({
     const extra = resources.filter((r) => r.group === copy.noPosition && !kept.resources.includes(r));
     return { resources: [...kept.resources, ...extra], shifts: kept.shifts };
   }, [resources, schedulerShifts, role]);
+  const filteredGigs = useMemo(() => filterByRole(gigs, schedulerShifts, role).resources, [gigs, schedulerShifts, role]);
+  // Timeline and agenda take one list: gig workers go last, in their own "Gigs" group.
+  const withGigs = useMemo(
+    () => [...filtered.resources, ...filteredGigs.map((g) => ({ ...g, group: WEEK_STRINGS.gigs }))],
+    [filtered.resources, filteredGigs],
+  );
   const totalsByDay = useMemo(() => dayTotals(shifts, days), [shifts, days]);
   const totalsByPerson = useMemo(() => resourceTotals(shifts), [shifts]);
 
@@ -208,6 +227,10 @@ export function ScheduleBoard({
 
   const handleMove = async (input: MoveInput) => {
     clearMessages();
+    if (input.resourceId !== null && gigIds.has(input.resourceId) && byId.get(input.id)?.staffId !== input.resourceId) {
+      setAlert(copy.gigLocked);
+      throw new Error(copy.gigLocked);
+    }
     const result = await moveShift({ restaurantId, ...input });
     if (!result.ok) throw fail(result);
     applyShift(result.data);
@@ -234,6 +257,11 @@ export function ScheduleBoard({
       if (positions.length === 0) {
         setAlert(copy.noPositions);
         reject(new Error(copy.noPositions));
+        return;
+      }
+      if (input.resourceId !== null && gigIds.has(input.resourceId)) {
+        setAlert(copy.gigLocked);
+        reject(new Error(copy.gigLocked));
         return;
       }
       clearMessages();
@@ -411,7 +439,7 @@ export function ScheduleBoard({
             timezone={RESTAURANT_TZ}
             view="week"
             date={weekStart}
-            resources={filtered.resources}
+            resources={withGigs}
             shifts={filtered.shifts}
             dayStartHour={6}
             dayEndHour={26}
@@ -431,6 +459,7 @@ export function ScheduleBoard({
             date={weekStart}
             today={today}
             resources={filtered.resources}
+            gigs={filteredGigs}
             shifts={filtered.shifts}
             statusOf={statusOf}
             selectedId={selectedId}
@@ -445,7 +474,7 @@ export function ScheduleBoard({
             timezone={RESTAURANT_TZ}
             view="week"
             date={weekStart}
-            resources={filtered.resources}
+            resources={withGigs}
             shifts={filtered.shifts}
             snapMinutes={15}
             dayStartHour={6}

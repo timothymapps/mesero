@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { ShiftDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { ScheduleBoard } from 'components/schedule/board/ScheduleBoard';
 import { scheduleErrorMessage } from 'components/schedule/gaps/errors';
@@ -8,12 +7,9 @@ import { currentWeekStart, localDayKey, parseWeekParam, weekBounds } from 'compo
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
+import { loadWeekShifts } from 'server/schedule/week-shifts';
 
 export const metadata = { title: esPR.owner.schedule.boardTitle };
-
-// 100 per page, 10 pages at most: a week of shifts for one restaurant never needs more.
-const PAGE_SIZE = 100;
-const MAX_PAGES = 10;
 
 type SchedulePageProps = {
   params: Promise<{ restaurantId: string }>;
@@ -89,23 +85,6 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
     if (error instanceof ServiceUnavailableError) return <ScheduleFailure message={scheduleErrorMessage(null)} />;
     throw error;
   }
-}
-
-async function loadWeekShifts(
-  ctx: ReturnType<typeof restaurantContext>,
-  restaurantId: string,
-  from: string,
-  to: string,
-): Promise<ShiftDto[]> {
-  const items: ShiftDto[] = [];
-  let cursor: string | undefined;
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const page = await workforce().listShifts(ctx, { restaurantId, from, to, limit: PAGE_SIZE, cursor });
-    items.push(...page.items);
-    if (!page.nextCursor) break;
-    cursor = page.nextCursor;
-  }
-  return items;
 }
 
 function ScheduleFailure({ message }: { message: string }) {
