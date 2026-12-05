@@ -45,10 +45,13 @@ const WRITE = ['shifts:write'];
 const MEMBERSHIP = '00000000-0000-4000-8000-0000000000b9';
 const MEMBER_USER = '00000000-0000-4000-8000-0000000000e9';
 
-const DAY = { from: '2030-06-01T00:00:00.000Z', to: '2030-06-02T00:00:00.000Z' };
-const SHIFT = { startAt: '2030-06-01T14:00:00.000Z', endAt: '2030-06-01T22:00:00.000Z' };
-const OVERLAP_A = { startAt: '2030-06-01T10:00:00.000Z', endAt: '2030-06-01T14:00:00.000Z' };
-const OVERLAP_B = { startAt: '2030-06-01T12:00:00.000Z', endAt: '2030-06-01T16:00:00.000Z' };
+// Shifts sit 30 days ahead so they stay inside the 3-month scheduling horizon (T1503) on any run date.
+const FUTURE_DAY = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+const FUTURE_NEXT_DAY = new Date(Date.now() + 31 * 86_400_000).toISOString().slice(0, 10);
+const DAY = { from: `${FUTURE_DAY}T00:00:00.000Z`, to: `${FUTURE_NEXT_DAY}T00:00:00.000Z` };
+const SHIFT = { startAt: `${FUTURE_DAY}T14:00:00.000Z`, endAt: `${FUTURE_DAY}T22:00:00.000Z` };
+const OVERLAP_A = { startAt: `${FUTURE_DAY}T10:00:00.000Z`, endAt: `${FUTURE_DAY}T14:00:00.000Z` };
+const OVERLAP_B = { startAt: `${FUTURE_DAY}T12:00:00.000Z`, endAt: `${FUTURE_DAY}T16:00:00.000Z` };
 
 /** Grants every reservation, so the database exclusion constraint is the only guard against overlaps. */
 class GrantingCalendar implements CalendarClient {

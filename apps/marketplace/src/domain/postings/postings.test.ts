@@ -137,6 +137,18 @@ run('postings (real Postgres)', () => {
       expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 0 });
     });
 
+    it('T1503: a posting starting after the 3-month horizon (Puerto Rico) → 422 BEYOND_HORIZON; the last day is allowed', async () => {
+      // NOW is 2027-03-01 in Puerto Rico: the horizon day is 2027-06-01, so starts through 2027-06-01 23:59 PR are fine.
+      await expect(
+        create({ startAt: '2027-06-02T00:00:00-04:00', endAt: '2027-06-02T06:00:00-04:00' }),
+      ).rejects.toMatchObject({ code: 'BEYOND_HORIZON', status: 422 });
+      expect(wf.calls).toEqual([]);
+      expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 0 });
+
+      const last = await create({ startAt: '2027-06-01T22:00:00-04:00', endAt: '2027-06-02T02:00:00-04:00' });
+      expect(last.status).toBe(201);
+    });
+
     it('a retry with the same key reuses the shift and returns the same posting (replayed)', async () => {
       const key = randomUUID();
       const first = await create({}, key);

@@ -11,6 +11,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   OCCUPIED: 409,
   UNPROCESSABLE: 422,
   POSITION_ARCHIVED: 422,
+  BEYOND_HORIZON: 422,
   INTERNAL: 500,
   UNAVAILABLE: 503,
 };

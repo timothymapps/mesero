@@ -203,6 +203,7 @@ describe('schedule server actions', () => {
       ['CONFLICT', new ServiceError('workforce', 409, 'CONFLICT'), copy.conflict],
       ['UNAVAILABLE', new ServiceUnavailableError('workforce', 'timeout'), copy.unavailable],
       ['NOT_FOUND', new ServiceError('workforce', 404, 'NOT_FOUND'), copy.notFound],
+      ['BEYOND_HORIZON', new ServiceError('workforce', 422, 'BEYOND_HORIZON'), copy.beyondHorizon],
       ['INTERNAL', new ServiceError('workforce', 500, 'INTERNAL', 'stack trace detail'), copy.generic],
     ];
 
@@ -370,12 +371,33 @@ describe('schedule server actions', () => {
       expect(openCopies).toHaveLength(1);
     });
 
+    it('T1503: a copy that would start past the 3-month horizon is skipped and counted, never sent', async () => {
+      // Today is in Dec 2026, so the horizon ends on 2027-03-05 (Puerto Rico). The 2027-03-01 Monday shift would copy to Mar 8.
+      h.client.listShifts.mockResolvedValue({
+        items: [
+          shift({ id: 'near', staffId: 'p1', startAt: '2027-02-24T14:00:00.000Z', endAt: '2027-02-24T22:00:00.000Z' }),
+          shift({ id: 'far', staffId: 'p2', startAt: '2027-03-01T14:00:00.000Z', endAt: '2027-03-01T22:00:00.000Z' }),
+        ],
+        nextCursor: undefined,
+      });
+      h.client.createShift.mockImplementation(async (_ctx: unknown, body: { staffId?: string; startAt: string }) =>
+        shift({ id: `copy-${body.startAt}`, startAt: body.startAt, staffId: body.staffId ?? null }),
+      );
+
+      const result = await copyPreviousWeek(RESTAURANT, '2027-03-01');
+
+      expect(result).toMatchObject({ ok: true, data: { created: 1, failed: 0, skippedBeyondHorizon: 1 } });
+      const sent = h.client.createShift.mock.calls.map((c) => c[1]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ startAt: '2027-03-03T14:00:00.000Z' });
+    });
+
     it('reads the previous week with the restaurant bounds', async () => {
       h.client.listShifts.mockResolvedValue({ items: [], nextCursor: undefined });
       const result = await copyPreviousWeek(RESTAURANT, '2026-12-07');
       expect(result).toEqual({
         ok: true,
-        data: { created: 0, openedBecauseBusy: 0, failed: 0, truncated: false, shifts: [] },
+        data: { created: 0, openedBecauseBusy: 0, failed: 0, truncated: false, skippedBeyondHorizon: 0, shifts: [] },
       });
       expect(h.client.listShifts.mock.calls[0]?.[1]).toMatchObject({
         restaurantId: RESTAURANT,

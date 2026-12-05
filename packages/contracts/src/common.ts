@@ -60,6 +60,7 @@ export const ErrorCode = z.enum([
   'RATE_BELOW_MINIMUM',
   'UNPROCESSABLE',
   'POSITION_ARCHIVED',
+  'BEYOND_HORIZON',
   'INTERNAL',
   'UNAVAILABLE',
 ]);

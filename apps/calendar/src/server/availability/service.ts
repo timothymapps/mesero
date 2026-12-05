@@ -12,7 +12,8 @@ import type { AvailabilityDeps } from './deps';
 import { expandRules, toTimeRange, subtractIntervals, type Interval, type Rule } from './expand';
 
 /** Published windows look this far ahead, and at most this many are sent. */
-export const PUBLISH_HORIZON_DAYS = 60;
+// Covers the scheduling horizon (T1503: 3 calendar months ahead, at most 92 days, plus a day of margin).
+export const PUBLISH_HORIZON_DAYS = 93;
 export const MAX_PUBLISHED_WINDOWS = 500;
 /** A requested range may span at most this many days. */
 export const MAX_QUERY_RANGE_DAYS = 62;

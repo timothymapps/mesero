@@ -15,8 +15,10 @@ import { randomUUID } from 'node:crypto';
 import { createHash } from 'node:crypto';
 import {
   AssignShiftBody,
+  BEYOND_HORIZON_MESSAGE,
   BookGigShiftBody,
   CreateShiftBody,
+  isBeyondHorizon,
   PatchShiftBody,
   PublishShiftsBody,
   UnassignShiftBody,
@@ -274,6 +276,8 @@ export async function createShift(
 ): Promise<Result<ShiftDto>> {
   const body = parse(CreateShiftBody, input);
   requireTenant(actor, body.restaurantId);
+  // Scheduling horizon (T1503): a start past the limit is refused before any side effect.
+  if (isBeyondHorizon(body.startAt)) throw new WorkforceError('BEYOND_HORIZON', BEYOND_HORIZON_MESSAGE);
   const op = 'shift.create';
   return idempotent<ShiftDto>(deps, actor, { key: idempotencyKey, op, request: body }, async (remember) => {
     await requirePosition(deps.prisma, body.restaurantId, body.positionId);
@@ -348,6 +352,9 @@ export async function updateShift(
     const endAt = body.endAt ? new Date(body.endAt) : before.endAt;
     if (!(endAt > startAt)) throw new WorkforceError('VALIDATION', 'endAt must be after startAt');
     const timeChanged = startAt.getTime() !== before.startAt.getTime() || endAt.getTime() !== before.endAt.getTime();
+    // Moving a shift to a start past the horizon is refused (T1503). A shift that already sits there is left alone
+    // until its time changes.
+    if (timeChanged && isBeyondHorizon(startAt)) throw new WorkforceError('BEYOND_HORIZON', BEYOND_HORIZON_MESSAGE);
 
     // A staffed shift that moves needs the new window in the person's calendar first.
     let reservation: { reservationId: string } | null = null;

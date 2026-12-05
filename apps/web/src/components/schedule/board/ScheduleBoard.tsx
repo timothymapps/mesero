@@ -23,7 +23,7 @@ import {
   type SchedulerShift,
   type WeekStatus,
 } from '@mesero/scheduler-ui';
-import { SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
+import { horizonDateFromDay, SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -129,6 +129,9 @@ export function ScheduleBoard({
 
   const today = useMemo(() => todayProp ?? localDayKey(new Date()), [todayProp]);
   const days = useMemo(() => weekBounds(weekStart).days, [weekStart]);
+  // Last day a shift may start on: 3 calendar months after today, Puerto Rico time (T1503).
+  const horizonDate = useMemo(() => horizonDateFromDay(today), [today]);
+  const editorMaxDate = days[days.length - 1]! <= horizonDate ? days[days.length - 1]! : horizonDate;
   const activeStaff = useMemo(() => staff.filter((s) => s.status === 'ACTIVE'), [staff]);
   const staffIds = useMemo(() => staff.map((s) => s.staffId), [staff]);
   const gigList = useMemo(() => gigWorkers(shifts, staffIds, days, copy.unknownStaff), [shifts, staffIds, days]);
@@ -395,6 +398,7 @@ export function ScheduleBoard({
         basePath={basePath ?? `/schedule/${restaurantId}`}
         weekStart={weekStart}
         currentWeekStart={mondayOf(today)}
+        horizonDate={horizonDate}
         roles={roles}
         role={role}
         onRole={setRole}
@@ -433,6 +437,11 @@ export function ScheduleBoard({
             <li>
               {copy.copyFailed}: {report.failed}
             </li>
+            {report.skippedBeyondHorizon > 0 ? (
+              <li>
+                {copy.copySkippedBeyondHorizon}: {report.skippedBeyondHorizon}
+              </li>
+            ) : null}
             {report.truncated ? <li>{copy.copyTruncated}</li> : null}
           </ul>
         ) : null}
@@ -505,7 +514,7 @@ export function ScheduleBoard({
           positions={positions}
           staff={activeStaff}
           minDate={days[0]!}
-          maxDate={days[days.length - 1]!}
+          maxDate={editorMaxDate}
           busy={busy || saving}
           error={editorError}
           onSubmit={(values, range) => void submitEditor(values, range)}
