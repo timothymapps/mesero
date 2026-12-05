@@ -8,47 +8,85 @@ import SignOutButton from 'components/auth/SignOutButton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from 'components/ui/dialog';
 import Wordmark from 'components/Header/Wordmark';
 import { cn } from 'lib/utils';
+import { currentHref, restaurantInPath, selectGroups, type NavGroup } from './nav-groups';
+import { NAV_ICONS } from './nav-icons';
 
-export type AppNavItem = { href: string; label: string };
+export type { NavGroup, NavItem } from './nav-groups';
 
-/** A link is current on its own path and on any path below it (`/me` covers `/me/shifts`). */
-export function isCurrentPath(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
+type Tone = 'inverse' | 'light';
 
-function NavLinks({ items, pathname, onNavigate }: { items: AppNavItem[]; pathname: string | null; onNavigate?: () => void }) {
+function NavGroups({
+  groups,
+  current,
+  tone,
+  onNavigate,
+}: {
+  groups: NavGroup[];
+  current: string | null;
+  tone: Tone;
+  onNavigate?: () => void;
+}) {
   return (
-    <ul className="flex flex-col gap-1">
-      {items.map((item) => {
-        const current = isCurrentPath(pathname, item.href);
+    <div className="flex flex-col gap-5">
+      {groups.map((group) => {
+        const headingId = `${tone}-nav-${group.key}`;
         return (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              aria-current={current ? 'page' : undefined}
-              onClick={onNavigate}
-              className={cn(
-                'flex min-h-11 items-center rounded-control px-3 text-sm font-semibold transition-colors',
-                current ? 'bg-flag text-white shadow-soft' : 'text-canvas/85 hover:bg-white/10 hover:text-canvas',
-              )}
-            >
-              {item.label}
-            </Link>
-          </li>
+          <section key={group.key} aria-labelledby={group.label ? headingId : undefined} data-nav-group={group.kind}>
+            {group.label ? (
+              <h2
+                id={headingId}
+                className={cn(
+                  'px-3 pb-1 text-xs font-semibold uppercase tracking-wide',
+                  tone === 'inverse' ? 'text-canvas/70' : 'text-muted-foreground',
+                )}
+              >
+                {group.label}
+              </h2>
+            ) : null}
+            <ul className="flex flex-col gap-1">
+              {group.items.map((item) => {
+                const isCurrent = item.href === current;
+                const Icon = NAV_ICONS[item.icon];
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={isCurrent ? 'page' : undefined}
+                      onClick={onNavigate}
+                      className={cn(
+                        'flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-colors',
+                        isCurrent
+                          ? 'bg-flag text-white shadow-soft'
+                          : tone === 'inverse'
+                            ? 'text-canvas/85 hover:bg-white/10 hover:text-canvas'
+                            : 'text-ink hover:bg-accent',
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         );
       })}
-    </ul>
+    </div>
   );
 }
 
 /**
  * Signed-in shell (M12). Desktop (≥ 1024 px): navy sidebar with the wordmark, the nav links and sign-out.
  * Mobile: a top bar whose menu button opens the same links in a dialog (focus trapped, Escape closes).
- * The links come from the server layout, so this component only decides how they are shown.
+ * The groups come from the server layout (core.nav_link, T1206); this component picks the current restaurant
+ * group from the pathname, marks the longest matching link as current, and renders them. It grants nothing.
  */
-export default function AppShell({ items, children }: { items: AppNavItem[]; children: ReactNode }) {
+export default function AppShell({ groups, children }: { groups: NavGroup[]; children: ReactNode }) {
   const pathname = usePathname();
+  // The server sends every group the user may see; the URL decides which restaurant is current (T1206).
+  const shown = selectGroups(groups, restaurantInPath(groups, pathname));
+  const current = currentHref(shown, pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -58,8 +96,8 @@ export default function AppShell({ items, children }: { items: AppNavItem[]; chi
         <div className="px-3 pb-6">
           <Wordmark href="/" tone="inverse" />
         </div>
-        <nav aria-label={esPR.common.appNav.label}>
-          <NavLinks items={items} pathname={pathname} />
+        <nav aria-label={esPR.common.appNav.label} className="min-h-0 overflow-y-auto">
+          <NavGroups groups={shown} current={current} tone="inverse" />
         </nav>
         <div className="mt-auto px-1 pt-6">
           <SignOutButton className="flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm font-semibold text-canvas/85 hover:bg-white/10 hover:text-canvas" />
@@ -99,7 +137,7 @@ export default function AppShell({ items, children }: { items: AppNavItem[]; chi
               <DialogDescription className="sr-only">{esPR.common.appNav.label}</DialogDescription>
             </DialogHeader>
             <nav aria-label={esPR.common.appNav.label}>
-              <NavLinks items={items} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+              <NavGroups groups={shown} current={current} tone="light" onNavigate={() => setMenuOpen(false)} />
             </nav>
             <div className="mt-auto border-t border-divider pt-4">
               <SignOutButton className="flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm font-semibold text-ink hover:bg-accent" />

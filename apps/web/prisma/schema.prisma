@@ -207,6 +207,39 @@ model StoredImage {
   @@map("stored_image")
 }
 
+/// Sidebar links (T1206), queried by the user's type. Navigation only: every page keeps its own authorization.
+/// OWNER = ACTIVE owner/manager membership, EMPLOYEE = ACTIVE staff membership, WORKER = gig worker (see
+/// apps/web/src/server/nav/links.ts), ANY = every signed-in user. RESTAURANT links put `{restaurantId}` in `href`.
+/// CHECK constraints (internal href, placeholder, key and icon format) live in the migration.
+
+enum NavAudience {
+  OWNER
+  EMPLOYEE
+  WORKER
+  ANY
+}
+
+enum NavScope {
+  GLOBAL
+  RESTAURANT
+}
+
+model NavLink {
+  id          String      @id @default(uuid())
+  audience    NavAudience
+  scope       NavScope    @default(GLOBAL)
+  labelKey    String      @map("label_key") // es-PR i18n key path, e.g. nav.links.schedule
+  href        String // internal path; `{restaurantId}` placeholder when scope = RESTAURANT
+  icon        String // lucide-react name from the allow-list in components/Layout/nav-icons.ts
+  sortOrder   Int         @default(0) @map("sort_order")
+  enabled     Boolean     @default(true)
+  featureFlag String?     @map("feature_flag") // e.g. SUBSCRIPTION_REQUIRED; unknown flags hide the link
+  ownerOnly   Boolean     @default(false) @map("owner_only") // OWNER role only (requireOwner pages), not MANAGER
+
+  @@unique([audience, href])
+  @@map("nav_link")
+}
+
 // ---- shared tables (docs/plan/schemas.md "Shared tables") ----
 
 model OutboxEvent {
