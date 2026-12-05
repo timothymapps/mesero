@@ -1100,6 +1100,12 @@ they serve, workers pick what they have experience with (up to 5 each).
 - **Steps:** seed cuisines and photos for La Placita, Café Mallorca and the demo workers; add steps: owner opens "Ver detalles" on an applicant and swipes through applicants; worker opens a gig's "Ver detalles", swipes the restaurant photos and opens the menu.
 - **Verify:** `setup.mjs --dry-run` lists the seeded images; read-through against the running app.
 
+### T1705 · HAIKU · "Ver detalles" data gaps: bio, restaurant description, employee profiles
+- **Depends on:** T1702
+- **Files:** `packages/contracts/src/api/marketplace.ts` (`WorkerCardDto`/`WorkerSummaryDto` + `bio`, `PostingDto.restaurant` + `description`), `apps/marketplace/src/**` (profile/summary mappers, search SQL, `toPostingDto`, restaurant read model already has the description), `apps/web/src/app/(dashboard)/team/[restaurantId]/page.tsx`, a Marketplace read for "profiles of these members" (owner scope, tenant-checked)
+- **Steps:** found in T1702 review: (1) restaurants never see a worker's "Sobre mí" because the worker DTOs they receive have no `bio`; add it (max 1000, already validated on save) to `WorkerSummaryDto` and `WorkerCardDto`. (2) gig sheets show no restaurant description: add `description` to `PostingDto.restaurant`. (3) Equipo shows a worker profile only when the employee had an offer with this restaurant: add a tenant-checked Marketplace route returning `WorkerSummaryDto` for the restaurant's active members (Core passes the member ids; Marketplace returns only profiles of those ids), and use it on the team page instead of `listOffers`. No phone, still.
+- **Verify:** contract tests (bio/description present, length caps), marketplace route test (only requested member ids, tenant mismatch 403, no phone), team page test (employee without offers shows the profile), sheet shows bio and description.
+
 **Done when:** owners and workers can open "Ver detalles" from any card, browse photos and the menu, see the cuisines, and move through the list without losing their place.
 
 
