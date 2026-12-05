@@ -363,6 +363,8 @@ export const esPR = {
       staffColumn: 'Persona',
       hoursColumn: 'Horas',
       unknownStaff: 'Persona sin nombre',
+      // A gig worker (T1300) only works the shift they accepted from the marketplace.
+      gigLocked: 'Las personas de gigs solo trabajan el turno que aceptaron. No se les pueden añadir ni pasar otros turnos.',
       myShiftsNav: 'Mis turnos',
       boardTitle: 'Horario semanal',
       boardSubtitle: 'Planifica la semana y cubre turnos abiertos.',

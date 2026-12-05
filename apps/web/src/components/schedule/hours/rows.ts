@@ -37,3 +37,21 @@ export function buildHoursRows(items: readonly HoursItem[], staff: readonly Staf
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
+
+/**
+ * Names for people who are not in the staff list (T1300): gig workers booked from the marketplace sit on a BOOKING
+ * staff_ref that Workforce never lists, but their shifts carry the public card name ("Sofía T."). The entries are
+ * not ACTIVE, so buildHoursRows shows them only when they have hours.
+ */
+export function namesFromShifts(
+  shifts: readonly { staffId: string | null; staffName: string | null }[],
+  staff: readonly StaffName[],
+): StaffName[] {
+  const known = new Set(staff.map((s) => s.staffId));
+  const names = new Map<string, string>();
+  for (const s of shifts) {
+    if (s.staffId === null || !s.staffName || known.has(s.staffId) || names.has(s.staffId)) continue;
+    names.set(s.staffId, s.staffName);
+  }
+  return [...names].map(([staffId, displayName]) => ({ staffId, displayName, status: 'GIG' }));
+}

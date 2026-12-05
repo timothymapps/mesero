@@ -75,6 +75,38 @@ export function resourceTotals(shifts: readonly BoardShift[]): Record<string, st
   return Object.fromEntries([...minutes].map(([staffId, m]) => [staffId, formatHours(m)]));
 }
 
+/** A gig worker's row on the board (T1300): the BOOKING staff id and the public card name ("Sofía T."). */
+export interface GigWorker {
+  id: string;
+  label: string;
+}
+
+/**
+ * Gig workers with a shift this week (T1300). An accepted gig puts the shift on the worker's BOOKING staff_ref,
+ * which Workforce never lists as staff, so any assigned shift whose staffId is not in `staff` belongs to one. The
+ * name is the shift's staffName (the public card name Marketplace sent when booking); `unknownName` if missing.
+ * Only shifts that start on one of `days` (restaurant-local) count, like the grid's cells. Sorted by name.
+ */
+export function gigWorkers(
+  shifts: readonly Pick<ShiftDto, 'staffId' | 'staffName' | 'startAt'>[],
+  staffIds: readonly string[],
+  days: readonly string[],
+  unknownName: string,
+): GigWorker[] {
+  const roster = new Set(staffIds);
+  const week = new Set(days);
+  const names = new Map<string, string>();
+  for (const s of shifts) {
+    if (s.staffId === null || roster.has(s.staffId) || !week.has(localDayKey(s.startAt))) continue;
+    if (!names.has(s.staffId) || (s.staffName && names.get(s.staffId) === unknownName)) {
+      names.set(s.staffId, s.staffName || unknownName);
+    }
+  }
+  return [...names]
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 /** Replaces the shift with the same id, or appends it. Returns a new array. */
 export function upsertShift(list: readonly ShiftDto[], dto: ShiftDto): ShiftDto[] {
   const index = list.findIndex((s) => s.id === dto.id);

@@ -69,6 +69,27 @@ describe('week model', () => {
     expect(rows[1]).toMatchObject({ label: 'Ana Rivera', short: 'Ana R.', role: 'Mesero/a' });
   });
 
+  it('T1300: puts gig workers after the roster, flagged, with short names unique across both lists', () => {
+    const gigs: SchedulerResource[] = [{ id: 'g-sofia', label: 'Sofía T.', group: 'Mesero/a' }, { id: 'g-ana', label: 'Ana Rosado' }];
+    const rows = weekRows(people, gigs);
+    expect(rows.map((r) => r.id)).toEqual([OPEN_ROW, 'ana', 'luis', 'luisa', 'cher', 'g-sofia', 'g-ana']);
+    expect(rows.filter((r) => r.gig).map((r) => r.id)).toEqual(['g-sofia', 'g-ana']);
+    expect(rows[5]).toMatchObject({ label: 'Sofía T.', short: 'Sofía T.', role: 'Mesero/a', gig: true });
+    // "Ana R." would be ambiguous between Ana Rivera (roster) and Ana Rosado (gig): both keep the full name.
+    expect(rows.find((r) => r.id === 'ana')!.short).toBe('Ana Rivera');
+    expect(rows.find((r) => r.id === 'g-ana')!.short).toBe('Ana Rosado');
+  });
+
+  it('T1300: a GIG shift of a non-roster worker lands in their row; no gig rows when none are given', () => {
+    const gigs: SchedulerResource[] = [{ id: 'g-sofia', label: 'Sofía T.' }];
+    const dates = weekDates('2026-12-07');
+    const gigShift = { ...shift('gig', 'g-sofia', '2026-12-10T21:15:00Z', '2026-12-11T02:00:00Z'), tone: 'gig' as const };
+    const cells = weekCells([gigShift], weekRows(people, gigs), dates, TZ);
+    expect(cells.get('g-sofia')![3]!.map((s) => s.id)).toEqual(['gig']);
+    expect(weekRows(people).some((r) => r.gig)).toBe(false);
+    expect(weekRows(people, []).some((r) => r.gig)).toBe(false);
+  });
+
   it('files each shift under the local day it starts, sorted, and drops shifts outside the week or rows', () => {
     const rows = weekRows(people);
     const dates = weekDates('2026-12-07');

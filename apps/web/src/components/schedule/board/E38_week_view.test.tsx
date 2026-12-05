@@ -2,7 +2,7 @@
 // T1203: the owner board with the real scheduler-ui week grid (team-by-day), the toolbar and the shift editor.
 // Server Actions are mocked; everything else is real.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PositionDto, ShiftDto, StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
@@ -236,5 +236,60 @@ describe('Owner schedule board: week view (T1203)', () => {
     expect(actions.createShift).toHaveBeenCalledWith(
       expect.objectContaining({ resourceId: 'p2', start: '2026-12-12T02:00:00.000Z', end: '2026-12-12T06:00:00.000Z' }),
     );
+  });
+
+  describe('gig workers (T1300)', () => {
+    // An accepted gig: the shift sits on the worker's BOOKING staff_ref, which is not in the staff list.
+    const gig = dto({
+      id: 'gig1',
+      staffId: 'g-sofia',
+      userId: 'u9',
+      staffName: 'Sofía T.',
+      source: 'GIG',
+      hourlyRateCents: 1500,
+      startAt: '2026-12-10T21:15:00.000Z', // Thu 5:15 p.m.
+      endAt: '2026-12-11T02:00:00.000Z', // 10 p.m.
+    });
+
+    it('shows the gig shift in a "Gigs" row below the roster, counted in the day and person totals', () => {
+      renderBoard([...shifts, gig]);
+      const headers = within(weekGrid()).getAllByRole('rowheader').map((h) => h.getAttribute('title') ?? h.textContent);
+      expect(headers).toEqual(['Sin asignar', 'Luis Cruz', 'Ana Rivera', 'Gigs', 'Sofía T. · Mesero/a, 4 h 45 min']);
+      const sofia = rowOf(/Sofía T\./);
+      expect(within(sofia).getByRole('button', { name: /Sofía T\., jue 10, Confirmado/ })).toBeInTheDocument();
+      // Thursday: the open 4–9 p.m. shift (5 h) plus the gig (4 h 45 min).
+      expect(within(weekGrid()).getByRole('columnheader', { name: /Jue 10/ })).toHaveTextContent('9 h 45 min');
+      expect(within(sofia).queryByRole('button', { name: /^Nuevo turno/ })).toBeNull();
+    });
+
+    it('has no "Gigs" group in a week without gig shifts', () => {
+      renderBoard();
+      expect(within(weekGrid()).queryByRole('rowheader', { name: 'Gigs' })).toBeNull();
+    });
+
+    it('opens the gig shift in the editor with the worker named, and lists them in a "Gigs" group of the timeline', async () => {
+      const user = userEvent.setup();
+      renderBoard([...shifts, gig]);
+      await user.click(within(rowOf(/Sofía T\./)).getByRole('button', { name: /Sofía T\., jue 10, Confirmado/ }));
+      const dialog = await screen.findByRole('dialog', { name: copy.editShiftTitle });
+      expect(within(dialog).getByLabelText(copy.assigneeLabel)).toHaveDisplayValue('Sofía T.');
+      await user.click(within(dialog).getAllByRole('button', { name: copy.closeDetails })[0]!);
+
+      await user.click(within(screen.getByRole('group', { name: copy.viewLabel })).getByRole('button', { name: copy.viewHours }));
+      const timeline = screen.getByRole('grid', { name: 'Horario de turnos' });
+      expect(within(timeline).getByRole('rowgroup', { name: 'Gigs' })).toHaveTextContent('Sofía T.');
+    });
+
+    it('refuses to move another shift onto a gig worker in the timeline, with a message', async () => {
+      const user = userEvent.setup();
+      window.localStorage.setItem(VIEW_STORAGE_KEY, 'hours');
+      renderBoard([...shifts, gig]);
+      const timeline = await screen.findByRole('grid', { name: 'Horario de turnos' });
+      // Ana is the last roster row, so ArrowDown would put her Monday shift on Sofía's row.
+      act(() => timeline.querySelector<HTMLElement>('[data-shift="s1"]')!.focus());
+      await user.keyboard('{ArrowDown}');
+      expect(await screen.findByRole('alert')).toHaveTextContent(copy.gigLocked);
+      expect(actions.moveShift).not.toHaveBeenCalled();
+    });
   });
 });

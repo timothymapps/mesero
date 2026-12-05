@@ -48,6 +48,11 @@ export interface WeekRow {
   short: string;
   /** Position shown after the name ("Mesero/a"), from the resource's group. */
   role?: string;
+  /**
+   * Gig worker (T1300): booked from the marketplace, not on the roster. Listed in the "Gigs" group below the roster;
+   * their row only shows the shifts they accepted, so it has no add buttons.
+   */
+  gig?: boolean;
 }
 
 /**
@@ -68,12 +73,17 @@ export function shortNames(resources: readonly SchedulerResource[]): Map<string,
   }));
 }
 
-/** Rows top to bottom: "Sin asignar" first (open shifts are what the owner must fill), then people in host order. */
-export function weekRows(resources: readonly SchedulerResource[]): WeekRow[] {
-  const shorts = shortNames(resources);
+/**
+ * Rows top to bottom: "Sin asignar" first (open shifts are what the owner must fill), then people in host order,
+ * then the gig workers (T1300) in host order. Short names are unique across both lists.
+ */
+export function weekRows(resources: readonly SchedulerResource[], gigs: readonly SchedulerResource[] = []): WeekRow[] {
+  const shorts = shortNames([...resources, ...gigs]);
+  const row = (r: SchedulerResource) => ({ id: r.id, label: r.label, short: shorts.get(r.id) ?? r.label, role: r.group });
   return [
     { id: OPEN_ROW, label: WEEK_STRINGS.unassigned, short: WEEK_STRINGS.unassigned },
-    ...resources.map((r) => ({ id: r.id, label: r.label, short: shorts.get(r.id) ?? r.label, role: r.group })),
+    ...resources.map(row),
+    ...gigs.map((r) => ({ ...row(r), gig: true })),
   ];
 }
 

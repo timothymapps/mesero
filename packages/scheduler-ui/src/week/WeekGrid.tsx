@@ -1,6 +1,8 @@
 // Team-by-day week view (T1203). Rows: "Sin asignar" (open shifts) then one per person ("Ana R. · Mesero/a");
 // columns: the seven days, today highlighted. Each cell lists shift cards (time range, role when it differs from the
-// row's, then a text status pill) and ends with an "add" button.
+// row's, then a text status pill) and ends with an "add" button. Below the roster, a "Gigs" group (T1300) lists the
+// marketplace workers booked this week; their cells end with a locked stop instead of "add" (a gig worker only
+// works the shift they accepted), so every cell still has one stop for the keyboard.
 //
 // Keyboard: one tab stop for the whole grid (roving tabindex, ARIA grid pattern). Arrows move between cards and add
 // buttons (see model.ts moveStop), Home/End and Ctrl+Home/End jump. Cards and add buttons are native buttons, so
@@ -34,6 +36,11 @@ export interface WeekGridProps {
   today?: string;
   /** People, in display order. `group` is the position shown after the name. */
   resources: SchedulerResource[];
+  /**
+   * Gig workers with a shift this week (T1300), in display order: not on the roster, shown in a "Gigs" group below
+   * it. Omitted or empty: no group.
+   */
+  gigs?: SchedulerResource[];
   shifts: SchedulerShift[];
   /** Text status for a shift's pill. Defaults to one derived from the tone. */
   statusOf?(s: SchedulerShift): WeekStatus | null;
@@ -50,14 +57,15 @@ export interface WeekGridProps {
 const stopKey = (s: Stop) => `${s.row}:${s.col}:${s.idx}`;
 
 export function WeekGrid(props: WeekGridProps) {
-  const { timezone, date, today, resources, shifts, selectedId, onSelect, onCreate, busy = false } = props;
+  const { timezone, date, today, resources, gigs, shifts, selectedId, onSelect, onCreate, busy = false } = props;
   const statusOf = props.statusOf ?? ((s: SchedulerShift) => statusFromTone(s.tone));
 
   const dates = useMemo(() => weekDates(date), [date]);
-  const rows = useMemo(() => weekRows(resources), [resources]);
+  const rows = useMemo(() => weekRows(resources, gigs), [resources, gigs]);
   const cells = useMemo(() => weekCells(shifts, rows, dates, timezone), [shifts, rows, dates, timezone]);
   const todayIndex = today ? dates.indexOf(today) : -1;
   const helpId = useId();
+  const gigsId = useId();
 
   const stopsIn = (row: number, col: number) => (cells.get(rows[row]!.id)?.[col]?.length ?? 0) + 1;
 
@@ -80,6 +88,66 @@ export function WeekGrid(props: WeekGridProps) {
     const next = moveStop({ row, col, idx }, key, { rows: rows.length, cols: dates.length }, stopsIn);
     setActive(next);
     event.currentTarget.querySelector<HTMLElement>(`[data-stop="${stopKey(next)}"]`)?.focus();
+  }
+
+  function renderRow(row: WeekRow, r: number) {
+    const rowClass = row.id === OPEN_ROW ? 'msu-week-open' : row.gig ? 'msu-week-gig' : undefined;
+    return (
+      <tr key={row.id} data-row={row.id} className={rowClass}>
+        <RowHeader row={row} total={row.id === OPEN_ROW ? undefined : props.resourceTotals?.[row.id]} />
+        {dates.map((d, c) => {
+          const list = cells.get(row.id)?.[c] ?? [];
+          const day = `${weekdayLabel(d)} ${Number(d.slice(8))}`;
+          const last = `${r}:${c}:${list.length}`;
+          return (
+            <td key={d} className={c === todayIndex ? 'msu-week-cell msu-week-today' : 'msu-week-cell'} data-date={d}>
+              {list.map((s, i) => (
+                <ShiftCard
+                  key={s.id}
+                  shift={s}
+                  stop={`${r}:${c}:${i}`}
+                  tabbable={tabKey === `${r}:${c}:${i}`}
+                  row={row}
+                  day={day}
+                  timezone={timezone}
+                  status={statusOf(s)}
+                  selected={selectedId === s.id}
+                  onSelect={onSelect}
+                  onFocusStop={() => setActive({ row: r, col: c, idx: i })}
+                />
+              ))}
+              {row.gig ? (
+                // Keeps the cell's keyboard stop; nothing to create here (the server refuses new shifts for gigs).
+                <button
+                  type="button"
+                  className={list.length ? 'msu-week-add msu-week-locked' : 'msu-week-add msu-week-add-empty msu-week-locked'}
+                  data-stop={last}
+                  tabIndex={tabKey === last ? 0 : -1}
+                  aria-label={WEEK_STRINGS.gigLockedLabel(row.label, day)}
+                  aria-disabled="true"
+                  onFocus={() => setActive({ row: r, col: c, idx: list.length })}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={list.length ? 'msu-week-add' : 'msu-week-add msu-week-add-empty'}
+                  data-stop={last}
+                  tabIndex={tabKey === last ? 0 : -1}
+                  aria-label={WEEK_STRINGS.addLabel(row.label, day)}
+                  aria-disabled={busy ? 'true' : undefined}
+                  onFocus={() => setActive({ row: r, col: c, idx: list.length })}
+                  onClick={() => {
+                    if (!busy) onCreate({ resourceId: row.id === OPEN_ROW ? null : row.id, date: d });
+                  }}
+                >
+                  <span aria-hidden="true">+</span>
+                </button>
+              )}
+            </td>
+          );
+        })}
+      </tr>
+    );
   }
 
   return (
@@ -106,50 +174,17 @@ export function WeekGrid(props: WeekGridProps) {
               ))}
             </tr>
           </thead>
-          <tbody>
-            {rows.map((row, r) => (
-              <tr key={row.id} data-row={row.id} className={row.id === OPEN_ROW ? 'msu-week-open' : undefined}>
-                <RowHeader row={row} total={row.id === OPEN_ROW ? undefined : props.resourceTotals?.[row.id]} />
-                {dates.map((d, c) => {
-                  const list = cells.get(row.id)?.[c] ?? [];
-                  const day = `${weekdayLabel(d)} ${Number(d.slice(8))}`;
-                  return (
-                    <td key={d} className={c === todayIndex ? 'msu-week-cell msu-week-today' : 'msu-week-cell'} data-date={d}>
-                      {list.map((s, i) => (
-                        <ShiftCard
-                          key={s.id}
-                          shift={s}
-                          stop={`${r}:${c}:${i}`}
-                          tabbable={tabKey === `${r}:${c}:${i}`}
-                          row={row}
-                          day={day}
-                          timezone={timezone}
-                          status={statusOf(s)}
-                          selected={selectedId === s.id}
-                          onSelect={onSelect}
-                          onFocusStop={() => setActive({ row: r, col: c, idx: i })}
-                        />
-                      ))}
-                      <button
-                        type="button"
-                        className={list.length ? 'msu-week-add' : 'msu-week-add msu-week-add-empty'}
-                        data-stop={`${r}:${c}:${list.length}`}
-                        tabIndex={tabKey === `${r}:${c}:${list.length}` ? 0 : -1}
-                        aria-label={WEEK_STRINGS.addLabel(row.label, day)}
-                        aria-disabled={busy ? 'true' : undefined}
-                        onFocus={() => setActive({ row: r, col: c, idx: list.length })}
-                        onClick={() => {
-                          if (!busy) onCreate({ resourceId: row.id === OPEN_ROW ? null : row.id, date: d });
-                        }}
-                      >
-                        <span aria-hidden="true">+</span>
-                      </button>
-                    </td>
-                  );
-                })}
+          <tbody>{rows.map((row, r) => (row.gig ? null : renderRow(row, r)))}</tbody>
+          {rows.some((row) => row.gig) ? (
+            <tbody aria-labelledby={gigsId} className="msu-week-gigs">
+              <tr className="msu-week-group">
+                <th id={gigsId} scope="rowgroup" colSpan={dates.length + 1}>
+                  {WEEK_STRINGS.gigs}
+                </th>
               </tr>
-            ))}
-          </tbody>
+              {rows.map((row, r) => (row.gig ? renderRow(row, r) : null))}
+            </tbody>
+          ) : null}
         </table>
       </div>
     </div>

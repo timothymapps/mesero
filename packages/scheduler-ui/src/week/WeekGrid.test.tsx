@@ -233,3 +233,55 @@ describe('WeekGrid (team-by-day week view)', () => {
     expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });
 });
+
+describe('WeekGrid: gig workers (T1300)', () => {
+  const gigs: SchedulerResource[] = [{ id: 'g-sofia', label: 'Sofía T.', group: 'Mesero/a' }];
+  const gigShift = s('gig-thu', 'g-sofia', '2026-12-10T21:15:00Z', '2026-12-11T02:00:00Z', { tone: 'gig', meta: { status: 'ASSIGNED', source: 'GIG' } });
+
+  it('adds a "Gigs" group below the roster with one row per gig worker and their shift', () => {
+    setup({ gigs, shifts: [...shifts, gigShift], resourceTotals: { ana: '11 h', 'g-sofia': '4 h 45 min' } });
+    const groups = grid().querySelectorAll('tbody');
+    expect(groups).toHaveLength(2);
+    expect(groups[1]).toHaveAccessibleName('Gigs');
+    const rowHeaders = within(grid()).getAllByRole('rowheader').map((h) => h.textContent);
+    expect(rowHeaders.slice(-2)).toEqual(['Gigs', 'Sofía T. · Mesero/a, 4 h 45 min']);
+    const sofia = rowOf(/Sofía T\./);
+    expect(sofia).toHaveClass('msu-week-gig');
+    const card = within(sofia).getByRole('button', { name: /Sofía T\., jue 10, Confirmado/ });
+    expect(card.closest('td')).toHaveAttribute('data-date', '2026-12-10');
+  });
+
+  it('has no "Gigs" group when the week has no gig workers', () => {
+    setup();
+    expect(grid().querySelectorAll('tbody')).toHaveLength(1);
+    expect(within(grid()).queryByRole('rowheader', { name: 'Gigs' })).toBeNull();
+  });
+
+  it('gig cells have no add button, only a locked stop that keeps the keyboard walk going', async () => {
+    const { user, onCreate, onSelect } = setup({ gigs, shifts: [...shifts, gigShift], today: '2026-12-10' });
+    const sofia = rowOf(/Sofía T\./);
+    expect(within(sofia).queryByRole('button', { name: /^Nuevo turno/ })).toBeNull();
+    const locked = within(sofia).getByRole('button', { name: 'Sofía T., jue 10: solo trabaja el turno de gig que aceptó' });
+    expect(locked).toHaveAttribute('aria-disabled', 'true');
+    await user.click(locked);
+    expect(onCreate).not.toHaveBeenCalled();
+
+    // From María's Thursday add button, down reaches Sofía's gig card, then her locked stop; up goes back.
+    within(rowOf(/María Soto/)).getByRole('button', { name: 'Nuevo turno: María Soto, jue 10' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toHaveAccessibleName(/Sofía T\., jue 10, Confirmado/);
+    await user.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledWith('gig-thu');
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(locked);
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(document.activeElement).toHaveAccessibleName('Nuevo turno: María Soto, jue 10');
+    expect(grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it('has no axe violations with the Gigs group', async () => {
+    const { container } = setup({ gigs, shifts: [...shifts, gigShift] });
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+    expect(result.violations).toEqual([]);
+  });
+});

@@ -67,6 +67,9 @@ export const WEEK_STRINGS = {
     'Inicio y Fin van al primer y último día de la fila; Control más Inicio o Fin, al principio o al final del horario. ' +
     'Intro en un turno lo abre para editarlo; Intro en el botón de agregar crea un turno para esa persona y ese día.',
   addLabel: (who: string, day: string) => `Nuevo turno: ${who}, ${day}`,
+  // Gig workers booked from the marketplace (T1300): their own group, no new shifts from the grid.
+  gigs: 'Gigs',
+  gigLockedLabel: (who: string, day: string) => `${who}, ${day}: solo trabaja el turno de gig que aceptó`,
   cardLabel: (parts: readonly string[]) => parts.filter(Boolean).join(', '),
   status: {
     open: 'Abierto',

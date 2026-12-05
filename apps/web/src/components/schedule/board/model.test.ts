@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShiftDto } from '@mesero/contracts';
-import { defaultPositionId, deriveGroups, dayTotals, resourceTotals, upsertShift, type BoardShift } from './model';
+import { defaultPositionId, deriveGroups, dayTotals, gigWorkers, resourceTotals, upsertShift, type BoardShift } from './model';
 
 function shift(overrides: Partial<BoardShift> & { id: string }): BoardShift {
   return {
@@ -92,5 +92,33 @@ describe('upsertShift', () => {
       ['b', 1],
     ]);
     expect(upsertShift([a], b).map((s) => s.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('gigWorkers (T1300)', () => {
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  const s = (staffId: string | null, staffName: string | null, startAt = '2026-12-10T21:15:00.000Z') => ({ staffId, staffName, startAt });
+
+  it('lists people with a shift this week who are not staff, by their public card name, sorted', () => {
+    const list = gigWorkers(
+      [s('p1', 'Ana Rivera'), s('g2', 'Sofía T.'), s('g1', 'Carlos M.'), s('g2', 'Sofía T.', '2026-12-11T21:00:00.000Z'), s(null, null)],
+      ['p1'],
+      days,
+      'Persona sin nombre',
+    );
+    expect(list).toEqual([
+      { id: 'g1', label: 'Carlos M.' },
+      { id: 'g2', label: 'Sofía T.' },
+    ]);
+  });
+
+  it('is empty when every assigned shift belongs to staff, and ignores shifts that start outside the week', () => {
+    expect(gigWorkers([s('p1', 'Ana Rivera'), s(null, null)], ['p1'], days, '?')).toEqual([]);
+    expect(gigWorkers([s('g1', 'Sofía T.', '2026-12-07T02:00:00.000Z')], [], days, '?')).toEqual([]); // Sun 6 local
+  });
+
+  it('falls back to the unknown name only when no shift carries one', () => {
+    expect(gigWorkers([s('g1', null)], [], days, 'Persona sin nombre')).toEqual([{ id: 'g1', label: 'Persona sin nombre' }]);
+    expect(gigWorkers([s('g1', null), s('g1', 'Sofía T.')], [], days, 'Persona sin nombre')).toEqual([{ id: 'g1', label: 'Sofía T.' }]);
   });
 });
