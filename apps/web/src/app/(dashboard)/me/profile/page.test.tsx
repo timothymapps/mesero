@@ -7,7 +7,10 @@ import { esPR } from '@mesero/ui/i18n';
 const m = vi.hoisted(() => ({
   loadMyProfile: vi.fn(),
   googlePhotoOf: vi.fn(),
+  readPayoutSetup: vi.fn(),
 }));
+
+vi.mock('server/payouts/status', () => ({ readPayoutSetup: m.readPayoutSetup }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('lib/session', () => ({
@@ -54,10 +57,47 @@ async function renderPage() {
   render(await MyProfilePage());
 }
 
+describe('Mi perfil payouts note (T1403)', () => {
+  beforeEach(() => {
+    m.loadMyProfile.mockReset().mockResolvedValue({ ok: true, data: SAVED });
+    m.googlePhotoOf.mockReset().mockResolvedValue(null);
+    m.readPayoutSetup.mockReset().mockResolvedValue('active');
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it.each(['none', 'pending'] as const)('shows the note and a Pagos link when payouts are %s', async (setup) => {
+    m.readPayoutSetup.mockResolvedValue(setup);
+
+    await renderPage();
+
+    expect(m.readPayoutSetup).toHaveBeenCalledWith('w1');
+    expect(screen.getByText(P.payoutsNote)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configurar pagos' })).toHaveAttribute('href', '/me/payouts');
+  });
+
+  it('shows no note when payouts are active', async () => {
+    await renderPage();
+
+    expect(screen.queryByText(P.payoutsNote)).not.toBeInTheDocument();
+  });
+
+  it('shows no note when the payments service is unavailable', async () => {
+    m.readPayoutSetup.mockResolvedValue('unavailable');
+
+    await renderPage();
+
+    expect(screen.queryByText(P.payoutsNote)).not.toBeInTheDocument();
+  });
+});
+
 describe('Mi perfil photo', () => {
   beforeEach(() => {
     m.loadMyProfile.mockReset().mockResolvedValue({ ok: true, data: SAVED });
     m.googlePhotoOf.mockReset().mockResolvedValue(null);
+    m.readPayoutSetup.mockReset().mockResolvedValue('active');
   });
 
   afterEach(() => {

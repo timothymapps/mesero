@@ -40,6 +40,16 @@ export function shiftTone(s: ShiftDto, conflictReason?: string): SchedulerTone {
 export interface ToSchedulerShiftOptions {
   /** Host-supplied reasons, keyed by shift id. A reason makes the shift a 'conflict' and is kept in meta. */
   conflictReasons?: Record<string, string>;
+  /**
+   * The restaurant's position names, keyed by positionId. A custom position (code OTHER, e.g. "Barista") shows its
+   * own name; standard positions keep their code label, which the role filter and the row groups also use.
+   */
+  positionNames?: Readonly<Record<string, string>>;
+}
+
+/** The label a position shows on the board: a custom position's own name, else the standard code label (T1401). */
+export function positionLabel(code: ShiftDto['positionCode'], name: string | undefined): string {
+  return code === 'OTHER' && name ? name : POSITION_LABELS[code];
 }
 
 export function toSchedulerShift(s: ShiftDto, opts: ToSchedulerShiftOptions = {}): SchedulerShift {
@@ -56,7 +66,7 @@ export function toSchedulerShift(s: ShiftDto, opts: ToSchedulerShiftOptions = {}
     resourceId: s.staffId,
     start: s.startAt,
     end: s.endAt,
-    label: POSITION_LABELS[s.positionCode],
+    label: positionLabel(s.positionCode, opts.positionNames?.[s.positionId]),
     tone: shiftTone(s, reason),
     readOnly: s.status === 'CANCELLED',
     version: s.version,

@@ -23,12 +23,12 @@ import {
   type SchedulerShift,
   type WeekStatus,
 } from '@mesero/scheduler-ui';
-import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
+import { SHIFT_STATUS_LABELS, type PositionDto, type ShiftDto, type StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { pillStatusForShift } from 'components/common/StatusPill';
-import { toSchedulerResources, toSchedulerShift, type MoveInput, type ResizeInput } from 'components/schedule/adapter';
+import { positionLabel, toSchedulerResources, toSchedulerShift, type MoveInput, type ResizeInput } from 'components/schedule/adapter';
 import { localClock, localDayKey, mondayOf, RESTAURANT_TZ, weekBounds } from 'components/schedule/gaps/zone';
 import {
   cancelShift,
@@ -148,10 +148,14 @@ export function ScheduleBoard({
     () => gigList.map((g) => ({ id: g.id, label: g.label, group: groups.get(g.id) })),
     [gigList, groups],
   );
-  const schedulerShifts = useMemo<SchedulerShift[]>(() => shifts.map((s) => toSchedulerShift(s)), [shifts]);
+  const positionNames = useMemo(() => Object.fromEntries(positions.map((p) => [p.id, p.name])), [positions]);
+  const schedulerShifts = useMemo<SchedulerShift[]>(
+    () => shifts.map((s) => toSchedulerShift(s, { positionNames })),
+    [shifts, positionNames],
+  );
   const byId = useMemo(() => new Map(shifts.map((s) => [s.id, s] as const)), [shifts]);
   const roles = useMemo(() => {
-    const labels = new Set(positions.map((p) => POSITION_LABELS[p.code]));
+    const labels = new Set(positions.map((p) => positionLabel(p.code, p.name)));
     for (const g of groups.values()) if (g !== copy.noPosition) labels.add(g);
     return [...labels].sort((a, b) => a.localeCompare(b, 'es'));
   }, [positions, groups]);
@@ -190,7 +194,7 @@ export function ScheduleBoard({
 
   /** Default position for a new shift: the filtered role's, else what the person usually works, else the first. */
   const positionFor = (resourceId: string | null) =>
-    (role ? positions.find((p) => POSITION_LABELS[p.code] === role)?.id : undefined) ??
+    (role ? positions.find((p) => positionLabel(p.code, p.name) === role)?.id : undefined) ??
     (resourceId ? defaultPositionId(shifts, resourceId) : null) ??
     positions[0]?.id ??
     '';

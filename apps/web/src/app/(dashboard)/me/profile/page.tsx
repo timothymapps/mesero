@@ -4,7 +4,9 @@ import { PhotoSection } from 'components/me/profile/PhotoSection';
 import { ProfileForm } from 'components/me/profile/ProfileForm';
 import { loadMyProfile } from 'components/me/profile/actions';
 import { googlePhotoOf } from 'components/me/profile/google-photo';
+import Link from 'next/link';
 import { requireUser } from 'lib/session';
+import { readPayoutSetup } from 'server/payouts/status';
 import { blobStore } from 'server/uploads';
 
 export const metadata = { title: esPR.me.profile.title };
@@ -22,10 +24,21 @@ export default async function MyProfilePage() {
   const suggested = suggestedNames(user.name ?? '');
   // The Google option needs a saved profile (the action refuses without one), so the lookup only runs then.
   const googlePhotoAvailable = result.ok && result.data !== null && (await googlePhotoOf(user.id)) !== null;
+  // Applying and accepting need payouts (T1403): a note here while they are not set up. An outage shows no note.
+  const payouts = result.ok ? await readPayoutSetup(user.id) : 'active';
+  const payoutsMissing = payouts === 'none' || payouts === 'pending';
 
   return (
     <section className="flex flex-col gap-8">
       <PageHeader title={esPR.me.profile.title} subtitle={esPR.me.profile.subtitle} />
+      {payoutsMissing ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 p-4 text-sm text-gray-700">
+          <span>{esPR.me.profile.payoutsNote}</span>
+          <Link href="/me/payouts" className="font-semibold text-primary underline underline-offset-4">
+            {esPR.payouts.setup}
+          </Link>
+        </p>
+      ) : null}
       {result.ok ? (
         <>
           <PhotoSection
