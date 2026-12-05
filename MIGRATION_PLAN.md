@@ -1102,6 +1102,65 @@ they serve, workers pick what they have experience with (up to 5 each).
 
 **Done when:** owners and workers can open "Ver detalles" from any card, browse photos and the menu, see the cuisines, and move through the list without losing their place.
 
+
+## M18 — Publish the whole system: production, no demo keys (2026-12-05)
+
+Owner goal: merge `migration/main` into `main` and have every service deployable and running on real accounts, so
+demos no longer depend on localhost. Two hosted environments:
+
+- **Staging** (`staging.<domain>`, Vercel Preview + a Neon staging branch): Stripe **test** mode, real Google sign-in
+  and real SMS, demo accounts allowed. Demos run here.
+- **Production** (`<domain>`): real accounts only, no demo data, no test or console providers. Stripe **live** keys
+  only after the G6 sign-off (`docs/go-live.md`); until then production runs with payouts off (see T1804).
+
+The existing checklist `docs/go-live.md` stays the source for the human items; these cards do the engineering and
+track the rest. Secrets are always pasted by the owner into Vercel/GitHub; Claude never handles their values.
+
+### T1800 · OPUS · Production guards: refuse demo and test settings in production
+- **Depends on:** —
+- **Files:** `packages/env/src/**`, every app's env schema, `apps/web/src/app/dev/**`, `apps/*/src/lib/**` (providers), `scripts/demo/**`, `docs/env.md`
+- **Steps:** when `VERCEL_ENV=production`, startup fails with a clear message if: `SMS_PROVIDER=console`, `EVENT_BUS` is the local relay, a Stripe key is `sk_test_`/`pk_test_` while `STRIPE_LIVE_MODE_ALLOWED=true` (or a live key without it, as today), Google OAuth uses a localhost redirect, `IMAGE_URL_HOSTS` contains localhost, `BLOB_READ_WRITE_TOKEN` is missing, or any `*_DEV_*`/demo flag is set. `/dev/*` pages and dev-only routes return 404 in production. Demo scripts already refuse non-local databases; add the same check to any script that writes data. Staging (`VERCEL_ENV=preview`) allows test keys and demo accounts.
+- **Verify:** env tests per rule (production refuses, preview allows), `/dev` 404 test, `UPDATE_ENV_DOC=1` regenerates `docs/env.md` with the production rules.
+
+### T1801 · OPUS · Image hosting for hosted environments (Blob stores)
+- **Depends on:** —
+- **Files:** `scripts/brand/{hero-images.mjs,upload-blob.mjs}` (new upload script), `apps/web/src/components/home/Hero.tsx`, `apps/web/next.config.*`, `packages/env/**` (`BRAND_ASSET_BASE_URL`), `docs/deploy.md`
+- **Steps:**
+  1. **User uploads** (photos, logos, M17 galleries/menus): one **private** Blob store per environment (staging, production), never the local/demo store. Document creating them and setting `BLOB_READ_WRITE_TOKEN` and `IMAGE_URL_HOSTS` on web and marketplace.
+  2. **Brand images** (owner decision 2026-12-05: served from Blob): a **public** Blob store for brand art. `upload-blob.mjs` uploads the generated hero set (and any future landing art from `future design/`, only images the app uses; mockups stay out) under stable, content-hashed names, idempotent, and prints the base URL. The hero reads `BRAND_ASSET_BASE_URL` (falls back to `/brand` locally), adds `<link rel="preconnect">` to the Blob host and keeps the preload, so the extra origin costs as little as possible.
+  3. The landing page stays statically prerendered (○ in `next build`); a check in CI fails if `/` becomes dynamic.
+- **Verify:** upload script dry-run lists files and hashes; hero test (env base URL vs local fallback, preconnect present); build check for static `/`; a Lighthouse run on staging recorded in `docs/deploy.md`.
+
+### T1802 · HAIKU · Clean data: no demo data in staging-only paths or production
+- **Depends on:** —
+- **Files:** `scripts/demo/**`, `apps/*/prisma/migrations/**` (reference data only), `scripts/prod/bootstrap.mjs` (new), `apps/web/public/demo/**`
+- **Steps:** production gets only reference data from migrations (nav links, position catalog). Demo accounts, faces and seeds stay demo/staging-only: `public/demo/*` moves to a path served only outside production (or to the staging Blob store). `scripts/prod/bootstrap.mjs` creates the first platform admin from the owner's own sign-in (no hardcoded identity) and runs the pending "production owner backfill" item. Refuses to run against anything but the URL passed explicitly, with a dry run by default.
+- **Verify:** production build has no `/demo` assets; bootstrap dry-run output; demo scripts still refuse non-local URLs.
+
+### T1803 · OPUS · Provision staging and production (with the owner)
+- **Depends on:** T1800 (guards catch mistakes while provisioning)
+- **Files:** `docs/deploy.md`, `docs/go-live.md` §4, `packages/deploy-config/**`, `scripts/prod/check.mjs` (new), `.github/workflows/release.yml`
+- **Steps:** work through `docs/go-live.md` §4 together, staging first, then production:
+  - **Claude (with approval per step, via Vercel/Neon/GitHub tooling, no secret values):** six Vercel projects and domains, env var *names* per `docs/env.md` checked present, Neon branches with service roles **only via `infra/sql`**, GitHub Environments `staging`/`production` with `MIGRATE_URL_<APP>` placeholders, QStash topics/URLs, cron schedules, WAF rules, webhook URLs listed for Stripe.
+  - **Owner:** paste every secret (Google OAuth client per domain, Twilio Verify + Messaging, VAPID, QStash keys, Stripe keys and webhook secrets, Blob tokens, service-auth keys), domain DNS, Twilio sender registration.
+  - `scripts/prod/check.mjs <env>`: calls each service's health route, checks service-to-service auth, event delivery (QStash round trip), Blob read/write, and lists missing env names. No secrets printed.
+- **Verify:** `check.mjs staging` and `check.mjs production` all green; recorded in `docs/deploy.md`.
+
+### T1804 · OPUS · Human gates and launch switches (tracked, not coded)
+- **Depends on:** —
+- **Files:** `docs/go-live.md`
+- **Steps:** owner items, each checked off with a date: G1 credential rotation (Google secret, old Stripe keys, Mobiscroll token, history purge decision); G4 Terms/Privacy approval; G5 worker classification counsel; **G6 payouts counsel + Stripe live activation** (Connect Express, business profile, public business name); Twilio A2P/toll-free registration; support email, status page. Until G6, production runs with `STRIPE_LIVE_MODE_ALLOWED=false` and payouts/charges disabled behind a flag ("Pagos llegan pronto"), so it carries no test keys. Launch switches per §6.
+- **Verify:** `docs/go-live.md` fully checked with dates; Claude reports what is still open before T1805.
+
+### T1805 · OPUS · Merge to main and release
+- **Depends on:** T1800–T1803; T1804 for the payment switches
+- **Files:** —, `.github/workflows/release.yml`, `docs/deploy.md`
+- **Steps:** open the PR `migration/main` → `main` (owner merges). CI green incl. Appendix E and every `next build`. Release workflow runs migrations on staging, then the staging deploy; **live runs on staging** (`docs/go-live.md` §5: Google sign-in, real SMS, push, Stripe test end to end, E22/E23, gate M6 walk-through) and a DEMO run on staging. Then production: migrations, deploy, `check.mjs production`, smoke test with the owner's own accounts, rollback plan written (previous deployment promote + migrations are backward compatible).
+- **Verify:** staging live runs recorded; production smoke test recorded; `main` = released commit.
+
+**Done when:** `main` is deployed to staging and production on real accounts, demos run on staging, and production
+has no demo data, test keys or console providers.
+
 ---
 
 # APPENDICES
