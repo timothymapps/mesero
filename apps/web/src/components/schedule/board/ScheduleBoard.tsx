@@ -14,6 +14,8 @@
 // and focus), says "Sin disponibilidad compartida" for people who never shared, and marks shifts that conflict with
 // availability, an approved day off or another commitment. Conflicts warn and never block; "Publicar semana" lists the
 // draft shifts with conflicts first.
+// Suggestions (T1601): the shift editor's "Sugeridos" ranks the active staff for the slot from the same week data plus
+// the staff's worker profiles; one click assigns through the editor's save.
 import '@mesero/scheduler-ui/styles.css';
 import {
   Agenda,
@@ -63,7 +65,7 @@ import {
   resizeShift,
   type CopyResult,
 } from './actions';
-import { suggestTimes, valuesFromShift, type EditorValues } from './editor';
+import { suggestTimes, valuesFromShift, type EditorValues, type StaffProfile, type SuggestionData } from './editor';
 import { dayTotals, defaultPositionId, deriveGroups, gigWorkers, resourceTotals, upsertShift } from './model';
 import { PublishConflictsDialog, type PublishConflict } from './PublishConflictsDialog';
 import type { ActionFailure, ActionResult } from './result';
@@ -84,6 +86,7 @@ const NOTE_LABELS = {
   busy: availabilityCopy.busy,
 };
 const NO_AVAILABILITY: BoardAvailability = { people: null, timeOff: [] };
+const NO_PROFILES: Readonly<Record<string, StaffProfile>> = {};
 /** localStorage key of the remembered view. Only 'week' | 'hours' is ever stored; nothing personal. */
 export const VIEW_STORAGE_KEY = 'mesero.schedule.view';
 
@@ -98,6 +101,13 @@ export interface ScheduleBoardProps {
    * availability shown, only overlaps between this board's shifts are marked. `incomplete` adds a notice.
    */
   availability?: BoardAvailability & { incomplete?: boolean };
+  /**
+   * Staff worker profiles keyed by staffId (T1601; server/schedule/staff-profiles): positions and scheduling
+   * preferences for the editor's "Sugeridos". Omitted or empty: suggestions rank without them.
+   */
+  profiles?: Readonly<Record<string, StaffProfile>>;
+  /** Cubrir turnos, linked from "Sugeridos" for a gig. Defaults to /fill-gaps/{restaurantId}. */
+  gigHref?: string;
   positions: PositionDto[];
   /** Where to create positions when there are none (the positions screen). Adds a link to the no-positions alert. */
   positionsHref?: string;
@@ -139,6 +149,8 @@ export function ScheduleBoard({
   initialShifts,
   staff,
   availability = NO_AVAILABILITY,
+  profiles = NO_PROFILES,
+  gigHref,
   positions,
   positionsHref,
   today: todayProp,
@@ -197,6 +209,11 @@ export function ScheduleBoard({
     [gigList, groups],
   );
   const positionNames = useMemo(() => Object.fromEntries(positions.map((p) => [p.id, p.name])), [positions]);
+  // "Sugeridos" (T1601) ranks from what the board already holds: no fetch per shift.
+  const suggestionData = useMemo<SuggestionData>(
+    () => ({ shifts, availability, profiles, weekStart }),
+    [shifts, availability, profiles, weekStart],
+  );
   const conflictReasons = useMemo(() => buildConflictReasons(shifts, availability, CONFLICT_LABELS), [shifts, availability]);
   const schedulerShifts = useMemo<SchedulerShift[]>(
     () => shifts.map((s) => toSchedulerShift(s, { positionNames, conflictReasons })),
@@ -616,6 +633,8 @@ export function ScheduleBoard({
           onSubmit={(values, range) => void submitEditor(values, range)}
           onCancelShift={editing ? () => void cancelFromEditor(editing.id) : undefined}
           onClose={closeEditor}
+          suggestions={suggestionData}
+          gigHref={gigHref ?? `/fill-gaps/${restaurantId}`}
         />
       ) : null}
     </section>

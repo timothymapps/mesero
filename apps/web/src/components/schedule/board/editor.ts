@@ -1,7 +1,12 @@
 // Pure logic of the shift editor (T1203): form values from a shift, suggested times for a new one, and the form back
-// to an instant range in the restaurant zone. No React, no server imports.
-import type { ShiftDto } from '@mesero/contracts';
-import { addDays, localClock, localDayKey, zonedIso } from '../gaps/zone';
+// to an instant range in the restaurant zone. Since T1601 also the suggested people ("Sugeridos") for the slot in the
+// form, ranked by @mesero/matching `rankStaff` from what the board already loaded. No React, no server imports.
+import type { PositionCode, PositionDto, ShiftDto, StaffDto, WorkerSchedulePrefsDto } from '@mesero/contracts';
+import { rankStaff, type StaffCandidate, type StaffReason } from '@mesero/matching';
+import { esPR } from '@mesero/ui/i18n';
+import type { BoardAvailability } from '../adapter';
+import { addDays, localClock, localDayKey, weekBounds, zonedIso } from '../gaps/zone';
+import { formatHours } from '../hours/format';
 
 export interface EditorValues {
   /** Restaurant-local day 'YYYY-MM-DD'. */
@@ -61,4 +66,110 @@ export function rangeOf(v: Pick<EditorValues, 'date' | 'start' | 'end'>): { star
   const length = Date.parse(end) - Date.parse(start);
   if (!(length > 0) || length > DAY_MS) return null;
   return { start, end };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Suggested people (T1601)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What the suggestions use from a staff member's worker profile (server/schedule/staff-profiles). */
+export interface StaffProfile {
+  positions: readonly PositionCode[];
+  /** null for a Marketplace that predates T1601. */
+  schedule: WorkerSchedulePrefsDto | null;
+}
+
+/** Everything the board already holds for its week; the editor never fetches. */
+export interface SuggestionData {
+  shifts: readonly ShiftDto[];
+  availability: BoardAvailability;
+  /** Keyed by staffId; people without a worker profile are absent. */
+  profiles: Readonly<Record<string, StaffProfile>>;
+  /** Monday of the board week, 'YYYY-MM-DD'. */
+  weekStart: string;
+}
+
+export type SuggestionTone = 'good' | 'warn' | 'info';
+
+export interface Suggestion {
+  staffId: string;
+  name: string;
+  /** es-PR text, in rankStaff's reason order. */
+  reasons: { text: string; tone: SuggestionTone }[];
+}
+
+const suggestionCopy = esPR.owner.schedule.suggestions;
+
+/**
+ * The es-PR text of one rankStaff reason. `availabilityKnown: false` (Calendar could not be read) drops "Sin
+ * disponibilidad compartida", which would not be true.
+ */
+export function reasonText(reason: StaffReason, availabilityKnown = true): { text: string; tone: SuggestionTone } | null {
+  switch (reason.kind) {
+    case 'available':
+      return { text: suggestionCopy.available, tone: 'good' };
+    case 'not_shared':
+      return availabilityKnown ? { text: suggestionCopy.notShared, tone: 'info' } : null;
+    case 'outside_availability':
+      return { text: suggestionCopy.outside, tone: 'warn' };
+    case 'hours_this_week':
+      return {
+        text: reason.minutes === 0 ? suggestionCopy.noHoursThisWeek : suggestionCopy.hoursThisWeek(formatHours(reason.minutes)),
+        tone: 'info',
+      };
+    case 'over_weekly_max':
+      return { text: suggestionCopy.overWeeklyMax(formatHours(reason.maxHours * 60)), tone: 'warn' };
+    case 'preferred_schedule':
+      return { text: suggestionCopy.preferred, tone: 'good' };
+    case 'outside_preferred_schedule':
+      return { text: suggestionCopy.outsidePreferred, tone: 'warn' };
+    case 'short_rest':
+      return { text: suggestionCopy.shortRest(formatHours(reason.minutes)), tone: 'warn' };
+  }
+}
+
+/**
+ * Active staff ranked for the slot in the form (rankStaff): people without the position, on an approved day off or
+ * busy at that time are left out. `shiftId` is the shift being edited: it is not counted against anyone. Only this
+ * restaurant's shifts, the availability shared with it and anonymous busy time are used, so no reason can name or
+ * time another restaurant. Returns [] when the form has no valid range or no position.
+ */
+export function suggestStaff(
+  slot: { positionId: string; range: { start: string; end: string } | null; shiftId?: string; positionCode?: PositionCode },
+  staff: readonly StaffDto[],
+  positions: readonly PositionDto[],
+  data: SuggestionData,
+): Suggestion[] {
+  const positionCode = positions.find((p) => p.id === slot.positionId)?.code ?? slot.positionCode;
+  if (!slot.range || !slot.positionId || !positionCode) return [];
+  const { from, to } = weekBounds(data.weekStart);
+  const live = data.shifts.filter((s) => s.status !== 'CANCELLED' && s.id !== slot.shiftId);
+  const people = data.availability.people;
+  const candidates = staff
+    .filter((s) => s.status === 'ACTIVE')
+    .map((s): StaffCandidate & { name: string } => {
+      const own = live.filter((x) => x.staffId === s.staffId);
+      const person = people?.[s.staffId];
+      const profile = data.profiles[s.staffId];
+      return {
+        id: s.staffId,
+        name: s.displayName,
+        positionIds: [...new Set(own.map((x) => x.positionId))],
+        positionCodes: profile?.positions ?? [],
+        shifts: own.map((x) => ({ startAt: x.startAt, endAt: x.endAt })),
+        timeOff: data.availability.timeOff.filter((t) => t.staffId === s.staffId),
+        availability: person?.shared ? person.windows : null,
+        busy: person?.busy ?? [],
+        prefs: profile?.schedule ?? null,
+      };
+    });
+  const { ranked } = rankStaff(
+    { positionId: slot.positionId, positionCode, startAt: slot.range.start, endAt: slot.range.end, week: { startAt: from, endAt: to } },
+    candidates,
+  );
+  return ranked.map((r) => ({
+    staffId: r.candidate.id,
+    name: r.candidate.name,
+    reasons: r.reasons.flatMap((reason) => reasonText(reason, people !== null) ?? []),
+  }));
 }

@@ -8,6 +8,7 @@ import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
 import { loadWeekAvailability } from 'server/schedule/week-availability';
+import { loadStaffProfiles } from 'server/schedule/staff-profiles';
 import { loadWeekShifts } from 'server/schedule/week-shifts';
 
 export const metadata = { title: esPR.owner.schedule.boardTitle };
@@ -43,8 +44,11 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
       workforce().listStaff(ctx, { restaurantId }),
       workforce().listPositions(ctx, { restaurantId }),
     ]);
-    // Advisory (T1600): never fails the page; a part it cannot read is left out and the board says so.
-    const availability = await loadWeekAvailability(ctx, restaurantId, staff.items, from, to);
+    // Advisory (T1600, T1601): never fails the page; a part it cannot read is left out (the board says so for availability).
+    const [availability, profiles] = await Promise.all([
+      loadWeekAvailability(ctx, restaurantId, staff.items, from, to),
+      loadStaffProfiles(ctx, restaurantId, staff.items),
+    ]);
     return (
       <section className="flex flex-col gap-6">
         <header className="flex flex-col gap-1">
@@ -77,6 +81,8 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
           initialShifts={shifts}
           staff={staff.items}
           availability={availability}
+          profiles={profiles}
+          gigHref={`/fill-gaps/${restaurantId}`}
           positions={positions.items}
           positionsHref={positionsHref}
           today={localDayKey(new Date())}

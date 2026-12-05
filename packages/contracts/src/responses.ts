@@ -40,6 +40,8 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   WorkerCardDto: marketplace.WorkerCardDto,
   WorkerCardPage: page(marketplace.WorkerCardDto),
   WorkerSummaryDto: marketplace.WorkerSummaryDto,
+  WorkerSchedulePrefsDto: marketplace.WorkerSchedulePrefsDto,
+  TeamWorkerSummaryDto: marketplace.TeamWorkerSummaryDto,
   WorkerSummariesDto: marketplace.WorkerSummariesDto,
   OfferMatchDto: marketplace.OfferMatchDto,
   WorkerVisibilityDto: marketplace.WorkerVisibilityDto,

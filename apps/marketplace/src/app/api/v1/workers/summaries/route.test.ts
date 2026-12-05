@@ -1,7 +1,7 @@
 // POST /workers/summaries (T1705): the team-page profiles for a restaurant's own members. Auth, scope, tenant, the
 // requested-ids-only rule and "no phone in the body", on real Postgres when MARKETPLACE_TEST_DATABASE_URL is set.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkerSummaryDto, WorkerSummariesDto } from '@mesero/contracts';
+import { TeamWorkerSummaryDto, WorkerSummariesDto } from '@mesero/contracts';
 import { OWNER, R, R2, W1, W2, resetMarketplace } from '../../../../../domain/ratings/test-seed';
 import { apiRequest, authFor, expectProblem, makeKeys } from '../../../../../test/http-fixtures';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../../../../test/marketplace-test-db';
@@ -80,15 +80,19 @@ run('POST /api/v1/workers/summaries', () => {
     expect(await ok({ restaurantId: R, userIds: [NO_PROFILE] })).toEqual([]);
   });
 
-  it('each item is the WorkerSummaryDto with the bio, and the body carries no phone or contact field', async () => {
+  it('each item is the team summary (bio, scheduling preferences), and the body carries no phone or contact field', async () => {
     await t.query(`UPDATE worker_profile SET bio = 'Sé de vinos y de mesa.' WHERE user_id = $1`, [W1]);
     const rows = await ok({ restaurantId: R, userIds: [W1, HIDDEN] });
     expect(WorkerSummariesDto.parse(rows)).toHaveLength(2);
     const w1 = rows.find((r) => (r as { userId: string }).userId === W1) as Record<string, unknown>;
     expect(w1.bio).toBe('Sé de vinos y de mesa.');
     for (const row of rows) {
-      expect(Object.keys(row as object).every((k) => k in WorkerSummaryDto.shape)).toBe(true);
+      expect(Object.keys(row as object).every((k) => k in TeamWorkerSummaryDto.shape)).toBe(true);
     }
+    // T1601: the member's scheduling preferences for the shift suggestions; never towns or a rate minimum.
+    const hidden = rows.find((r) => (r as { userId: string }).userId === HIDDEN) as Record<string, unknown>;
+    expect(hidden.schedule).toEqual({ preferredDays: [], preferredBands: [], maxHoursPerWeek: null, minShiftMinutes: null, maxShiftMinutes: null });
+    expect(hidden).not.toHaveProperty('townCodes');
     const json = JSON.stringify(rows);
     expect(json).not.toMatch(/phone(?!Verified)|email|\+1|@|surname|lastName/i);
   });

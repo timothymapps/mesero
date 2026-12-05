@@ -9,6 +9,7 @@ const config: NextConfig = {
     '@mesero/contracts',
     '@mesero/env',
     '@mesero/events',
+    '@mesero/matching',
     '@mesero/observability',
     '@mesero/scheduler-ui',
   ],

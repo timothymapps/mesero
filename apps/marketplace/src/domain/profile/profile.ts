@@ -16,6 +16,7 @@ import {
   type TownCode,
   type WorkerCardDto,
   type WorkerProfileDto,
+  type TeamWorkerSummaryDto,
   type WorkerSummaryDto,
 } from '@mesero/contracts';
 import { enqueue, prismaTx } from '@mesero/events';
@@ -101,6 +102,23 @@ export function publicBio(bio: string | null): string | null {
 }
 
 /**
+ * Team view (POST /workers/summaries, members only): the summary plus the scheduling preferences the owner's shift
+ * suggestions use (T1601). Still no towns, rate minimum, verification flag or contact data.
+ */
+export function toTeamWorkerSummary(row: WorkerProfileRow, images: ImageUrlPolicy): TeamWorkerSummaryDto {
+  return {
+    ...toWorkerSummary(row, images),
+    schedule: {
+      preferredDays: row.preferredDays,
+      preferredBands: row.preferredBands,
+      maxHoursPerWeek: row.maxHoursPerWeek,
+      minShiftMinutes: row.minShiftMinutes,
+      maxShiftMinutes: row.maxShiftMinutes,
+    },
+  };
+}
+
+/**
  * Worker summaries by user id, in one query (no N+1). Users without a profile are absent from the map. Ignores
  * `discoverable`: a worker who applied to (or was offered) a restaurant's gig is shown to that restaurant.
  */
@@ -109,10 +127,24 @@ export async function workerSummaries(
   userIds: readonly string[],
   images: ImageUrlPolicy,
 ): Promise<Map<string, WorkerSummaryDto>> {
-  const ids = [...new Set(userIds)];
-  if (ids.length === 0) return new Map();
-  const rows = await prisma.workerProfile.findMany({ where: { userId: { in: ids } } });
+  const rows = await profilesOf(prisma, userIds);
   return new Map(rows.map((r) => [r.userId, toWorkerSummary(r, images)]));
+}
+
+/** Team summaries (members only, T1705/T1601): like `workerSummaries`, plus the scheduling preferences. */
+export async function teamWorkerSummaries(
+  prisma: PrismaClient,
+  userIds: readonly string[],
+  images: ImageUrlPolicy,
+): Promise<Map<string, TeamWorkerSummaryDto>> {
+  const rows = await profilesOf(prisma, userIds);
+  return new Map(rows.map((r) => [r.userId, toTeamWorkerSummary(r, images)]));
+}
+
+async function profilesOf(prisma: PrismaClient, userIds: readonly string[]): Promise<WorkerProfileRow[]> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return [];
+  return prisma.workerProfile.findMany({ where: { userId: { in: ids } } });
 }
 
 /** The caller's own profile. NOT_FOUND until the first PUT. */

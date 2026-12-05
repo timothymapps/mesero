@@ -186,7 +186,21 @@ export const WorkerSummariesBody = z.object({
   restaurantId: Id,
   userIds: z.array(Id).min(1).max(200),
 });
-export const WorkerSummariesDto = WorkerSummaryDto.array();
+/**
+ * A member's scheduling preferences from their worker profile (T1601), for the owner's shift suggestions ("Sugeridos"
+ * in Horario). Days are 0=Mon..6=Sun; an empty list or null means no preference. Only on /workers/summaries, whose ids
+ * are the restaurant's own members; never on search, offers or matches.
+ */
+export const WorkerSchedulePrefsDto = z.object({
+  preferredDays: z.array(Weekday),
+  preferredBands: z.array(TimeBand),
+  maxHoursPerWeek: z.number().int().min(1).max(84).nullable(),
+  minShiftMinutes: z.number().int().min(30).max(960).nullable(),
+  maxShiftMinutes: z.number().int().min(30).max(960).nullable(),
+});
+/** One team-page profile: the summary plus the scheduling preferences (optional for a Marketplace before T1601). */
+export const TeamWorkerSummaryDto = WorkerSummaryDto.extend({ schedule: WorkerSchedulePrefsDto.optional() });
+export const WorkerSummariesDto = TeamWorkerSummaryDto.array();
 
 export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
 /**
@@ -297,6 +311,8 @@ export const ReportDto = z.object({ id: Id, createdAt: IsoDateTime });
 export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
 export type WorkerSummaryDto = z.infer<typeof WorkerSummaryDto>;
 export type WorkerSummariesBody = z.infer<typeof WorkerSummariesBody>;
+export type WorkerSchedulePrefsDto = z.infer<typeof WorkerSchedulePrefsDto>;
+export type TeamWorkerSummaryDto = z.infer<typeof TeamWorkerSummaryDto>;
 export type PostingDto = z.infer<typeof PostingDto>;
 export type GigsQuery = z.infer<typeof GigsQuery>;
 export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;
