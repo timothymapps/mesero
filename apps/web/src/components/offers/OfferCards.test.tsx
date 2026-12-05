@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./owner-actions', () => ({ respondToApplicationAction: vi.fn() }));
 vi.mock('./worker-actions', () => ({ respondToOfferAction: vi.fn(), applyToPostingAction: vi.fn() }));
 
+// RevealPhoneButton imports the reveal action (server-only); the card tests only need its presence.
+vi.mock('../../actions/contact', () => ({ revealPhoneAction: vi.fn() }));
+
 import { RestaurantOfferCard, WorkerOfferCard } from './OfferCards';
 
 const WORKER_ID = 'worker-abc-77';
@@ -144,6 +147,55 @@ describe('E34 owner reviews an applicant: name, rating, positions and photo, nev
     expect(text).not.toMatch(/\d{3}[-\s.]?\d{3}[-\s.]?\d{4}/);
     expect(text).not.toMatch(/\+\s?1/);
     expect(container.innerHTML).not.toMatch(/tel:|@/);
+  });
+});
+
+describe('T1302 "Ver teléfono" on a booked application', () => {
+  afterEach(() => cleanup());
+
+  const booked = { kind: 'APPLICATION' as const, status: 'ACCEPTED_BY_RESTAURANT' as const };
+  const confirmed = { status: 'CONFIRMED' as const, failureReason: null };
+
+  it('shows the reveal button when the booking is confirmed and the server reports a live grant', () => {
+    render(<RestaurantOfferCard offer={offer({ ...booked, match: confirmed })} posting={posting} restaurantId="r1" hasLiveGrant />);
+    expect(screen.getByRole('button', { name: 'Ver teléfono' })).toBeInTheDocument();
+  });
+
+  it.each(['COMPLETED', 'PAID'] as const)('shows the reveal button for a %s match', (status) => {
+    render(<RestaurantOfferCard offer={offer({ ...booked, match: { ...confirmed, status } })} posting={posting} restaurantId="r1" hasLiveGrant />);
+    expect(screen.getByRole('button', { name: 'Ver teléfono' })).toBeInTheDocument();
+  });
+
+  it('hides the reveal button without a live grant', () => {
+    render(<RestaurantOfferCard offer={offer({ ...booked, match: confirmed })} posting={posting} restaurantId="r1" />);
+    expect(screen.queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
+  });
+
+  it('hides the reveal button when the match is not booked, even with a live grant', () => {
+    render(
+      <RestaurantOfferCard
+        offer={offer({ ...booked, match: { status: 'RESERVING', failureReason: null } })}
+        posting={posting}
+        restaurantId="r1"
+        hasLiveGrant
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
+  });
+
+  it('hides the reveal button on a failed match or a pending application', () => {
+    const { rerender } = render(
+      <RestaurantOfferCard offer={offer({ ...booked, match: { status: 'FAILED', failureReason: 'WORKER_BUSY' } })} posting={posting} restaurantId="r1" hasLiveGrant />,
+    );
+    expect(screen.queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
+    rerender(<RestaurantOfferCard offer={offer({ status: 'APPLIED', match: confirmed })} posting={posting} restaurantId="r1" hasLiveGrant />);
+    expect(screen.queryByRole('button', { name: 'Ver teléfono' })).toBeNull();
+  });
+
+  it('renders no phone number in the card before the owner asks for it', () => {
+    const { container } = render(<RestaurantOfferCard offer={offer({ ...booked, match: confirmed })} posting={posting} restaurantId="r1" hasLiveGrant />);
+    expect(container.textContent ?? '').not.toMatch(/\d{3}[-\s.]?\d{3}[-\s.]?\d{4}/);
+    expect(container.innerHTML).not.toMatch(/tel:/);
   });
 });
 

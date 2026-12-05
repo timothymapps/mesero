@@ -5,9 +5,9 @@ import { TipBadge } from 'components/gigs/TipBadge';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { PostingCancelButton } from 'components/offers/PostingCancelButton';
 import { PostingForm } from 'components/offers/PostingForm';
-import { RestaurantOfferCard } from 'components/offers/OfferCards';
+import { isBookedApplication, RestaurantOfferCard } from 'components/offers/OfferCards';
 import { requireUser } from 'lib/session';
-import { AuthzError, requireMembership } from 'server/authz';
+import { AuthzError, requireMembership, workersWithLiveGrant } from 'server/authz';
 import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError } from 'server/clients';
 
 export const metadata = { title: esPR.offers.owner.title };
@@ -39,6 +39,11 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
   }
 
   const postingById = new Map(postings.map((p) => [p.id, p]));
+  // T1302: one boolean-only lookup for the booked workers; the helper returns nothing unless the viewer is the owner.
+  const liveGrantWorkers = await workersWithLiveGrant(
+    restaurantId,
+    offers.filter(isBookedApplication).map((o) => o.workerUserId),
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -89,6 +94,7 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
                 <RestaurantOfferCard
                   offer={offer}
                   restaurantId={restaurantId}
+                  hasLiveGrant={liveGrantWorkers.has(offer.workerUserId)}
                   posting={posting ? { positionCode: posting.positionCode, startAt: posting.startAt, endAt: posting.endAt } : undefined}
                 />
               </li>
