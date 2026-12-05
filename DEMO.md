@@ -16,7 +16,17 @@ node scripts/demo/setup.mjs            # new mesero_demo DB, keys in .demo/, mig
 node scripts/demo/run.mjs              # six apps + local QStash relay + scheduler; Ctrl+C stops all
 node scripts/demo/workers.mjs          # (optional, apps running) worker profiles + shared availability
 node scripts/demo/setup.mjs --reset    # start over from a clean database
+node scripts/demo/shift-gig.mjs --minutes -60   # (apps optional) move a gig one hour earlier; see below
 ```
+
+- **Moving a gig in time (T1305)**: time-based steps wait for the gig to start. `shift-gig.mjs` moves the gig's
+  `workforce.shift`, its `marketplace.posting` and the booked worker's `calendar.occupancy_block` by the same minutes,
+  in one transaction. Flags: `--minutes -60` (required; negative = earlier), `--shift <id>` (that gig) or `--from HH:MM`
+  (the gig starting at that Puerto Rico time today); with neither it picks the earliest upcoming gig. `--dry-run`
+  prints the change and rolls it back. It prints ids and Puerto Rico times only, and refuses any database that is not
+  `mesero_demo` on localhost or 127.0.0.1 (same `DEMO_PG` as `setup.mjs`).
+- **Time zone**: Puerto Rico is UTC-4 all year. Git Bash `date` has no `America/Puerto_Rico` zone and silently shows
+  UTC, so read Puerto Rico time with `node -e "console.log(new Date().toLocaleTimeString('es-PR',{timeZone:'America/Puerto_Rico'}))"`.
 
 - Apps: web http://localhost:3000 · workforce 3002 · calendar 3003 · marketplace 3004 · payments 3005 · notifications 3006
 - Logs: `.demo/logs/<app>.log`, `relay.log` (every event delivery), `scheduler.log` (only failing jobs).
@@ -118,6 +128,8 @@ worker profile, which fills Core's worker-profile list from T1208).
 ### E. Match end to end (needs Stripe test mode)
 Recording plan: Claude posts a gig that starts a few minutes into the recording (completion opens only once the
 shift has started), Sofía applies, Carmen accepts; once it starts, Carmen marks it worked and confirms the hours.
+Steps 3, 5 and 6 need the gig to have started: instead of waiting, run `node scripts/demo/shift-gig.mjs --minutes -60`
+(§1, T1305) after the acceptance, then reload the page.
 1. ✅ Worker applies → owner accepts (`/offers/<id>`) → `match.confirmed` reaches every service (relay log).
    Owner now sees the applicant as "Sofía T." with photo, ★ rating (or "Nuevo") and positions (T1101).
 2. ⬜ Shift assigned on the board; contact grant created; "Ver teléfono" allowed until N days after the shift.
