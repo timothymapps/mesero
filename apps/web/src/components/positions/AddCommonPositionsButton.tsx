@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { addCommonPositionsAction } from './actions';
 import { positionResultMessage } from './messages';
 
@@ -13,21 +14,21 @@ export function AddCommonPositionsButton({ restaurantId, emphasized = false }: {
   const message = positionResultMessage(state);
   const failed = state !== null && !state.ok;
   // Right after creating a restaurant (`?nuevo=1`) this is the one thing to do, so it gets the primary style.
-  const style = emphasized ? 'bg-gray-900 text-white hover:bg-gray-800' : 'border border-gray-300 text-gray-900 hover:bg-gray-50';
 
   return (
     <form action={dispatch} className="flex flex-col gap-1">
       <input type="hidden" name="restaurantId" value={restaurantId} />
-      <button
+      <Button
         type="submit"
+        variant={emphasized ? 'default' : 'outline'}
         data-emphasized={emphasized ? 'true' : undefined}
         disabled={pending}
-        className={`self-start rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${style}`}
+        className="self-start"
       >
         {pending ? T.addCommonPending : T.addCommon}
-      </button>
+      </Button>
       {message ? (
-        <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-red-800' : 'text-sm text-gray-800'}>
+        <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
       ) : null}

@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { cancelPostingAction } from './owner-actions';
 import { resultMessage } from './messages';
 
@@ -13,15 +14,11 @@ export function PostingCancelButton({ restaurantId, postingId }: { restaurantId:
     <form action={dispatch} className="flex flex-col gap-1">
       <input type="hidden" name="restaurantId" value={restaurantId} />
       <input type="hidden" name="postingId" value={postingId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="self-start rounded-md border border-gray-300 px-2.5 py-1 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60"
-      >
+      <Button type="submit" variant="destructive" disabled={pending} className="self-start">
         {pending ? esPR.offers.owner.cancelPending : esPR.offers.owner.cancel}
-      </button>
+      </Button>
       {message ? (
-        <p role={state && !state.ok ? 'alert' : 'status'} className="text-sm text-gray-800">
+        <p role={state && !state.ok ? 'alert' : 'status'} className={state && !state.ok ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
       ) : null}

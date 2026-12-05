@@ -3,12 +3,15 @@
 import { useActionState, useEffect, useState, startTransition, type FormEvent } from 'react';
 import { POSITION_LABELS, PositionCode, TipPolicy } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
 import { createPostingAction } from './owner-actions';
 import { resultMessage } from './messages';
 
 const T = esPR.offers.owner;
 const F = T.fields;
-const fieldClass = 'rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900';
+const fieldClass = controlClasses;
+const labelClass = 'flex flex-col gap-1.5 text-sm font-semibold text-foreground';
 const POSITIONS = PositionCode.options;
 
 /** A fresh idempotency key. Generated after mount so the server HTML and the first client render never disagree. */
@@ -44,15 +47,15 @@ export function PostingForm({ restaurantId }: { restaurantId: string }) {
   }
 
   return (
-    <section aria-labelledby="posting-form-title" className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
-      <h2 id="posting-form-title" className="text-base font-semibold text-gray-900">
+    <section aria-labelledby="posting-form-title" className="flex flex-col gap-3 rounded-panel border border-divider bg-surface p-4 shadow-soft">
+      <h2 id="posting-form-title" className="text-base font-semibold text-foreground">
         {T.postTitle}
       </h2>
       <form key={formId} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
         <input type="hidden" name="restaurantId" value={restaurantId} />
         <input type="hidden" name="idempotencyKey" value={key} />
 
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.position}
           <select name="positionCode" required className={fieldClass} defaultValue="SERVER">
             {POSITIONS.map((code) => (
@@ -62,23 +65,23 @@ export function PostingForm({ restaurantId }: { restaurantId: string }) {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.date}
           <input type="date" name="date" required className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.start}
           <input type="time" name="startTime" required className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.end}
           <input type="time" name="endTime" required className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.rate}
           <input type="text" inputMode="decimal" name="rate" required placeholder="15.00" className={fieldClass} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700">
+        <label className={labelClass}>
           {F.tipPolicy}
           <select name="tipPolicy" className={fieldClass} defaultValue="">
             <option value="">{F.tipDefault}</option>
@@ -89,23 +92,19 @@ export function PostingForm({ restaurantId }: { restaurantId: string }) {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm text-gray-700 sm:col-span-2">
+        <label className={`${labelClass} sm:col-span-2`}>
           {F.note}
           <input type="text" name="note" maxLength={500} className={fieldClass} />
         </label>
 
         <div className="sm:col-span-2">
-          <button
-            type="submit"
-            disabled={pending || key === ''}
-            className="inline-flex rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-          >
+          <Button type="submit" disabled={pending || key === ''}>
             {pending ? T.postPending : T.postSubmit}
-          </button>
+          </Button>
         </div>
       </form>
       {message ? (
-        <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm text-red-800' : 'text-sm text-green-800'}>
+        <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
         </p>
       ) : null}

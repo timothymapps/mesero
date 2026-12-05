@@ -3,6 +3,7 @@
 // Restaurant marks a booked shift as worked, once it has started.
 import { useState } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { completeMatchAsRestaurant } from './actions';
 
 const copy = esPR.ratings.complete;
@@ -21,16 +22,11 @@ export function CompleteMatchButton({ restaurantId, matchId }: { restaurantId: s
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={pending}
-        className="w-fit rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-      >
+      <Button type="button" onClick={onClick} disabled={pending} className="w-fit">
         {copy.button}
-      </button>
+      </Button>
       {message ? (
-        <p role={message.tone === 'error' ? 'alert' : 'status'} className={message.tone === 'error' ? 'text-sm text-red-700' : 'text-sm text-gray-700'}>
+        <p role={message.tone === 'error' ? 'alert' : 'status'} className={message.tone === 'error' ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message.text}
         </p>
       ) : null}

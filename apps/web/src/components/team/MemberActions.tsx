@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
 import { setMembershipStatus } from '../../actions/hiring';
 import { hiringErrorMessage } from './messages';
 import type { MembershipStatusValue } from './types';
@@ -10,9 +11,6 @@ import type { MembershipStatusValue } from './types';
 type Target = 'ACTIVE' | 'REJECTED' | 'ENDED';
 
 type MemberActionsProps = { membershipId: string; status: MembershipStatusValue };
-
-const buttonClass =
-  'rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60';
 
 /** Owner actions for one membership row. Ending a worker requires a second, inline confirmation. */
 export function MemberActions({ membershipId, status }: MemberActionsProps) {
@@ -45,42 +43,37 @@ export function MemberActions({ membershipId, status }: MemberActionsProps) {
   if (status === 'PENDING') {
     controls = (
       <>
-        <button type="button" className={buttonClass} disabled={pending} onClick={() => change('ACTIVE')}>
+        <Button type="button" disabled={pending} onClick={() => change('ACTIVE')}>
           {pending ? busyLabel : esPR.team.actions.hire}
-        </button>
-        <button type="button" className={buttonClass} disabled={pending} onClick={() => change('REJECTED')}>
+        </Button>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => change('REJECTED')}>
           {esPR.team.actions.reject}
-        </button>
+        </Button>
       </>
     );
   } else if (status === 'ACTIVE' && !confirmingEnd) {
     controls = (
-      <button type="button" className={buttonClass} disabled={pending} onClick={() => setConfirmingEnd(true)}>
+      <Button type="button" variant="destructive" disabled={pending} onClick={() => setConfirmingEnd(true)}>
         {esPR.team.actions.end}
-      </button>
+      </Button>
     );
   } else if (status === 'ACTIVE') {
     controls = (
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-gray-700">{esPR.team.actions.endQuestion}</span>
-        <button
-          type="button"
-          className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-60"
-          disabled={pending}
-          onClick={() => change('ENDED')}
-        >
+        <span className="text-sm font-medium text-foreground">{esPR.team.actions.endQuestion}</span>
+        <Button type="button" variant="destructive" disabled={pending} onClick={() => change('ENDED')}>
           {pending ? busyLabel : esPR.team.actions.confirmEnd}
-        </button>
-        <button type="button" className={buttonClass} disabled={pending} onClick={() => setConfirmingEnd(false)}>
+        </Button>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmingEnd(false)}>
           {esPR.team.actions.cancelEnd}
-        </button>
+        </Button>
       </div>
     );
   } else if (status === 'ENDED') {
     controls = (
-      <button type="button" className={buttonClass} disabled={pending} onClick={() => change('ACTIVE')}>
+      <Button type="button" variant="outline" disabled={pending} onClick={() => change('ACTIVE')}>
         {pending ? busyLabel : esPR.team.actions.rehire}
-      </button>
+      </Button>
     );
   }
 
@@ -88,7 +81,7 @@ export function MemberActions({ membershipId, status }: MemberActionsProps) {
     <div className="flex flex-col items-end gap-1">
       {controls ? <div className="flex flex-wrap items-center gap-2">{controls}</div> : null}
       {error ? (
-        <p role="alert" className="text-xs text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

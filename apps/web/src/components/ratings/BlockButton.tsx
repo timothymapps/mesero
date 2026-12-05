@@ -2,6 +2,7 @@
 
 // "Bloquear restaurante" (the worker blocks a restaurant) or "Bloquear trabajador" (the restaurant blocks a worker).
 import { useState } from 'react';
+import { buttonVariants } from 'components/ui/button';
 import { esPR } from '@mesero/ui/i18n';
 import { blockRestaurantAsWorker, blockWorkerAsRestaurant } from './actions';
 
@@ -32,7 +33,7 @@ export function BlockButton(props: BlockButtonProps) {
         type="button"
         onClick={onClick}
         disabled={pending}
-        className="w-fit rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-900 disabled:opacity-50"
+        className={buttonVariants({ variant: 'outline', className: 'w-fit' })}
       >
         {props.kind === 'restaurant' ? copy.restaurant : copy.worker}
       </button>

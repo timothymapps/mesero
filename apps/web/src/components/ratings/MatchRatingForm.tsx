@@ -5,6 +5,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { RatingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { Button } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
 import { rateMatchAsRestaurant, rateMatchAsWorker } from './actions';
 
 const copy = esPR.ratings.rating;
@@ -35,8 +37,8 @@ export function MatchRatingForm({ side, restaurantId, matchId, existing }: Match
 
   if (existing) {
     return (
-      <div className="flex flex-col gap-1 text-sm text-gray-800">
-        <p className="font-medium">{copy.alreadyRated}</p>
+      <div className="flex flex-col gap-1 text-sm text-foreground">
+        <p className="font-semibold">{copy.alreadyRated}</p>
         <p>{copy.yourRating.replace('{stars}', String(existing.stars))}</p>
       </div>
     );
@@ -59,24 +61,25 @@ export function MatchRatingForm({ side, restaurantId, matchId, existing }: Match
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium text-gray-900">{copy.legend}</legend>
+        <legend className="text-sm font-semibold text-foreground">{copy.legend}</legend>
         {STARS.map((n) => (
-          <label key={n} className="flex items-center gap-2 text-sm text-gray-800">
+          <label key={n} className="flex min-h-11 items-center gap-3 text-sm text-foreground">
             <input
               type="radio"
               name={`stars-${id}`}
               value={n}
               checked={stars === n}
               onChange={() => setStars(n)}
+              className="size-5 accent-primary"
             />
             {LABEL[n]}
           </label>
         ))}
       </fieldset>
-      <label className="flex flex-col gap-1 text-sm text-gray-800">
+      <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
         {copy.comment}
         <textarea
-          className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900"
+          className={controlClasses}
           rows={2}
           maxLength={1000}
           value={comment}
@@ -84,16 +87,12 @@ export function MatchRatingForm({ side, restaurantId, matchId, existing }: Match
         />
       </label>
       <div>
-        <button
-          type="submit"
-          disabled={pending || stars === null}
-          className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-        >
+        <Button type="submit" disabled={pending || stars === null}>
           {copy.submit}
-        </button>
+        </Button>
       </div>
       {message ? (
-        <p role={message.tone === 'error' ? 'alert' : 'status'} className={message.tone === 'error' ? 'text-sm text-red-700' : 'text-sm text-gray-700'}>
+        <p role={message.tone === 'error' ? 'alert' : 'status'} className={message.tone === 'error' ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message.text}
         </p>
       ) : null}

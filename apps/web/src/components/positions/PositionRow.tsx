@@ -3,11 +3,13 @@
 import { useActionState } from 'react';
 import { POSITION_LABELS, type PositionDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
+import { buttonVariants } from 'components/ui/button';
+import { controlClasses } from 'components/ui/input';
 import { renamePositionAction, setPositionArchivedAction } from './actions';
 import { positionResultMessage } from './messages';
 
 const T = esPR.owner.positions;
-const fieldClass = 'rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-900';
+const fieldClass = controlClasses;
 
 /** One position: its label and name, an inline rename, and archive (active) or restore (archived). */
 export function PositionRow({ restaurantId, position }: { restaurantId: string; position: PositionDto }) {
@@ -27,11 +29,7 @@ export function PositionRow({ restaurantId, position }: { restaurantId: string; 
         <input type="hidden" name="restaurantId" value={restaurantId} />
         <input type="hidden" name="positionId" value={position.id} />
         <input type="text" name="name" required maxLength={60} defaultValue={position.name} aria-label={T.fields.name} className={fieldClass} />
-        <button
-          type="submit"
-          disabled={renamePending}
-          className="rounded-md border border-gray-300 px-2.5 py-1 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60"
-        >
+        <button type="submit" disabled={renamePending} className={buttonVariants({ variant: 'outline' })}>
           {renamePending ? T.renamePending : T.rename}
         </button>
       </form>
@@ -46,11 +44,7 @@ export function PositionRow({ restaurantId, position }: { restaurantId: string; 
         <input type="hidden" name="positionId" value={position.id} />
         <input type="hidden" name="archived" value={position.archived ? 'false' : 'true'} />
         <div>
-          <button
-            type="submit"
-            disabled={archivePending}
-            className="rounded-md border border-gray-300 px-2.5 py-1 text-sm text-gray-900 hover:bg-gray-50 disabled:opacity-60"
-          >
+          <button type="submit" disabled={archivePending} className={buttonVariants({ variant: 'outline' })}>
             {archivePending ? T.archivePending : position.archived ? T.restore : T.archive}
           </button>
         </div>

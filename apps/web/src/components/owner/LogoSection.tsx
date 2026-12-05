@@ -3,6 +3,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
+import { Button } from 'components/ui/button';
 import { removeRestaurantLogo, uploadRestaurantLogo, type LogoResult } from '../../actions/restaurants';
 
 const L = esPR.owner.logo;
@@ -61,14 +62,14 @@ export function LogoSection({ restaurantId, restaurantName, logoUrl, uploadsEnab
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="restaurant-logo-title">
-      <h2 id="restaurant-logo-title" className="text-base font-semibold text-gray-900">
+      <h2 id="restaurant-logo-title" className="text-base font-semibold text-foreground">
         {L.title}
       </h2>
       <div className="flex flex-wrap items-center gap-4">
         <Avatar src={logo} name={restaurantName} shape="square" size={64} />
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-gray-500">{logo ? L.help : L.none}</p>
-          {uploadsEnabled ? null : <p className="text-xs text-gray-500">{L.errors.UPLOADS_DISABLED}</p>}
+          <p className="text-sm text-muted-foreground">{logo ? L.help : L.none}</p>
+          {uploadsEnabled ? null : <p className="text-sm text-muted-foreground">{L.errors.UPLOADS_DISABLED}</p>}
           <div className="flex flex-wrap gap-2">
             <input
               ref={fileInput}
@@ -80,39 +81,29 @@ export function LogoSection({ restaurantId, restaurantName, logoUrl, uploadsEnab
               data-testid="logo-file"
               onChange={onFile}
             />
-            <button
-              type="button"
-              disabled={pending || !uploadsEnabled}
-              onClick={() => fileInput.current?.click()}
-              className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
-            >
+            <Button type="button" disabled={pending || !uploadsEnabled} onClick={() => fileInput.current?.click()}>
               {L.upload}
-            </button>
+            </Button>
             {logo ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(() => removeRestaurantLogo(restaurantId), L.removed)}
-                className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-60"
-              >
+              <Button type="button" variant="destructive" disabled={pending} onClick={() => run(() => removeRestaurantLogo(restaurantId), L.removed)}>
                 {L.remove}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
       </div>
       {pending ? (
-        <p role="status" className="text-sm text-gray-600">
+        <p role="status" className="text-sm text-muted-foreground">
           {L.working}
         </p>
       ) : null}
       {status && !pending ? (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm font-medium text-foreground">
           {status}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error}
         </p>
       ) : null}

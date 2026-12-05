@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
 import { TERMS_VERSION } from 'constants/legal';
 import { TermsConsent } from 'components/auth/TermsConsent';
+import { Button } from 'components/ui/button';
 import { acceptTermsAction, type AcceptTermsResult } from '../../actions/terms';
 
 type ErrorCode = AcceptTermsResult['code'] | 'GENERIC';
@@ -53,23 +54,18 @@ export function AcceptTermsForm({ next }: AcceptTermsFormProps) {
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <TermsConsent checked={accepted} onChange={setAccepted} />
-        {accepted ? null : <p className="text-xs text-gray-600">{esPR.legal.consent.helper}</p>}
+        {accepted ? null : <p className="text-sm text-muted-foreground">{esPR.legal.consent.helper}</p>}
       </div>
 
-      <button
-        type="submit"
-        disabled={!accepted || pending}
-        aria-busy={pending}
-        className="flex w-full items-center justify-center rounded-md bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-      >
+      <Button type="submit" disabled={!accepted || pending} aria-busy={pending} className="w-full">
         {pending ? esPR.legal.accept.pending : esPR.legal.accept.cta}
-      </button>
+      </Button>
 
       {errorCode ? (
-        <div role="alert" className="flex flex-col gap-1 text-sm text-red-600">
+        <div role="alert" className="flex flex-col gap-1 text-sm font-medium text-destructive">
           <p>{messageFor(errorCode)}</p>
           {errorCode === 'UNAUTHENTICATED' ? (
-            <Link href="/login" className="font-medium underline underline-offset-2">
+            <Link href="/login" className="font-semibold text-primary underline underline-offset-4">
               {esPR.legal.accept.signInLink}
             </Link>
           ) : null}

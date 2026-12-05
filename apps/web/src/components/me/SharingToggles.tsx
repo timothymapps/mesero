@@ -50,17 +50,17 @@ export function SharingToggles({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-base font-semibold text-gray-900">{esPR.me.availability.sharingTitle}</h2>
-      <p className="text-sm text-gray-600">{esPR.me.availability.sharingBody}</p>
-      {restaurants.length === 0 ? <p className="text-sm text-gray-600">{esPR.me.availability.sharingNone}</p> : null}
+      <h2 className="text-base font-semibold text-foreground">{esPR.me.availability.sharingTitle}</h2>
+      <p className="text-sm text-muted-foreground">{esPR.me.availability.sharingBody}</p>
+      {restaurants.length === 0 ? <p className="text-sm text-muted-foreground">{esPR.me.availability.sharingNone}</p> : null}
       <ul className="flex flex-col gap-2">
         {restaurants.map((r) => (
           <li key={r.restaurantId}>
-            <label className="flex items-center gap-3 text-sm text-gray-900">
+            <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
               <input
                 type="checkbox"
                 role="switch"
-                className="h-4 w-4"
+                className="size-5 accent-primary"
                 checked={shared.has(r.restaurantId)}
                 disabled={pendingId === r.restaurantId}
                 onChange={() => toggle(r.restaurantId)}
@@ -72,7 +72,7 @@ export function SharingToggles({
           </li>
         ))}
       </ul>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm font-medium text-destructive">{error}</p> : null}
     </section>
   );
 }

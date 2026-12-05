@@ -16,14 +16,14 @@ describe('AddCommonPositionsButton', () => {
   it('uses the primary style on a new restaurant (emphasized)', () => {
     render(<AddCommonPositionsButton restaurantId="r1" emphasized />);
     const button = screen.getByRole('button', { name: T.addCommon });
-    expect(button).toHaveClass('bg-gray-900', 'text-white');
+    expect(button).toHaveClass('bg-primary', 'text-primary-foreground');
     expect(button).toHaveAttribute('data-emphasized', 'true');
   });
 
   it('keeps the plain style by default', () => {
     render(<AddCommonPositionsButton restaurantId="r1" />);
     const button = screen.getByRole('button', { name: T.addCommon });
-    expect(button).not.toHaveClass('bg-gray-900');
+    expect(button).not.toHaveClass('bg-primary');
     expect(button).not.toHaveAttribute('data-emphasized');
   });
 });
