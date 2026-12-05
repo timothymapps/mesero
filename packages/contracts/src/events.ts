@@ -135,9 +135,12 @@ export const EVENT_PAYLOADS = {
     shiftEndAt: IsoDateTime.optional(),
   }),
   'payments.payout.created': z.object({ matchId: Id, workerUserId: Id, cents: Cents }),
-  /** Something needs a person (T805): ledger/Stripe mismatch, a dispute, a chargeback. Ids only, no personal data. */
+  /**
+   * Something needs a person (T805): ledger/Stripe mismatch, a dispute, a chargeback, or a worker transfer Stripe
+   * keeps rejecting (TRANSFER_REJECTED, T1303). Ids only, no personal data.
+   */
   'payments.alert.raised': z.object({
-    kind: z.enum(['LEDGER_MISMATCH', 'AMOUNT_MISMATCH', 'DISPUTE_OPENED', 'CHARGEBACK']),
+    kind: z.enum(['LEDGER_MISMATCH', 'AMOUNT_MISMATCH', 'DISPUTE_OPENED', 'CHARGEBACK', 'TRANSFER_REJECTED']),
     paymentId: Id,
     matchId: Id,
   }),

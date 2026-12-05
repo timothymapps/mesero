@@ -41,7 +41,7 @@ review, Stripe Connect enablement, merchant of record) must confirm or change th
 | Restaurant | Customer | T804 flow, on first setup | `mesero:customer:<restaurantId>` |
 | Restaurant | SetupIntent (`usage: off_session`, cards) | T804, each visit to the card form | `mesero:setup_intent:<restaurantId>:<random>` (a new intent per visit) |
 | Payment | PaymentIntent (`off_session: true, confirm: true`, `transfer_group: <paymentId>`) | T803, at confirmation | `mesero:charge:<paymentId>[:<attempt>]` |
-| Payment | Transfer to the worker (`transfer_group`, `source_transaction` when the charge succeeded) | T803 | `mesero:transfer:<paymentId>` |
+| Payment | Transfer to the worker (`transfer_group`, `source_transaction` when the charge succeeded) | T803 | `mesero:transfer:<paymentId>[:<transferAttempt>]` |
 | Payment | Refund | T805, admin only | `mesero:refund:<paymentId>` |
 
 Rules:
@@ -95,7 +95,7 @@ payment backwards (an old `payment_failed` after `succeeded`) are ignored and lo
 | T1 | none | requested | P4/P7/P8 (charge succeeded) or P6 (failed-charge policy) | Only when the worker's `ConnectedAccount.payoutsEnabled`. With a succeeded charge: `source_transaction = charge`. After P6: from the platform balance. |
 | T2 | requested | created | Transfer API returns / `transfer.created` | `stripeTransferId` set; ledger L4; emits `payments.payout.created`. |
 | T3 | none | held | Worker cannot receive transfers yet | `WORKER_PAYABLE` stays open. The reconciliation cron retries daily; the worker sees "Completa tu configuración de pagos". Marketplace (T609) already refuses paid gigs to workers without payouts enabled, so this is rare. |
-| T4 | requested | failed | Transfer API error | Retried by reconciliation with the same idempotency key; never a second transfer. |
+| T4 | requested | failed | Transfer API error | **Outage** (connection error, 5xx, rate limit, idempotency conflict, auth/permission, anything unknown): retried by reconciliation with the **same** idempotency key, so a transfer Stripe may already have made is never made twice. **Rejection** (`StripeInvalidRequestError` / `StripeCardError`, e.g. `balance_insufficient` when the platform has no available funds after P6): Stripe stores the error under the key for 24 h and would replay it, so `transferAttempt` is bumped and the next try (reconcile, or the re-charge P8/P8a) sends `mesero:transfer:<id>:<attempt>`; a rejected key never created a transfer, so this cannot pay twice. Attempt 0 keeps the original key. Only Stripe's error code is logged (no account id, no amount). After `PAY_TRANSFER_ALERT_ATTEMPTS` rejections (default 3) `payments.alert.raised` `TRANSFER_REJECTED` is emitted once. The worker keeps seeing "En proceso" (T1303). |
 
 ### 5.3 Disputes (T805)
 
@@ -135,7 +135,8 @@ A card dispute (chargeback, `charge.dispute.created`) raises `CHARGEBACK` for ma
 `payments.alert.raised { kind, paymentId, matchId }` (ids only) goes to the outbox and the log:
 `DISPUTE_OPENED`, `CHARGEBACK`, `AMOUNT_MISMATCH` (reconcile: Stripe's intent amount ≠ ours) and `LEDGER_MISMATCH`
 (reconcile: a payment's ledger ≠ what its state requires, `expectedBalances()`, for payments confirmed in the last
-30 days). It has no consumer yet; an ops channel subscribes later (G3/G4).
+30 days), `TRANSFER_REJECTED` (Stripe rejected the worker's transfer `PAY_TRANSFER_ALERT_ATTEMPTS` times, T4). It
+has no consumer yet; an ops channel subscribes later (G3/G4).
 
 ## 6. Ledger
 
@@ -202,7 +203,7 @@ Notifications: the restaurant's owners; payload `cents`, `autoPaid`, `shiftEndAt
 - `Payment.confirmedAt` (when P2 happened), `Payment.version` (optimistic concurrency for confirm/charge/transfer).
 - Index `payment(status, auto_confirm_at)` for the auto-confirm job.
 - T803: `proposedMinutes` (the restaurant's hours from `match.completed`, used by auto-confirm), `stripeChargeId`
-  (for `source_transaction`), `stripeFeeCents` (L3 posted once), `chargeAttempt`, `shiftEndAt`, `paidOutAt`.
+  (for `source_transaction`), `stripeFeeCents` (L3 posted once), `chargeAttempt`, `transferAttempt` (T1303), `shiftEndAt`, `paidOutAt`.
 - Marketplace `payment_hold` (one row per failed match): while a restaurant has any, `POST /postings` answers
   402 `PAYMENT_REQUIRED`. `charge.failed` adds the row, `charge.succeeded` removes it, and a late `charge.failed`
   is stale (same aggregate, older version). `payout.created` moves the match `COMPLETED → PAID`.

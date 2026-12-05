@@ -107,6 +107,11 @@ describe('owner actions', () => {
       m.createPosting.mockRejectedValueOnce(unavailableError());
       expect(await createPostingAction(null, form(BASE))).toEqual({ ok: false, scope: 'posting', code: 'UNAVAILABLE' });
     });
+
+    it('T1303: a payment hold (402 PAYMENT_REQUIRED) reaches the form as its own code', async () => {
+      m.createPosting.mockRejectedValueOnce(serviceError('PAYMENT_REQUIRED'));
+      expect(await createPostingAction(null, form(BASE))).toEqual({ ok: false, scope: 'posting', code: 'PAYMENT_REQUIRED' });
+    });
   });
 
   describe('cancelPostingAction', () => {

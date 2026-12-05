@@ -16,6 +16,7 @@
 | `PAY_HOURS_ADJUST_MAX_MINUTES` | `120` | payments | Max difference between confirmed and scheduled minutes. |
 | `PAY_AUTO_CONFIRM_HOURS` | `24` | payments | Auto-confirm a completed shift this many hours after it ends if the restaurant does nothing and nobody disputes. |
 | `PAY_DISPUTE_WINDOW_HOURS` | `48` | payments | |
+| `PAY_TRANSFER_ALERT_ATTEMPTS` | `3` | payments | Stripe rejections of one worker transfer (each bumps `transfer_attempt`) before `payments.alert.raised` `TRANSFER_REJECTED` (T1303). |
 | `OFFER_TTL_HOURS` | `48` | marketplace | Offers/applications expire after this. |
 | `RESERVATION_TTL_SECONDS` | `300` | calendar | Default occupancy reservation lifetime (hard max 600). |
 | `CONTACT_GRANT_AFTER_SHIFT_DAYS` | `7` | web | A BOOKING grant stays valid this many days after the shift ends. |

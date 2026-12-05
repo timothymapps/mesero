@@ -71,6 +71,7 @@ Preview separately; mark **Sensitive** ones as Sensitive in Vercel. `SERVICE_NAM
 | `PAY_HOURS_ADJUST_MAX_MINUTES` |  |  |  |  | ● |  |  |  | `120` |
 | `PAY_AUTO_CONFIRM_HOURS` |  |  |  |  | ● |  |  |  | `24` |
 | `PAY_DISPUTE_WINDOW_HOURS` |  |  |  |  | ● |  |  |  | `48` |
+| `PAY_TRANSFER_ALERT_ATTEMPTS` |  |  |  |  | ● |  |  |  | `3` |
 | `VAPID_PUBLIC_KEY` |  |  |  |  |  | ● |  | yes |  |
 | `VAPID_PRIVATE_KEY` |  |  |  |  |  | ● | yes | yes |  |
 | `VAPID_SUBJECT` |  |  |  |  |  | ● |  | yes |  |

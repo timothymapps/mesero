@@ -1,12 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useEffect, useState, startTransition, type FormEvent } from 'react';
 import { POSITION_LABELS, PositionCode, TipPolicy } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
 import { createPostingAction } from './owner-actions';
-import { resultMessage } from './messages';
+import { isPaymentHold, resultMessage } from './messages';
 
 const T = esPR.offers.owner;
 const F = T.fields;
@@ -106,6 +107,14 @@ export function PostingForm({ restaurantId }: { restaurantId: string }) {
       {message ? (
         <p role={failed ? 'alert' : 'status'} className={failed ? 'text-sm font-medium text-destructive' : 'text-sm text-foreground'}>
           {message}
+          {isPaymentHold(state) ? (
+            <>
+              {' '}
+              <Link href={`/payments/${restaurantId}`} className="underline underline-offset-2">
+                {esPR.offers.errors.posting.paymentsLink}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
     </section>

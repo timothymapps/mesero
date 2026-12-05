@@ -44,7 +44,8 @@ Operational routes: `/api/health`, `/api/internal/events`, `/api/internal/outbox
 See [docs/env.md](../../docs/env.md) and `.env.example`. Required: `STRIPE_SECRET_KEY` (test key),
 `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET`. A live key (`sk_live_` or `rk_live_`) is refused unless
 `STRIPE_LIVE_MODE_ALLOWED=true`, and only the G6 step may set that. Timing switches: `PAY_AUTO_CONFIRM_HOURS`,
-`PAY_DISPUTE_WINDOW_HOURS`, `PAY_HOURS_ADJUST_MAX_MINUTES`.
+`PAY_DISPUTE_WINDOW_HOURS`, `PAY_HOURS_ADJUST_MAX_MINUTES`; `PAY_TRANSFER_ALERT_ATTEMPTS` (rejected worker
+transfers before an alert).
 
 ## Commands
 
