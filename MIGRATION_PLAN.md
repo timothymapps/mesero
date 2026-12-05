@@ -940,6 +940,37 @@ Found while recording the full DEMO.md run (sections A–F). Each card is small 
 
 **Done when:** a full demo run shows gig shifts on the board, failed bookings and held payouts explained to the owner, and no step needs waiting for the clock.
 
+
+## M14 — Follow-ups from the DEMO2 recording (2026-12-05)
+
+Found while recording DEMO2.md (run log §3). Each card is small and independent.
+
+### T1400 · OPUS · "Trabajos para ti" counts the worker's own availability
+- **Depends on:** —
+- **Files:** `apps/calendar/src/**` (availability event), `packages/contracts/src/events.ts` (`calendar.availability.updated`), `apps/marketplace/src/server/events/consumer.ts`, `apps/marketplace/prisma/schema.prisma` (+ migration), `apps/marketplace/src/domain/recommend/recommend.ts`
+- **Steps:** Marketplace stores availability only per restaurant it was shared with, so a worker with no team (Luis: Fri–Sun 4 PM–midnight) gets no `schedule` mismatch: `recommendForMe` falls back to "the gap is available" and 11 AM gigs show "Disponible". For the worker's own view, use all of their availability whether or not it is shared: carry the worker's own windows in the event (additive field, backward compatible, no personal data beyond what the event already has) and store them as a row not tied to a restaurant. The owner side (FILL_GAPS, worker cards) keeps using shared rows only. No availability at all still means "unknown, don't flag".
+- **Verify:** contract test (new field optional), consumer test (own row stored and replaced; shared rows unchanged), recommend test (gig outside own windows gets `schedule`; owner search ignores the own row), drift check empty for marketplace.
+
+### T1401 · HAIKU · Custom position name on the week grid
+- **Depends on:** —
+- **Files:** `apps/web/src/server/schedule/**` (week loader), `apps/web/src/components/schedule/**`, `apps/web/src/components/schedule/gaps/group.ts`
+- **Steps:** a shift for the custom position "Barista" (code OTHER) reads "Otro" on the chip and in gap groups, because the label comes from `positionCodes[code]`. Use the position's own name when it has one, and the code label only as a fallback.
+- **Verify:** loader/component test (custom position shows its name; a standard one keeps the code label).
+
+### T1402 · HAIKU · Sidebar switches right after creating a restaurant
+- **Depends on:** —
+- **Files:** `apps/web/src/actions/restaurants.ts` (create), `apps/web/src/server/nav/**`, the dashboard layout
+- **Steps:** after "Crear restaurante" the sidebar keeps the worker menu ("Mi trabajo") until the next navigation. Revalidate the layout (`revalidatePath('/', 'layout')` or redirect to the new restaurant) so it shows "Mi restaurante: <nombre>" at once.
+- **Verify:** action test (layout revalidated / redirect target), nav test unchanged.
+
+### T1403 · HAIKU · Applying before payouts are set up points to Pagos
+- **Depends on:** —
+- **Files:** `packages/ui/src/i18n/es-PR.ts`, `apps/web/src/components/gigs/**` (apply button), `apps/web/src/components/offers/**` (offer accept), `/me/profile`
+- **Steps:** a new worker's first "Aplicar" (and "Aceptar" on an offer) stops at "Antes de aplicar, configura tus pagos." with no way forward. Add a link "Configurar pagos" to `/me/payouts` next to the message, and a short note on Mi perfil while payouts are not set up.
+- **Verify:** component tests (link shown on PAYOUTS_NOT_ENABLED; profile note shown only without payouts).
+
+**Done when:** a DEMO2 rerun needs no workaround for availability, position names, the sidebar or payouts.
+
 ---
 
 # APPENDICES
