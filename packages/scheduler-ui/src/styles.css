@@ -2,11 +2,16 @@
    tag text from strings.ts), so colour is never the only cue. Colours are the MeseroPR brand tokens (CSS variables
    declared by apps/web src/styles/global.css, with the same values as fallbacks so the widget stands alone); their
    text pairs are checked for WCAG AA (>= 4.5:1) by apps/web src/styles/tokens.test.ts. */
-.msu-grid { display: grid; font: 14px/1.3 system-ui, sans-serif; color: rgb(var(--foreground, 20 39 71)); background: rgb(var(--card, 255 255 255)); border: 1px solid rgb(var(--input, 129 118 107)); }
-.msu-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid rgb(var(--border, 229 217 202)); }
+/* Layout (T1307): each clock hour of a day gets at least --msu-hour-min, so blocks have room for their time and the
+   ruler labels never touch. The grid scrolls sideways inside .msu-grid-scroll (never the page) and the name column
+   (.msu-rowheader) stays sticky. --msu-days and --msu-hours are set inline by Scheduler. */
+.msu-grid-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+.msu-grid { --msu-name: 12rem; --msu-hour-min: 1.5rem; min-width: calc(var(--msu-name) + var(--msu-days, 7) * var(--msu-hours, 20) * var(--msu-hour-min)); display: grid; font: 14px/1.3 system-ui, sans-serif; color: rgb(var(--foreground, 20 39 71)); background: rgb(var(--card, 255 255 255)); border: 1px solid rgb(var(--input, 129 118 107)); }
+.msu-row { display: grid; grid-template-columns: var(--msu-name, 12rem) minmax(0, 1fr); min-height: calc(2.25rem * var(--msu-lanes, 1)); border-top: 1px solid rgb(var(--border, 229 217 202)); }
 .msu-header { min-height: 2.75rem; }
-.msu-rowheader { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 0 .5rem; background: rgb(var(--muted, 245 233 219)); font-weight: 600; }
-.msu-day { position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; padding: .25rem .5rem 1.25rem; border-left: 1px solid rgb(var(--border, 229 217 202)); overflow: hidden; }
+.msu-rowheader { position: sticky; left: 0; z-index: 6; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 .5rem; min-width: 0; padding: .25rem .5rem; background: rgb(var(--muted, 245 233 219)); box-shadow: 1px 0 0 rgb(var(--border, 229 217 202)); font-weight: 600; overflow-wrap: anywhere; }
+/* Day header: the day and its total each stay whole; when they do not fit side by side the total drops below. */
+.msu-day { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0 .5rem; padding: .25rem .5rem 1.25rem; border-left: 1px solid rgb(var(--border, 229 217 202)); overflow: hidden; }
 .msu-ruler { position: absolute; left: 0; right: 0; bottom: 0; height: 1.1rem; }
 .msu-tick { position: absolute; top: 0; padding-left: 2px; border-left: 1px solid rgb(var(--input, 129 118 107)); font-size: 10px; line-height: 1; color: rgb(var(--muted-foreground, 82 94 112)); white-space: nowrap; }
 .msu-track { position: relative; }
@@ -18,6 +23,8 @@
   padding: 0 .25rem; white-space: nowrap; cursor: pointer; font: inherit;
 }
 .msu-shift .msu-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.msu-shift .msu-time { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.msu-day > span { white-space: nowrap; }
 /* Keyboard focus (T524): raised above sibling lanes so the ring is never painted over by a neighbour. */
 .msu-shift:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; z-index: 4; }
 /* Visually hidden, still read by screen readers: the key help text and the live region (T524). */
@@ -65,7 +72,9 @@
 /* Print: one page wide, black on white, no colour, no interactive affordances. */
 @media print {
   @page { size: landscape; margin: 8mm; }
-  .msu-grid { width: 100%; font-size: 10px; color: #000; background: #fff; border-color: #000; }
+  .msu-grid-scroll { overflow: visible; }
+  .msu-rowheader { position: static; box-shadow: none; }
+  .msu-grid { width: 100%; min-width: 0; font-size: 10px; color: #000; background: #fff; border-color: #000; }
   .msu-grid *, .msu-grid *::before { background: #fff !important; background-image: none !important; color: #000 !important; box-shadow: none !important; }
   .msu-row, .msu-day, .msu-rowheader { border-color: #000 !important; }
   .msu-row { break-inside: avoid; }
@@ -103,30 +112,38 @@
 
 /* Team-by-day week view (T1203). White grid with thin neutral lines; today is a pale blue column with a cobalt date
    chip; the header row (and the name column) stay visible while the grid scrolls inside its own box. */
-.msu-week { font-size: 14px; line-height: 1.3; color: rgb(var(--foreground, 20 39 71)); }
+/* Layout (T1307): the name column has a fixed width and the seven day columns a minimum width that fits the longest
+   time ("12:45–10:00 p. m.") and a status pill. When the box is narrower than that, the grid scrolls sideways inside
+   its own box (never the page) and the name column stays put. */
+.msu-week { --msu-week-name: 12.5rem; --msu-week-day-min: 9.75rem; font-size: 14px; line-height: 1.3; color: rgb(var(--foreground, 20 39 71)); }
 .msu-week-scroll { overflow: auto; max-height: calc(100dvh - 10rem); border: 1px solid rgb(var(--border, 229 217 202)); border-radius: 16px; background: rgb(var(--card, 255 255 255)); }
-.msu-week-grid { width: 100%; min-width: 60rem; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.msu-week-grid { width: 100%; min-width: calc(var(--msu-week-name) + 7 * var(--msu-week-day-min)); border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .msu-week-grid th, .msu-week-grid td { border-bottom: 1px solid rgb(var(--border, 229 217 202)); border-left: 1px solid rgb(var(--border, 229 217 202)); vertical-align: top; text-align: left; }
 .msu-week-grid thead th { position: sticky; top: 0; z-index: 3; background: rgb(var(--card, 255 255 255)); padding: .625rem .5rem; font-weight: 700; white-space: nowrap; }
-.msu-week-corner { left: 0; z-index: 4 !important; width: 13rem; border-left: 0 !important; }
+.msu-week-corner { left: 0; z-index: 4 !important; width: var(--msu-week-name); box-sizing: border-box; border-left: 0 !important; }
 .msu-week-day { text-align: center !important; }
 .msu-week-date { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.75rem; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .msu-week-day.msu-week-today { background: rgb(var(--status-open, 234 240 255)); }
 .msu-week-today .msu-week-date { background: rgb(var(--primary, 29 70 173)); color: rgb(var(--primary-foreground, 255 255 255)); }
 .msu-week-total { display: block; font-size: 12px; font-weight: 600; color: rgb(var(--muted-foreground, 82 94 112)); font-variant-numeric: tabular-nums; }
-.msu-week-person { position: sticky; left: 0; z-index: 2; background: rgb(var(--card, 255 255 255)); padding: .625rem .75rem; border-left: 0 !important; font-weight: 400; }
-.msu-week-name { font-weight: 700; }
-.msu-week-role { color: rgb(var(--muted-foreground, 82 94 112)); }
+/* Name column: sticky, with a thin edge so scrolled cells read as passing under it. Name (up to two lines), role and
+   weekly hours each get their own line and wrap inside the column (nothing is cut), so a long name never runs into
+   "· Sin puesto" or the hours. */
+.msu-week-person { position: sticky; left: 0; z-index: 2; background: rgb(var(--card, 255 255 255)); padding: .625rem .75rem; border-left: 0 !important; font-weight: 400; box-shadow: 1px 0 0 rgb(var(--border, 229 217 202)); }
+.msu-week-corner { box-shadow: 1px 0 0 rgb(var(--border, 229 217 202)); }
+.msu-week-name { display: block; overflow-wrap: anywhere; font-weight: 700; }
+.msu-week-role { display: block; overflow-wrap: anywhere; color: rgb(var(--muted-foreground, 82 94 112)); }
 .msu-week-open .msu-week-person { background: rgb(var(--muted, 245 233 219)); }
-.msu-week-cell { padding: .375rem; }
+.msu-week-cell { padding: .375rem; overflow: hidden; }
 .msu-week-cell.msu-week-today { background: rgb(var(--status-open, 234 240 255)); }
 .msu-wcard {
-  display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; box-sizing: border-box; width: 100%; margin: 0 0 .375rem;
+  display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; box-sizing: border-box; width: 100%; min-width: 0; margin: 0 0 .375rem;
   padding: .375rem .5rem; border: 1px solid rgb(var(--border, 229 217 202)); border-radius: 10px; background: rgb(var(--card, 255 255 255));
   color: rgb(var(--foreground, 20 39 71)); font: inherit; text-align: left; cursor: pointer;
 }
-.msu-wcard-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.msu-wcard-role { font-size: 12px; color: rgb(var(--muted-foreground, 82 94 112)); }
+/* The range only contains no-break spaces (time.ts formatShortRange), so it can wrap only after the dash. */
+.msu-wcard-time { max-width: 100%; font-weight: 700; font-variant-numeric: tabular-nums; white-space: normal; }
+.msu-wcard-role { max-width: 100%; font-size: 12px; overflow-wrap: anywhere; color: rgb(var(--muted-foreground, 82 94 112)); }
 .msu-wcard-open { background: rgb(var(--status-open, 234 240 255)); }
 .msu-wcard-confirmed { background: rgb(var(--status-confirmed, 231 244 236)); }
 .msu-wcard-pending { background: rgb(var(--status-pending, 255 240 207)); }
@@ -138,7 +155,7 @@
 /* Selected: cobalt outline (style guide). Focus adds the global 2 px cobalt ring with an offset. */
 .msu-wcard-selected { border-color: rgb(var(--primary, 29 70 173)); box-shadow: 0 0 0 2px rgb(var(--primary, 29 70 173)); }
 .msu-wcard:focus-visible, .msu-week-add:focus-visible { outline: 2px solid rgb(var(--primary, 29 70 173)); outline-offset: 2px; }
-.msu-pill { display: inline-flex; align-items: center; padding: 1px .5rem; border: 1px solid currentColor; border-radius: 999px; background: rgb(var(--card, 255 255 255)); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.msu-pill { display: inline-block; box-sizing: border-box; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 1px .5rem; border: 1px solid currentColor; border-radius: 999px; background: rgb(var(--card, 255 255 255)); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .msu-pill-open { color: rgb(var(--status-open-foreground, 29 70 173)); }
 .msu-pill-confirmed { color: rgb(var(--status-confirmed-foreground, 33 96 68)); }
 .msu-pill-pending { color: rgb(var(--status-pending-foreground, 118 74 13)); }
@@ -155,7 +172,8 @@
 @media (hover: none) { .msu-week-add { opacity: 1; } }
 .msu-week-add[aria-disabled="true"] { cursor: progress; }
 /* Gigs group (T1300): a heading row, then gig workers' rows; their cells have no add button, only a quiet locked stop. */
-.msu-week-group th { position: sticky; left: 0; padding: .375rem .75rem; border-left: 0 !important; background: rgb(var(--muted, 245 233 219)); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-week-group th { padding: .375rem .75rem; border-left: 0 !important; background: rgb(var(--muted, 245 233 219)); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-week-group-label { position: sticky; left: .75rem; display: inline-block; }
 .msu-week-add.msu-week-locked { border-color: transparent; cursor: default; }
 .msu-week-add.msu-week-locked:focus-visible { border-style: dotted; border-color: rgb(var(--input, 129 118 107)); }
 .msu-week-grid[aria-busy="true"] .msu-wcard { cursor: progress; }

@@ -145,7 +145,11 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
           </DialogContent>
         </Dialog>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        {/* Pages are capped at a reading width; a page that holds a wide board (the schedule, T1307) marks itself
+            data-page-width="full" and gets the whole content width instead. */}
+        <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-4 py-6 sm:px-6 lg:py-8 has-[[data-page-width=full]]:max-w-none">
+          {children}
+        </main>
       </div>
     </div>
   );

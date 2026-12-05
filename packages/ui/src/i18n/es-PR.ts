@@ -381,6 +381,8 @@ export const esPR = {
       // Week view and toolbar (T1203).
       toolbarLabel: 'Herramientas del horario',
       weekRangeLabel: (range: string) => `Semana: ${range}`,
+      weekActionsLabel: 'Acciones de la semana',
+      filtersLabel: 'Filtros del horario',
       today: 'Hoy',
       roleFilterLabel: 'Puesto',
       allRoles: 'Todos los roles',

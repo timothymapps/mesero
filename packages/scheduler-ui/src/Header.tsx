@@ -21,7 +21,7 @@ export interface HeaderProps {
 
 export function Header({ days, timezone, dayStartHour, dayEndHour, dayTotals }: HeaderProps) {
   return (
-    <div role="row" className="msu-row msu-header" style={{ gridTemplateColumns: `12rem repeat(${days.length}, minmax(0, 1fr))` }}>
+    <div role="row" className="msu-row msu-header" style={{ gridTemplateColumns: `var(--msu-name, 12rem) repeat(${days.length}, minmax(0, 1fr))` }}>
       <div role="columnheader" className="msu-rowheader">
         {ES_PR.resource}
       </div>
