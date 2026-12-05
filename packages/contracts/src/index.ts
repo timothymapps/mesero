@@ -3,6 +3,7 @@ export * from './labels';
 export * from './municipios';
 export * from './common';
 export * from './image-url';
+export * from './phone-text';
 export * from './parse';
 export * from './events';
 export * from './responses';

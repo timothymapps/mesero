@@ -239,10 +239,11 @@ export function ProfileForm(props: ProfileFormProps) {
             value={draft.bio}
             onChange={(e) => set('bio', e.target.value)}
           />
-          <span id={`${ids.bio}-help`} className="text-sm text-muted-foreground">
-            {P.bioHelp}
-          </span>
         </label>
+        {/* Outside the label, so the field's accessible name stays "Sobre mí" (aria-describedby reads this). */}
+        <span id={`${ids.bio}-help`} className="text-sm text-muted-foreground">
+          {P.bioHelp}
+        </span>
       </section>
 
       <fieldset className="flex flex-col gap-2">

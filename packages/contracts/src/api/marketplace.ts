@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_GALLERY_PHOTOS, MAX_PLACE_PHOTOS } from '../image-url';
+import { BIO_PHONE_MESSAGE, containsPhoneNumber } from '../phone-text';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
 import { CuisineType, MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
 const Rating = z.number().min(1).max(5).nullable();
 const Message = z.string().max(500);
+/** A worker's "Sobre mí" (T1705): the same cap as the profile's bio (WorkerProfileDto). */
+const Bio = z.string().max(1000);
 
 /** What a restaurant sees in search. Never a phone number: only the verified flag. */
 export const WorkerCardDto = z.object({
@@ -22,6 +25,8 @@ export const WorkerCardDto = z.object({
   ratingCount: z.number().int().min(0),
   phoneVerified: z.boolean(),
   availability: z.object({ windows: z.array(TimeRange) }).optional(),
+  /** "Sobre mí" (max 1000, as on the profile). Optional so a Marketplace that predates the field still parses. */
+  bio: Bio.nullable().optional(),
 });
 
 /**
@@ -38,6 +43,7 @@ export const WorkerSummaryDto = WorkerCardDto.pick({
   cuisineTypes: true,
   ratingAvg: true,
   ratingCount: true,
+  bio: true,
 });
 
 /** Public gig board item. Never a street address. */
@@ -48,6 +54,8 @@ export const PostingDto = z.object({
     name: z.string(),
     slug: z.string(),
     townCode: TownCode,
+    /** The restaurant's public description (T1705), up to Core's 2000. Optional so older responses still parse. */
+    description: z.string().max(2000).nullable().optional(),
     logoUrl: z.string().url().nullable(),
     /** Photos of the place and the menu (T1701), like the logo. Optional so older responses still parse. */
     placePhotoUrls: imageUrlListOut(MAX_PLACE_PHOTOS).optional(),
@@ -109,6 +117,13 @@ export const PutProfileBody = WorkerProfileDto.omit({
 }).extend({
   firstName: z.string().trim().min(1).max(60),
   lastInitial: z.string().trim().length(1),
+  // T1705 review: no phone number in "Sobre mí" on save (restaurants see it). Output DTOs do not refuse: a bio stored
+  // before this rule is masked on output instead (phone-text.ts).
+  bio: z
+    .string()
+    .max(1000)
+    .nullable()
+    .refine((v) => v === null || !containsPhoneNumber(v), { message: BIO_PHONE_MESSAGE }),
   // Shape only here; Marketplace applies the host list (IMAGE_URL_HOSTS) before saving.
   photoUrl: ImageUrl.nullable().optional(),
   // T1701: shape only, at most 2, no repeats; Marketplace applies the host list. Absent keeps the stored list.
@@ -165,6 +180,13 @@ export const SearchWorkersQuery = z.object({
  */
 export const WorkerVisibilityQuery = z.object({ restaurantId: Id });
 export const WorkerVisibilityDto = z.object({ visible: z.boolean() });
+
+/** POST /workers/summaries (T1705): the owner's team-page profiles. `userIds` are the restaurant's member ids. */
+export const WorkerSummariesBody = z.object({
+  restaurantId: Id,
+  userIds: z.array(Id).min(1).max(200),
+});
+export const WorkerSummariesDto = WorkerSummaryDto.array();
 
 export const RankedWorkerDto = WorkerCardDto.extend({ score: z.number(), reasons: z.array(z.string()) });
 /**
@@ -272,6 +294,7 @@ export const ReportDto = z.object({ id: Id, createdAt: IsoDateTime });
 
 export type WorkerCardDto = z.infer<typeof WorkerCardDto>;
 export type WorkerSummaryDto = z.infer<typeof WorkerSummaryDto>;
+export type WorkerSummariesBody = z.infer<typeof WorkerSummariesBody>;
 export type PostingDto = z.infer<typeof PostingDto>;
 export type GigsQuery = z.infer<typeof GigsQuery>;
 export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;

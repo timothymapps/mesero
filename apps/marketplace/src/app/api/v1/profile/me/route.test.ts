@@ -79,6 +79,13 @@ run('/api/v1/profile/me', () => {
     expect(await read.json()).toEqual(saved);
   });
 
+  it('400 VALIDATION with the bio field for a phone number in "Sobre mí" (T1705 review); nothing is saved', async () => {
+    const res = await put(U1, { ...validBody, bio: 'Llámame al 787-555-0100' });
+    const problem = await expectProblem(res, 400, 'VALIDATION');
+    expect(problem.fields).toEqual({ bio: 'No incluyas números de teléfono en «Sobre mí». Los restaurantes te contactan por la app.' });
+    expect(await put(U1, { ...validBody, bio: 'Cinco años, 2019-2023' })).toHaveProperty('status', 200);
+  });
+
   it('400 VALIDATION for an unknown town code and for a two-letter last initial', async () => {
     await expectProblem(await put(U1, { ...validBody, townCodes: ['NOT_A_TOWN'] }), 400, 'VALIDATION');
     await expectProblem(await put(U1, { ...validBody, lastInitial: 'Ro' }), 400, 'VALIDATION');

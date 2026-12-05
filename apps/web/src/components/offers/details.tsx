@@ -48,6 +48,7 @@ export function offerDetailEntry(offer: OfferDto, restaurantId: string, posting?
         ratingCount={worker.ratingCount}
         positions={worker.positions}
         cuisineTypes={worker.cuisineTypes}
+        bio={worker.bio}
         extra={facts}
       />
     ) : (

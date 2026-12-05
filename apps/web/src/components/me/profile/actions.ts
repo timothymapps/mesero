@@ -1,6 +1,6 @@
 'use server';
 // Worker profile Server Actions (T602). The actor is ALWAYS the session user; the client receives only codes, never raw text.
-import { PutProfileBody, type WorkerProfileDto } from '@mesero/contracts';
+import { BIO_PHONE_MESSAGE, PutProfileBody, type WorkerProfileDto } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
 import { marketplace, ServiceError, ServiceUnavailableError, workerContext } from 'server/clients';
 import { uploadDeps } from 'server/uploads';
@@ -32,7 +32,11 @@ export async function loadMyProfile(): Promise<ProfileResult<WorkerProfileDto | 
 export async function saveMyProfile(input: unknown): Promise<ProfileResult<WorkerProfileDto>> {
   const user = await requireUser();
   const parsed = PutProfileBody.safeParse(input);
-  if (!parsed.success) return { ok: false, code: 'INVALID_INPUT' };
+  if (!parsed.success) {
+    // T1705 review: a phone number in "Sobre mí" has its own message (no phone to the restaurants; see phone-text.ts).
+    const bioPhone = parsed.error.issues.some((i) => i.path[0] === 'bio' && i.message === BIO_PHONE_MESSAGE);
+    return { ok: false, code: bioPhone ? 'BIO_PHONE' : 'INVALID_INPUT' };
+  }
   // An uploaded photo URL is accepted only when it is the caller's own upload (T1104).
   const photoUrl = parsed.data.photoUrl;
   if (photoUrl && !(await isOwnUploadOrExternal(uploadDeps(), photoUrl, 'PHOTO', user.id))) {

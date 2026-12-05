@@ -32,6 +32,7 @@ export function teamMemberDetailEntry(member: TeamMemberRow, worker: WorkerSumma
         ratingCount={worker.ratingCount}
         positions={worker.positions}
         cuisineTypes={worker.cuisineTypes}
+        bio={worker.bio}
         extra={facts}
       />
     ) : (

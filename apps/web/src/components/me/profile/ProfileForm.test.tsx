@@ -175,6 +175,15 @@ describe('ProfileForm', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(P.saved);
   });
 
+  it('"Sobre mí" says no phone numbers under the field, and a phone there gets the Spanish refusal (T1705 review)', async () => {
+    const user = userEvent.setup();
+    mocks.saveMyProfile.mockResolvedValue({ ok: false, code: 'BIO_PHONE' });
+    renderNew();
+    expect(screen.getByText(P.bioHelp)).toHaveTextContent('No incluyas números de teléfono');
+    await user.click(screen.getByRole('button', { name: P.save }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No incluyas números de teléfono en «Sobre mí». Los restaurantes te contactan por la app.');
+  });
+
   it('maps a failed save code to its Spanish message, never raw text', async () => {
     const user = userEvent.setup();
     mocks.saveMyProfile.mockResolvedValue({ ok: false, code: 'UNAVAILABLE' });

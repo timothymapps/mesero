@@ -128,6 +128,6 @@ describe('worker summary on offers and matches', () => {
     const parsed = OfferDto.parse({ ...offer, worker: { ...worker, phoneE164: '+17875550100', email: 'a@b.c', townCodes: ['PONCE'], phoneVerified: true } });
     expect(Object.keys(parsed.worker ?? {}).sort()).toEqual(['cuisineTypes', 'firstName', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
     expect(MatchDto.parse({ ...match, worker }).worker).toEqual(worker);
-    expect(Object.keys(WorkerSummaryDto.shape).sort()).toEqual(['cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
+    expect(Object.keys(WorkerSummaryDto.shape).sort()).toEqual(['bio', 'cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId']);
   });
 });

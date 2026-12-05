@@ -62,6 +62,7 @@ export function gigDetailEntry(gig: PostingDto, signedIn: boolean, actions: Reac
         menuUrl={r.menuUrl}
         ratingAvg={r.ratingAvg}
         cuisineTypes={r.cuisineTypes}
+        description={r.description}
         tipPolicy={gig.tipPolicy}
         tipNote={gig.tipNote}
         extra={<GigFacts gig={gig} />}

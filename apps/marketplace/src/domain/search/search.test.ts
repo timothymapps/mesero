@@ -252,14 +252,16 @@ run('worker search (E18, E19, §2–§5)', () => {
   });
 
   it('the DTO never carries contact or private fields', async () => {
-    await worker('dto', { bio: 'Bio privada', phoneVerified: true });
+    await worker('dto', { bio: 'Sobre mí visible', phoneVerified: true });
     const shared = await worker('dto2');
     await share(shared, [{ startAt: '2027-03-05T13:00:00.000Z', endAt: '2027-03-05T17:00:00.000Z' }]);
     const r = await search();
     expect(r.items.length).toBeGreaterThan(0);
     const keys = JSON.stringify(r.items.map((i) => Object.keys(i)));
-    expect(keys).not.toMatch(/phone(?!Verified)|email|surname|lastName|bio|minHourly|maxHours/i);
+    expect(keys).not.toMatch(/phone(?!Verified)|email|surname|lastName|minHourly|maxHours/i);
     expect(r.items.find((i) => i.phoneVerified)).toBeDefined();
+    // The bio is shown on the card (T1705), as the worker wrote it.
+    expect(r.items.find((i) => i.phoneVerified)?.bio).toBe('Sobre mí visible');
   });
 });
 

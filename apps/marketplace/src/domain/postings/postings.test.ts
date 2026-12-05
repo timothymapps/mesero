@@ -86,6 +86,15 @@ run('postings (real Postgres)', () => {
   const create = (over: Record<string, unknown> = {}, key: string = randomUUID(), actor = owner) =>
     createPosting(deps, actor, body(over), key);
 
+  describe('restaurant description (T1705)', () => {
+    it('the posting carries the public restaurant description, null until the restaurant writes one', async () => {
+      expect((await create()).body.restaurant.description).toBeNull();
+      await t.query(`UPDATE restaurant_public SET description = 'Cocina criolla desde 1990.' WHERE restaurant_id = $1`, [R]);
+      const gigs = await listGigs(t.prisma, {}, NOW);
+      expect(gigs.find((g) => g.restaurant.id === R)?.restaurant.description).toBe('Cocina criolla desde 1990.');
+    });
+  });
+
   describe('create', () => {
     it('a restaurant with an unsettled failed charge cannot post (402 PAYMENT_REQUIRED); others can', async () => {
       await t.query('INSERT INTO payment_hold (match_id, restaurant_id) VALUES ($1, $2)', [randomUUID(), R]);
