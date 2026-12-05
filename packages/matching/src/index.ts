@@ -3,6 +3,8 @@ export {
   DEFAULT_CONFIG,
   MISMATCHES,
   REASONS,
+  CUISINE_REASONS,
+  CUISINE_REASON_PREFIX,
   bandOf,
   covers,
   hardFilter,
@@ -10,6 +12,7 @@ export {
   preferenceCheck,
   rank,
   restaurantScore,
+  sharedCuisine,
   workerScore,
 } from './engine';
 export type { MatchingConfig, MismatchKey, ReasonKey } from './engine';

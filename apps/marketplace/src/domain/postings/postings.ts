@@ -272,7 +272,16 @@ export async function listGigs(prisma: PrismaClient, input: unknown, now: Date):
       ...(q.positionCode ? { positionCode: q.positionCode as PositionCode } : {}),
       ...(q.minRateCents !== undefined ? { hourlyRateCents: { gte: q.minRateCents } } : {}),
       ...(from || to ? { AND: [...(from ? [{ endAt: { gt: from } }] : []), ...(to ? [{ startAt: { lt: to } }] : [])] } : {}),
-      ...(q.townCode ? { restaurant: { isListed: true, townCode: q.townCode } } : {}),
+      ...(q.townCode || q.cuisineType
+        ? {
+            restaurant: {
+              isListed: true,
+              ...(q.townCode ? { townCode: q.townCode } : {}),
+              // T1703: postings whose restaurant lists the cuisine (bound by Prisma, never interpolated).
+              ...(q.cuisineType ? { cuisineTypes: { has: q.cuisineType } } : {}),
+            },
+          }
+        : {}),
     },
     orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     take: GIGS_PAGE_LIMIT,

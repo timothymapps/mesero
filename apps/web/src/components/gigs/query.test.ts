@@ -10,6 +10,7 @@ describe('parseGigFilters', () => {
       date: '2027-03-05',
       minRate: '15.50',
       tips: 'NONE',
+      cuisine: 'CRIOLLA',
     });
     expect(parsed.query).toEqual({
       townCode: 'SAN_JUAN',
@@ -17,9 +18,10 @@ describe('parseGigFilters', () => {
       from: '2027-03-05T04:00:00.000Z',
       to: '2027-03-06T04:00:00.000Z',
       minRateCents: 1550,
+      cuisineType: 'CRIOLLA',
     });
     expect(parsed.tipPolicy).toBe('NONE');
-    expect(parsed.values).toEqual({ town: 'SAN_JUAN', position: 'SERVER', date: '2027-03-05', minRate: '15.50', tips: 'NONE' });
+    expect(parsed.values).toEqual({ town: 'SAN_JUAN', position: 'SERVER', date: '2027-03-05', minRate: '15.50', tips: 'NONE', cuisine: 'CRIOLLA' });
   });
 
   it('ignores and clears invalid values', () => {
@@ -29,10 +31,11 @@ describe('parseGigFilters', () => {
       date: '2027-02-30',
       minRate: '-3',
       tips: 'ALL',
+      cuisine: 'PIZZA',
     });
     expect(parsed.query).toEqual({});
     expect(parsed.tipPolicy).toBeUndefined();
-    expect(parsed.values).toEqual({ town: '', position: '', date: '', minRate: '', tips: '' });
+    expect(parsed.values).toEqual({ town: '', position: '', date: '', minRate: '', tips: '', cuisine: '' });
   });
 
   it('takes the first value of a repeated param and trims it', () => {

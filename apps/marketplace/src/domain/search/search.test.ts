@@ -1,7 +1,9 @@
 // Worker search (T604): who may be found, filters, ranking, pagination and the DTO, on real Postgres when
 // MARKETPLACE_TEST_DATABASE_URL is set. Spec: docs/marketplace-search.md.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SearchWorkersQuery } from '@mesero/contracts';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
+import { MarketplaceError, parseInput } from '../../server/errors';
 import { TEST_IMAGES } from '../../test/images';
 import { decodeCursor, encodeCursor, escapeLike, filterHash, normalizeFilters, searchWorkers } from './search';
 
@@ -235,6 +237,20 @@ run('worker search (E18, E19, §2–§5)', () => {
     expect(r.items.find((i) => i.userId === without)?.cuisineTypes).toEqual([]);
   });
 
+  it('T1703: cuisineType keeps the workers whose profile lists it; unset hides nobody; an unknown value is refused', async () => {
+    const criolla = await worker('criolla');
+    await t.query(`UPDATE worker_profile SET cuisine_types = ARRAY['MARISCOS', 'CRIOLLA'] WHERE user_id = $1`, [criolla]);
+    const mariscos = await worker('mariscos');
+    await t.query(`UPDATE worker_profile SET cuisine_types = ARRAY['MARISCOS'] WHERE user_id = $1`, [mariscos]);
+    const plain = await worker('plain');
+    expect(idsOf(await search({ cuisineType: 'CRIOLLA' })).sort()).toEqual([criolla].sort());
+    expect(idsOf(await search({ cuisineType: 'MARISCOS' })).sort()).toEqual([criolla, mariscos].sort());
+    expect(idsOf(await search({ cuisineType: 'BAR' }))).toEqual([]);
+    expect(idsOf(await search({})).sort()).toEqual([criolla, mariscos, plain].sort());
+    expect(idsOf(await search({ cuisineType: 'CRIOLLA', positionCode: 'HOST' }))).toEqual([]);
+    expect(() => parseInput(SearchWorkersQuery, { restaurantId: R, cuisineType: 'PIZZA' })).toThrow(MarketplaceError);
+  });
+
   it('the DTO never carries contact or private fields', async () => {
     await worker('dto', { bio: 'Bio privada', phoneVerified: true });
     const shared = await worker('dto2');
@@ -249,6 +265,13 @@ run('worker search (E18, E19, §2–§5)', () => {
 
 describe('cursor and filter helpers', () => {
   const base = { positionCode: undefined, townCode: undefined, minRating: undefined, q: undefined, from: undefined, to: undefined };
+
+  it('T1703: the cuisine filter is part of the cursor hash only when set', () => {
+    const plain = filterHash(R, normalizeFilters(base));
+    expect(filterHash(R, normalizeFilters({ ...base, cuisineType: 'CRIOLLA' }))).not.toBe(plain);
+    expect(normalizeFilters({ ...base, cuisineType: 'CRIOLLA' }).cuisineType).toBe('CRIOLLA');
+    expect(normalizeFilters(base).cuisineType).toBeNull();
+  });
 
   it('normalises an empty q to not set and trims a valid one', () => {
     expect(normalizeFilters({ ...base, q: '   ' }).q).toBeNull();

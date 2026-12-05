@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ImageUrl, imageUrlListIn, imageUrlListOut, MAX_GALLERY_PHOTOS, MAX_PLACE_PHOTOS } from '../image-url';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, startBeforeEnd, TimeRange, TipNote, TownCode, Weekday } from '../common';
-import { MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
+import { CuisineType, MatchStatus, OfferKind, OfferStatus, PositionCode, PostingStatus, RaterRole, TimeBand, TipPolicy } from '../enums';
 
 const Rating = z.number().min(1).max(5).nullable();
 const Message = z.string().max(500);
@@ -75,6 +75,8 @@ export const GigsQuery = z.object({
   from: IsoDateTime.optional(),
   to: IsoDateTime.optional(),
   minRateCents: z.coerce.number().int().min(0).optional(),
+  /** Gigs whose restaurant lists this cuisine (T1703). One value; an unknown code is refused. */
+  cuisineType: CuisineType.optional(),
 });
 
 export const WorkerProfileDto = z.object({
@@ -151,6 +153,8 @@ export const SearchWorkersQuery = z.object({
   to: IsoDateTime.optional(),
   minRating: z.coerce.number().min(1).max(5).optional(),
   q: z.string().trim().max(80).optional(),
+  /** Workers whose profile lists this cuisine (T1703). One value; an unknown code is refused. */
+  cuisineType: CuisineType.optional(),
   cursor: z.string().max(512).optional(),
 });
 

@@ -316,4 +316,45 @@ run('recommendations (real Postgres)', () => {
       expect(await rowsFor(postingId)).toEqual(before);
     });
   });
+
+  // T1703: a shared cuisine is a soft plus. It names the cuisine on the reader's side and never hides anyone.
+  describe('cuisine (T1703)', () => {
+    const CUISINE_PREFIX = 'matching.reason.cuisine_';
+
+    it('FILL_GAPS: a shared cuisine adds the owner line and keeps every candidate', async () => {
+      await t.prisma.restaurantPublic.update({ where: { restaurantId: R }, data: { cuisineTypes: ['CRIOLLA'] } });
+      await t.prisma.workerProfile.update({ where: { userId: W2 }, data: { cuisineTypes: ['CRIOLLA'] } });
+      const out = await recommendForGap(
+        deps(new FakeOccupancy([{ userId: W7, startAt: new Date(START), endAt: new Date(END) }])),
+        owner,
+        postingId,
+      );
+      // Same set as without cuisine (W7 is busy in Calendar): the bump only orders.
+      expect(out.map((c) => c.userId)).toEqual([W1, W2]);
+      expect(out.find((c) => c.userId === W2)!.reasons).toContain('matching.reason.cuisine_restaurant.CRIOLLA');
+      expect(out.find((c) => c.userId === W2)!.reasons.some((r) => r.startsWith('matching.reason.cuisine_worker.'))).toBe(false);
+      expect(out.find((c) => c.userId === W1)!.reasons.filter((r) => r.startsWith(CUISINE_PREFIX))).toEqual([]);
+    });
+
+    it('PREFERENCES: a shared cuisine adds the worker line on the postings for the worker, and hides nothing', async () => {
+      await t.prisma.restaurantPublic.update({ where: { restaurantId: R }, data: { cuisineTypes: ['CRIOLLA', 'BAR'] } });
+      await t.prisma.workerProfile.update({ where: { userId: W2 }, data: { cuisineTypes: ['BAR', 'CRIOLLA'] } });
+      const worker: RecommendActor = { userId: W2, tenantId: undefined, scopes: [] };
+      const out = await recommendForMe(deps(), worker);
+      const item = out.find((p) => p.id === postingId);
+      expect(item).toBeDefined();
+      // The first of the worker's own cuisines that the restaurant lists (BAR), in the worker's words.
+      expect(item!.reasons).toContain('matching.reason.cuisine_worker.BAR');
+      expect(item!.reasons.some((r) => r.startsWith('matching.reason.cuisine_restaurant.'))).toBe(false);
+      expect(item!.mismatches).toEqual([]);
+    });
+
+    it('no cuisine on either side changes nothing: no cuisine reason, same postings', async () => {
+      const before = (await recommendForMe(deps(), { userId: W2, tenantId: undefined, scopes: [] })).map((p) => [p.id, p.score, p.reasons]);
+      await t.prisma.workerProfile.update({ where: { userId: W2 }, data: { cuisineTypes: ['MARISCOS'] } });
+      const after = (await recommendForMe(deps(), { userId: W2, tenantId: undefined, scopes: [] })).map((p) => [p.id, p.score, p.reasons]);
+      expect(after).toEqual(before);
+      expect(after.flatMap(([, , reasons]) => reasons as string[]).some((r) => r.startsWith(CUISINE_PREFIX))).toBe(false);
+    });
+  });
 });

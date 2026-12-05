@@ -13,6 +13,11 @@ describe('ReasonChips', () => {
     expect(items.map((li) => li.textContent)).toEqual(['Disponible', 'Urgente']);
   });
 
+  it('renders the cuisine line of the reader side, naming the cuisine (T1703)', () => {
+    render(<ReasonChips reasons={['matching.reason.cuisine_worker.CRIOLLA', 'matching.reason.cuisine_restaurant.BAR']} />);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Comida criolla, como tu experiencia', 'Conoce la coctelería']);
+  });
+
   it('never renders an unknown key or free text', () => {
     const { container } = render(<ReasonChips reasons={['matching.reason.made_up', 'free text']} />);
     expect(container).toBeEmptyDOMElement();

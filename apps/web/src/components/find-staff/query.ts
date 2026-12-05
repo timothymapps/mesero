@@ -1,6 +1,6 @@
 // Find-staff query string <-> Marketplace search input (T604). Pure: no Next or server imports, so it is unit-testable.
 // Times are typed in the restaurant zone (America/Puerto_Rico, UTC-4, no DST) and sent as UTC instants.
-import { MUNICIPIOS, POSITION_LABELS } from '@mesero/contracts';
+import { CuisineType, MUNICIPIOS, POSITION_LABELS } from '@mesero/contracts';
 import { zonedMidnightIso } from 'components/schedule/gaps/zone';
 
 export type SearchParamsLike = Record<string, string | string[] | undefined>;
@@ -11,6 +11,8 @@ export interface FilterValues {
   townCode: string;
   minRating: string;
   q: string;
+  /** "Tipo de cocina" (T1703): one code, or ''. */
+  cuisine: string;
   day: string;
   start: string;
   end: string;
@@ -22,6 +24,8 @@ export interface FindStaffQuery {
   townCode?: string;
   minRating?: number;
   q?: string;
+  /** Workers whose profile lists this cuisine (T1703). */
+  cuisineType?: CuisineType;
   from?: string;
   to?: string;
 }
@@ -32,6 +36,7 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const TOWN_CODES: ReadonlySet<string> = new Set(MUNICIPIOS.map((m) => m.code));
 const POSITION_CODES: ReadonlySet<string> = new Set(Object.keys(POSITION_LABELS));
+const CUISINE_CODES: ReadonlySet<string> = new Set(CuisineType.options);
 const MINUTE_MS = 60_000;
 
 /** The value of a single search param (the first one when repeated), trimmed; '' when absent. */
@@ -46,6 +51,7 @@ export function readFilterValues(sp: SearchParamsLike): FilterValues {
     townCode: firstParam(sp.townCode),
     minRating: firstParam(sp.minRating),
     q: firstParam(sp.q),
+    cuisine: firstParam(sp.cuisine),
     day: firstParam(sp.day),
     start: firstParam(sp.start),
     end: firstParam(sp.end),
@@ -96,6 +102,10 @@ export function parseFilters(values: FilterValues): ParsedFilters {
     else valid = false;
   }
   if (values.q) query.q = values.q;
+  if (values.cuisine) {
+    if (CUISINE_CODES.has(values.cuisine)) query.cuisineType = values.cuisine as CuisineType;
+    else valid = false;
+  }
 
   const timed = [values.day, values.start, values.end].filter((v) => v !== '').length;
   if (timed > 0) {

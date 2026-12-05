@@ -17,6 +17,9 @@
 // `occupied` and `rest_gap` still hide it (`preferenceCheck`); position, town, rate, shift length, availability and
 // the weekly hours cap become `mismatches` and the gap is shown flagged. Ordering there: gaps with no mismatch first
 // (score desc), then flagged gaps by fewest mismatches, then score. FILL_GAPS (owner side) keeps every hard filter.
+//
+// Cuisine (T1703): a shared cuisine between the restaurant and the worker is a soft plus only. It adds `cuisineBump`
+// to both scores and one reason line (CUISINE_REASONS); it is never a hard filter and never a mismatch.
 import type {
   BusyRange,
   Candidate,
@@ -46,6 +49,15 @@ export interface MatchingConfig {
   rateHeadroomForFullScore: number;
   /** Completed shifts in the position that score 1 for experience. */
   experienceForFullScore: number;
+  /**
+   * Added to each side's score (before the clamp to [0, 1]) when the worker and the restaurant share a cuisine (T1703).
+   * A soft plus only: it breaks ties and nudges order, and never hides a gap or adds a mismatch. The two side bumps
+   * carry the mode's weights, which sum to 1, so a shared cuisine adds exactly cuisineBump to the combined score in
+   * either mode (0.02). That is a fifth of one preferred day or band (0.1 of the combined score in PREFERENCES), and a
+   * tenth of a star-rating gap between a 4.8 worker and an unrated one (about 0.024 in FILL_GAPS), so a clearly
+   * better fit still wins; the tests pin both cases.
+   */
+  cuisineBump: number;
 }
 
 export const DEFAULT_CONFIG: MatchingConfig = Object.freeze({
@@ -61,6 +73,7 @@ export const DEFAULT_CONFIG: MatchingConfig = Object.freeze({
   ratingPriorCount: 5,
   rateHeadroomForFullScore: 0.5,
   experienceForFullScore: 10,
+  cuisineBump: 0.02,
 }) as MatchingConfig;
 
 /** Reason dictionary keys. UI text lives in the es-PR dictionary under the same keys. */
@@ -78,6 +91,29 @@ export const REASONS = {
   wellRatedRestaurant: 'matching.reason.well_rated_restaurant',
 } as const;
 export type ReasonKey = (typeof REASONS)[keyof typeof REASONS];
+
+/**
+ * Shared-cuisine reasons (T1703). The key names the cuisine, so the text can name it: `cuisine_worker.<CODE>` is the
+ * worker's line ("Comida criolla, como tu experiencia", shown on the worker side), `cuisine_restaurant.<CODE>` the
+ * owner's ("Conoce comida criolla", shown on the owner side). A ranking shows only the line of its own side.
+ */
+export const CUISINE_REASON_PREFIX = {
+  worker: 'matching.reason.cuisine_worker.',
+  restaurant: 'matching.reason.cuisine_restaurant.',
+} as const;
+export const CUISINE_REASONS = {
+  worker: (code: string): string => `${CUISINE_REASON_PREFIX.worker}${code}`,
+  restaurant: (code: string): string => `${CUISINE_REASON_PREFIX.restaurant}${code}`,
+} as const;
+
+/**
+ * The first cuisine of the worker's list (their order) that the restaurant also lists, or null when they share none
+ * or either list is empty or absent. Both sides name this same cuisine for a pair.
+ */
+export function sharedCuisine(restaurant: readonly string[] | undefined, worker: readonly string[] | undefined): string | null {
+  if (!restaurant?.length || !worker?.length) return null;
+  return worker.find((code) => restaurant.includes(code)) ?? null;
+}
 
 /**
  * Worker preferences a gap can miss on the worker side (T1306), in the order they are reported. UI text lives in
@@ -240,7 +276,10 @@ export function restaurantScore(gap: Gap, worker: WorkerPrefs, facts: PairFacts,
   const experience = clamp01((facts.positionExperience ?? 0) / config.experienceForFullScore);
   if ((facts.positionExperience ?? 0) >= 3) reasons.push(REASONS.experienced);
 
-  const score = 0.35 * urgency + 0.25 * rating + 0.2 * reliabilityScore + 0.2 * experience;
+  const shared = sharedCuisine(gap.cuisineTypes, worker.cuisineTypes);
+  if (shared !== null) reasons.push(CUISINE_REASONS.restaurant(shared));
+
+  const score = 0.35 * urgency + 0.25 * rating + 0.2 * reliabilityScore + 0.2 * experience + (shared === null ? 0 : config.cuisineBump);
   return { score: clamp01(score), reasons };
 }
 
@@ -276,11 +315,17 @@ export function workerScore(gap: Gap, worker: WorkerPrefs, config: MatchingConfi
     reasons.push(REASONS.wellRatedRestaurant);
   }
 
-  const score = 0.3 * preference + 0.3 * rate + 0.1 * tipFit + 0.15 * town + 0.15 * restaurant;
+  const shared = sharedCuisine(gap.cuisineTypes, worker.cuisineTypes);
+  if (shared !== null) reasons.push(CUISINE_REASONS.worker(shared));
+
+  const score =
+    0.3 * preference + 0.3 * rate + 0.1 * tipFit + 0.15 * town + 0.15 * restaurant + (shared === null ? 0 : config.cuisineBump);
   return { score: clamp01(score), reasons };
 }
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
+
+const isCuisineReason = (key: string) => key.startsWith(CUISINE_REASON_PREFIX.worker) || key.startsWith(CUISINE_REASON_PREFIX.restaurant);
 
 /**
  * Drops candidates that fail any hard filter, scores the rest and orders them (score desc, then postingId, then
@@ -307,12 +352,15 @@ export function rank<T extends Candidate>(
     const k = workerScore(c.gap, c.worker, config);
     const score = round6(w.restaurant * r.score + w.worker * k.score);
     const primary = mode === 'FILL_GAPS' ? [...r.reasons, ...k.reasons] : [...k.reasons, ...r.reasons];
+    // Each side's cuisine line is voiced to the reader of that ranking only ("como tu experiencia" is the worker's).
+    const ownVoice = mode === 'FILL_GAPS' ? CUISINE_REASON_PREFIX.restaurant : CUISINE_REASON_PREFIX.worker;
+    const voiced = primary.filter((key) => !isCuisineReason(key) || key.startsWith(ownVoice));
     out.push({
       candidate: c,
       score,
       restaurantScore: round6(r.score),
       workerScore: round6(k.score),
-      reasons: [REASONS.available, ...new Set(primary)],
+      reasons: [REASONS.available, ...new Set(voiced)],
       mismatches,
     });
   }

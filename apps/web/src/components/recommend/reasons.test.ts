@@ -1,6 +1,7 @@
 // Coverage of the reason copy against the engine. Node environment: the keys are read from the engine source file.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CuisineType } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { describe, expect, it } from 'vitest';
 import { reasonLabel } from './labels';
@@ -20,8 +21,16 @@ describe('reason chips copy', () => {
     }
   });
 
-  it('the dictionary labels exactly the engine keys', () => {
-    expect(Object.keys(esPR.recommend.reasons).sort()).toEqual([...REASON_KEYS].sort());
+  it('the dictionary labels exactly the engine keys, plus one worker and one owner line per cuisine (T1703)', () => {
+    const cuisineKeys = CuisineType.options.flatMap((c) => [`matching.reason.cuisine_worker.${c}`, `matching.reason.cuisine_restaurant.${c}`]);
+    expect(engineSource).toContain("'matching.reason.cuisine_worker.'");
+    expect(Object.keys(esPR.recommend.reasons).sort()).toEqual([...REASON_KEYS, ...cuisineKeys].sort());
+    for (const key of cuisineKeys) expect(reasonLabel(key), key).toBeTruthy();
+  });
+
+  it('the cuisine lines name the cuisine: worker "como tu experiencia", owner "Conoce"', () => {
+    expect(reasonLabel('matching.reason.cuisine_worker.CRIOLLA')).toBe('Comida criolla, como tu experiencia');
+    expect(reasonLabel('matching.reason.cuisine_restaurant.CRIOLLA')).toBe('Conoce comida criolla');
   });
 
   it('maps the agreed labels', () => {

@@ -260,6 +260,35 @@ run('postings (real Postgres)', () => {
       expect((await getGig(t.prisma, created.id, NOW)).restaurant.cuisineTypes).toEqual([]);
     });
 
+    it('T1703: cuisineType lists postings whose restaurant lists it; an unknown value is VALIDATION', async () => {
+      await t.query(`UPDATE restaurant_public SET cuisine_types = ARRAY['CRIOLLA'] WHERE restaurant_id = $1`, [R]);
+      const criolla = (await create()).body;
+      const R3 = '00000000-0000-4000-8000-0000000000a3';
+      await t.query(
+        `INSERT INTO restaurant_public (restaurant_id, name, slug, town_code, tip_policy, is_listed, version, updated_at, cuisine_types)
+         VALUES ($1, 'Mariscos', 'mariscos', 'SAN_JUAN', 'POOLED', true, 1, now(), ARRAY['MARISCOS']::text[])`,
+        [R3],
+      );
+      await t.prisma.posting.create({
+        data: {
+          restaurantId: R3,
+          shiftId: randomUUID(),
+          positionCode: 'SERVER',
+          startAt: new Date('2027-03-07T22:00:00.000Z'),
+          endAt: new Date('2027-03-08T02:00:00.000Z'),
+          hourlyRateCents: 1500,
+          tipPolicy: 'POOLED',
+          status: 'OPEN',
+        },
+      });
+      expect((await listGigs(t.prisma, { cuisineType: 'CRIOLLA' }, NOW)).map((g) => g.id)).toEqual([criolla.id]);
+      expect((await listGigs(t.prisma, { cuisineType: 'MARISCOS' }, NOW)).map((g) => g.restaurant.id)).toEqual([R3]);
+      expect(await listGigs(t.prisma, { cuisineType: 'BAR' }, NOW)).toEqual([]);
+      // Unfiltered: nothing is hidden by the cuisine rule.
+      expect(await listGigs(t.prisma, {}, NOW)).toHaveLength(2);
+      await expect(listGigs(t.prisma, { cuisineType: 'PIZZA' }, NOW)).rejects.toMatchObject({ code: 'VALIDATION' });
+    });
+
     it('filters by town, position, minimum rate and time window', async () => {
       const a = (await create()).body;
       const b = (await create({ positionCode: 'COOK', hourlyRateCents: 2000, startAt: '2027-03-10T12:00:00.000Z', endAt: '2027-03-10T18:00:00.000Z' })).body;

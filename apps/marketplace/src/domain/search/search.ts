@@ -45,6 +45,8 @@ export interface NormalizedFilters {
   q: string | null;
   from: string | null;
   to: string | null;
+  /** A cuisine the worker's profile lists (T1703); null = any. */
+  cuisineType: string | null;
 }
 
 interface CursorPosition {
@@ -94,6 +96,7 @@ export function normalizeFilters(query: SearchFilters): NormalizedFilters {
     q,
     from,
     to,
+    cuisineType: query.cuisineType ?? null,
   };
 }
 
@@ -107,6 +110,8 @@ export function filterHash(restaurantId: string, f: NormalizedFilters): string {
     q: f.q,
     from: f.from,
     to: f.to,
+    // Only when set, so cursors issued before T1703 keep their hash.
+    ...(f.cuisineType ? { cuisineType: f.cuisineType } : {}),
   });
   return createHash('sha256').update(canonical).digest('hex').slice(0, 16);
 }
@@ -223,6 +228,8 @@ export async function searchWorkers(prisma: PrismaClient, input: SearchInput): P
   if (f.positionCode) where.push(`wp.positions @> ARRAY[${p(f.positionCode)}::text]::"${s}"."PositionCode"[]`);
   if (f.townCode) where.push(`wp.town_codes @> ARRAY[${p(f.townCode)}::text]`);
   if (f.minRating !== null) where.push(`wp.rating_avg >= ${p(f.minRating)}::double precision`);
+  // T1703: the worker's profile lists the cuisine. Bound parameter; the column is text[].
+  if (f.cuisineType) where.push(`wp.cuisine_types @> ARRAY[${p(f.cuisineType)}::text]`);
   if (f.q) {
     where.push(`(wp.first_name || ' ' || coalesce(wp.bio, '')) ILIKE '%' || ${p(escapeLike(f.q))} || '%'`);
   }

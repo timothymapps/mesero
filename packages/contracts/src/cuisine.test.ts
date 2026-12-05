@@ -85,3 +85,16 @@ describe('CuisineType (T1700)', () => {
     expect(c.PostingDto.parse({ ...posting, restaurant: { ...posting.restaurant, cuisineTypes: ['MARISCOS'] } }).restaurant.cuisineTypes).toEqual(['MARISCOS']);
   });
 });
+
+describe('cuisine filters (T1703)', () => {
+  it('GigsQuery and SearchWorkersQuery take one known cuisine, optional', () => {
+    expect(c.GigsQuery.parse({}).cuisineType).toBeUndefined();
+    expect(c.GigsQuery.parse({ cuisineType: 'CRIOLLA' }).cuisineType).toBe('CRIOLLA');
+    expect(c.GigsQuery.safeParse({ cuisineType: 'PIZZA' }).success).toBe(false);
+    expect(c.GigsQuery.safeParse({ cuisineType: ['CRIOLLA', 'BAR'] }).success).toBe(false);
+    const search = { restaurantId: id };
+    expect(c.SearchWorkersQuery.parse(search).cuisineType).toBeUndefined();
+    expect(c.SearchWorkersQuery.parse({ ...search, cuisineType: 'MARISCOS' }).cuisineType).toBe('MARISCOS');
+    expect(c.SearchWorkersQuery.safeParse({ ...search, cuisineType: 'SUSHI' }).success).toBe(false);
+  });
+});

@@ -39,6 +39,7 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
         to?: string;
         minRating?: number;
         q?: string;
+        cuisineType?: string;
         cursor?: string;
       },
     ) =>
@@ -53,6 +54,7 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
           to: query.to,
           minRating: query.minRating === undefined ? undefined : String(query.minRating),
           q: query.q,
+          cuisineType: query.cuisineType,
           cursor: query.cursor,
         },
         schema: page(WorkerCardDto),

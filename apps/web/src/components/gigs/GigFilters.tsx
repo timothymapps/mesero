@@ -1,8 +1,8 @@
-import { POSITION_LABELS, TipPolicy, type PositionCode } from '@mesero/contracts';
+import { POSITION_LABELS, TipPolicy, type CuisineType, type PositionCode } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
-import { POSITION_OPTIONS, townOptions, type GigFilterValues } from './query';
+import { CUISINE_OPTIONS, POSITION_OPTIONS, townOptions, type GigFilterValues } from './query';
 
 const FIELD = 'flex min-w-48 flex-col gap-1.5 text-sm font-semibold text-foreground';
 
@@ -31,6 +31,17 @@ export function GigFilters({ action, values }: { action: string; values: GigFilt
             {POSITION_OPTIONS.map((code: PositionCode) => (
               <option key={code} value={code}>
                 {POSITION_LABELS[code]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={FIELD}>
+          {copy.cuisine}
+          <select name="cuisine" defaultValue={values.cuisine} className={controlClasses}>
+            <option value="">{copy.anyCuisine}</option>
+            {CUISINE_OPTIONS.map((code: CuisineType) => (
+              <option key={code} value={code}>
+                {esPR.common.cuisine.types[code]}
               </option>
             ))}
           </select>

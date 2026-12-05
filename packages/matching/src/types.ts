@@ -29,6 +29,8 @@ export interface Gap {
   /** Restaurant rating (Marketplace aggregate), for the worker side. */
   restaurantRatingAvg: number | null;
   restaurantRatingCount: number;
+  /** The restaurant's cuisine codes (T1703). Absent or empty = none known; never a filter, only a soft plus. */
+  cuisineTypes?: readonly string[];
 }
 
 /** A worker's profile and preferences (WorkerProfile). */
@@ -47,6 +49,8 @@ export interface WorkerPrefs {
   maxShiftMinutes: number | null;
   /** Tip policies the worker prefers. Empty or absent = no preference. */
   preferredTipPolicies?: readonly TipPolicy[];
+  /** The worker's "Tipos de cocina que conoces" (T1703). Absent or empty = none listed; never a filter. */
+  cuisineTypes?: readonly string[];
   ratingAvg: number | null;
   ratingCount: number;
 }
