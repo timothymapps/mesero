@@ -8,8 +8,8 @@ prueba son los de `DEMO.md` §1, §2 y §5; este archivo es solo el guion y su r
 
 Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (reason given) · ⬜ not demoed yet
 
-**Cuándo grabar.** La Parte 1 necesita T1501 para un paso (§2 H5); T1500 es opcional (§2 H9). Los pasos marcados
-"(requiere T1500/T1501/M16)" dicen qué hace la app hoy. T1503 (máximo 3 meses) aparece solo como "si se fusionó". La
+**Cuándo grabar.** La Parte 1 necesita T1501 para un paso (§2 H5); "Cómo llegar" (§2 H9) usa T1500. Los pasos marcados
+"(requiere T1501/M16)" dicen qué hace la app hoy. T1503 (máximo 3 meses) aparece solo como "si se fusionó". La
 Parte 2 necesita M17 (T1700–T1702); su sección F necesita T1703.
 
 ---
@@ -164,8 +164,13 @@ Los lunes La Placita cierra. La semana pasada tiene 32 turnos, todos con persona
 8. ⬜ Horario, semana actual: fila **Gigs** con Diego el sábado. Arrastrarle otro turno da "Las personas de gigs solo
    trabajan el turno que aceptaron…". Cancela el Ayudante de mesero abierto del sábado (editor → **Cancelar turno** →
    "Turno cancelado.").
-9. ⬜ (requiere T1500) Diego vería "Cómo llegar" (dirección o "Abrir en mapas") en su solicitud aceptada. **Hoy** solo
-   ve el municipio (San Juan).
+9. ⬜ **Diego** → `/applications` (Mis solicitudes) → **Turnos confirmados**: el gig del sábado trae **Cómo llegar**
+   con "Calle Falsa 123, Local 2, San Juan, PR 00901" y **Abrir en mapas** (Google Maps en otra pestaña, con el pin
+   de La Placita). *Qué mirar:* antes de que Carmen lo aceptara, en `/gigs` y en "Ver detalles", solo salía el
+   municipio (San Juan); lo ve desde la reserva hasta 24 h después del turno. El personal de La Placita lo ve en
+   **Mis turnos**, encima de sus turnos. Carmen lo cambia en **Configuración** → "Ubicación (privada)": dirección
+   completa o pin ("Usar mi ubicación actual" o pegar las coordenadas de Google Maps), al menos uno de los dos.
+   Si la reserva se acaba de confirmar y aún no sale, recarga: llega con el evento `marketplace.match.confirmed`.
 
 ### I. Horas y Pagos
 1. ⬜ **Horas**: Ana sube a 30 h (martes y sábado añadidos); Diego aparece con sus 6 h del gig.

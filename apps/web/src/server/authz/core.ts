@@ -20,7 +20,7 @@ type Tx = Pick<PrismaClient, 'membership' | 'contactGrant' | 'contactAccessLog' 
 
 /** The ACTIVE membership of `userId` in `restaurantId`, or null. Only ACTIVE memberships grant anything. */
 export async function findActiveMembership(
-  prisma: Tx,
+  prisma: Pick<PrismaClient, 'membership'>,
   userId: string,
   restaurantId: string,
 ): Promise<Membership | null> {
@@ -149,4 +149,85 @@ export async function revealPhone(
     });
     return worker.phoneNumber;
   });
+}
+
+/** The restaurant's location as revealLocation returns it (T1500). Private: never in a DTO, an event or a log line. */
+export interface RestaurantLocation {
+  townCode: string;
+  addressLine: string | null;
+  addressLine2: string | null;
+  zipCode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** A booked gig worker keeps seeing the location until this long after the shift ends (T1500). */
+export const LOCATION_AFTER_SHIFT_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type LocationTx = Pick<PrismaClient, 'membership' | 'contactGrant' | 'restaurant'>;
+
+export interface LocationOptions {
+  /**
+   * CONTACT_GRANT_AFTER_SHIFT_DAYS. BOOKING grants made before T1500 have no shiftEndAt, so their shift end is derived
+   * from the expiry (expiresAt = shift end + this many days).
+   */
+  grantAfterShiftDays: number;
+  now?: Date;
+}
+
+/**
+ * May `viewerId` see the street address / pin of `restaurantId` (T1500)? Yes for:
+ * - an ACTIVE member of the restaurant (owner, manager, staff);
+ * - a gig worker with a live booking there: an unrevoked BOOKING contact grant (Core creates one only when a match is
+ *   confirmed, so CONFIRMED and then COMPLETED/PAID; a FAILED match never gets one), from the moment of booking until
+ *   24 h after the booked shift ends.
+ * Everyone else: no.
+ */
+export async function canSeeLocation(
+  prisma: LocationTx,
+  viewerId: string,
+  restaurantId: string,
+  opts: LocationOptions,
+): Promise<boolean> {
+  const now = opts.now ?? new Date();
+  if (await findActiveMembership(prisma, viewerId, restaurantId)) return true;
+  const grants = await prisma.contactGrant.findMany({
+    where: { restaurantId, workerUserId: viewerId, reason: 'BOOKING', revokedAt: null, createdAt: { lte: now } },
+    select: { shiftEndAt: true, expiresAt: true },
+  });
+  return grants.some((g) => {
+    const shiftEnd =
+      g.shiftEndAt ?? (g.expiresAt ? new Date(g.expiresAt.getTime() - opts.grantAfterShiftDays * DAY_MS) : null);
+    return shiftEnd !== null && now.getTime() < shiftEnd.getTime() + LOCATION_AFTER_SHIFT_MS;
+  });
+}
+
+/**
+ * The ONLY path that reads a restaurant's address and pin for someone (T1500); the owner's settings form, behind
+ * requireOwner, is the only other reader. Returns null when the viewer may not see it (no hint why) and when the
+ * restaurant has neither an address nor a pin.
+ */
+export async function revealLocation(
+  prisma: LocationTx,
+  viewerId: string,
+  restaurantId: string,
+  opts: LocationOptions,
+): Promise<RestaurantLocation | null> {
+  if (!(await canSeeLocation(prisma, viewerId, restaurantId, opts))) return null;
+  const r = await prisma.restaurant.findUnique({
+    where: { id: restaurantId },
+    select: { townCode: true, addressLine: true, addressLine2: true, zipCode: true, latitude: true, longitude: true },
+  });
+  if (!r) return null;
+  const hasPin = r.latitude !== null && r.longitude !== null;
+  if (!r.addressLine && !hasPin) return null;
+  return {
+    townCode: r.townCode,
+    addressLine: r.addressLine,
+    addressLine2: r.addressLine2,
+    zipCode: r.zipCode,
+    latitude: hasPin ? Number(r.latitude) : null,
+    longitude: hasPin ? Number(r.longitude) : null,
+  };
 }

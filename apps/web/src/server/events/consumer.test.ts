@@ -54,6 +54,8 @@ run('Core consumer: marketplace.match.confirmed (real Postgres)', () => {
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({ restaurantId: R, workerUserId: W, reason: 'BOOKING', sourceId: (e.data as { matchId: string }).matchId });
     expect(grants[0]!.expiresAt?.toISOString()).toBe('2027-03-08T03:00:00.000Z');
+    // T1500: the shift end is kept, so revealLocation's window (until 24 h after it) does not depend on the expiry.
+    expect(grants[0]!.shiftEndAt?.toISOString()).toBe('2027-03-06T03:00:00.000Z');
     const ev = await t.prisma.outboxEvent.findMany({ select: { type: true } });
     expect(ev).toEqual([{ type: 'core.contact_grant.created' }]);
   });

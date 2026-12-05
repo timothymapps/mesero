@@ -14,11 +14,22 @@ import { RestaurantForm } from './RestaurantForm';
 import { restaurantFormSchema, updateRestaurantInputSchema, type RestaurantFormValues } from './restaurantSchemas';
 
 const F = esPR.owner.form;
+const L = esPR.location.form;
+
+/** T1500: Crear restaurante needs a location; these tests give the full address. */
+async function fillAddress(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(L.addressLine), 'Calle Marina 1');
+  await user.type(screen.getByLabelText(L.zipCode), '00731');
+}
 
 const EDIT_VALUES: RestaurantFormValues = {
   name: 'La Fonda',
   townCode: 'PONCE',
-  addressLine: '',
+  addressLine: 'Calle Marina 1',
+  addressLine2: '',
+  zipCode: '00731',
+  latitude: '',
+  longitude: '',
   description: '',
   tipPolicy: 'INDIVIDUAL',
   tipNote: '',
@@ -38,6 +49,7 @@ describe('RestaurantForm cuisine types (T1700)', () => {
     render(<RestaurantForm mode="create" />);
     await user.type(screen.getByLabelText(F.nameLabel), 'La Fonda');
     await user.selectOptions(screen.getByLabelText(F.townLabel), 'PONCE');
+    await fillAddress(user);
     await user.click(screen.getByRole('button', { name: F.createSubmit }));
     await waitFor(() => expect(mocks.createRestaurant).toHaveBeenCalledWith(expect.objectContaining({ cuisineTypes: [] })));
   });
@@ -47,6 +59,7 @@ describe('RestaurantForm cuisine types (T1700)', () => {
     render(<RestaurantForm mode="create" />);
     await user.type(screen.getByLabelText(F.nameLabel), 'La Fonda');
     await user.selectOptions(screen.getByLabelText(F.townLabel), 'PONCE');
+    await fillAddress(user);
     const group = screen.getByRole('group', { name: F.cuisineLabel });
     await user.click(within(group).getByRole('checkbox', { name: 'Comida criolla' }));
     await user.click(within(group).getByRole('checkbox', { name: 'Parrilla / asador' }));

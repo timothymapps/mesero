@@ -530,8 +530,6 @@ export const esPR = {
       nameLabel: 'Nombre del restaurante',
       townLabel: 'Municipio',
       townPlaceholder: 'Selecciona un municipio',
-      addressLabel: 'Dirección (privada)',
-      addressHelper: 'Solo la ven el dueño y el equipo. No se muestra públicamente.',
       descriptionLabel: 'Descripción',
       tipPolicyLabel: 'Política de propinas',
       tipPolicyHelper: 'Las propinas se manejan directamente en el restaurante, fuera de la app.',
@@ -1364,6 +1362,42 @@ export const esPR = {
       team: {
         noProfile: 'Este empleado todavía no tiene un perfil de trabajador con fotos.',
       },
+    },
+  },
+  /** T1500: the restaurant's location (owner form) and "Cómo llegar" (booked workers). */
+  location: {
+    form: {
+      legend: 'Ubicación (privada)',
+      helper:
+        'Escribe la dirección completa, marca el pin, o ambos. Solo la ven tu equipo y las personas de gigs que contrates, desde que se confirma el turno hasta 24 horas después. En el tablero y en tu página pública solo sale el municipio.',
+      addressLine: 'Dirección',
+      addressLine2: 'Local, edificio o piso (opcional)',
+      zipCode: 'Código postal',
+      pinTitle: 'Pin en el mapa',
+      pinHelper:
+        'Usa tu ubicación si estás en el restaurante, o pega las coordenadas del lugar (en Google Maps, mantén presionado el sitio y copia los números, por ejemplo 18.4655, -66.1057).',
+      latitude: 'Latitud',
+      longitude: 'Longitud',
+      useMyLocation: 'Usar mi ubicación actual',
+      locating: 'Buscando tu ubicación…',
+      located: 'Pin colocado en tu ubicación actual.',
+      geoUnsupported: 'Este navegador no puede darnos tu ubicación. Pega las coordenadas o escribe la dirección.',
+      geoError: 'No pudimos obtener tu ubicación. Pega las coordenadas o escribe la dirección.',
+      checkPin: 'Ver el pin en el mapa',
+      clearPin: 'Quitar pin',
+    },
+    validation: {
+      required: 'Escribe la dirección completa (con código postal) o marca el pin.',
+      zipRequired: 'Añade el código postal para completar la dirección.',
+      zipCode: 'Escribe un código postal de Puerto Rico (por ejemplo, 00901).',
+      addressLine2: 'Esta línea no puede exceder 120 caracteres.',
+      pinIncomplete: 'Escribe la latitud y la longitud, o quita el pin.',
+      pinOutside: 'El pin tiene que estar en Puerto Rico.',
+    },
+    worker: {
+      title: 'Cómo llegar',
+      openInMaps: 'Abrir en mapas',
+      newTab: '(se abre en otra pestaña)',
     },
   },
   errors: {

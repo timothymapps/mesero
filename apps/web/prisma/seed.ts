@@ -31,6 +31,11 @@ const restaurants = [
     slug: 'la-placita-sj01',
     townCode: 'SAN_JUAN',
     addressLine: 'Calle Falsa 123',
+    // T1500: full address and a pin (Viejo San Juan); private, shown only to staff and booked gig workers.
+    addressLine2: 'Local 2',
+    zipCode: '00901',
+    latitude: '18.465500',
+    longitude: '-66.105700',
     tipPolicy: 'POOLED' as const,
     tipNote: 'Pozo común, dividido por horas trabajadas.',
     isListed: true,
@@ -42,6 +47,11 @@ const restaurants = [
     slug: 'el-fogon-pn01',
     townCode: 'PONCE',
     addressLine: null,
+    // T1500: pin only (plaza de Ponce), no street address.
+    addressLine2: null,
+    zipCode: null,
+    latitude: '18.011900',
+    longitude: '-66.614100',
     tipPolicy: 'INDIVIDUAL' as const,
     tipNote: null,
     isListed: true,

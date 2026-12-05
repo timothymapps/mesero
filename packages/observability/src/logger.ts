@@ -15,6 +15,12 @@ export const REDACTED_KEYS = [
   "password",
   "apiKey",
   "stripeSecretKey",
+  // T1500: a restaurant's street address and pin are private like the phone.
+  "addressLine",
+  "addressLine2",
+  "zipCode",
+  "latitude",
+  "longitude",
 ] as const;
 
 export const REDACTION_CENSOR = "[Redacted]";

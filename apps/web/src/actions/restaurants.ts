@@ -100,6 +100,11 @@ export async function createRestaurant(input: unknown): Promise<CreateRestaurant
             slug,
             townCode: data.townCode,
             addressLine: data.addressLine ?? null,
+            // T1500: private location (address and/or pin); never put in an event, a DTO or a log line.
+            addressLine2: data.addressLine2 ?? null,
+            zipCode: data.zipCode ?? null,
+            latitude: data.latitude ?? null,
+            longitude: data.longitude ?? null,
             description: data.description ?? null,
             tipPolicy: data.tipPolicy,
             tipNote: data.tipNote ?? null,
