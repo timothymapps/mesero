@@ -23,7 +23,7 @@ export const WORKER_CUISINES = {
   15: ['BAR', 'PARRILLA'], // Diego
 };
 
-/** Workers who start with no gallery photos: the DEMO4 script has Sofía add her two photos live (gallery is capped at 2). */
+/** Workers who start with no gallery photos: the DEMO3 Part 2 script (DEMO3.md §3 B) has Sofía add her two photos live (gallery is capped at 2). */
 export const NO_GALLERY = [14];
 
 /** The Unsplash face each worker already has (apps/web/public/demo/faces, local only); no generated photo for these. */

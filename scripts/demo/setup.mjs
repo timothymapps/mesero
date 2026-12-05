@@ -9,6 +9,10 @@
 // Re-runnable: keeps existing keys; pass --reset to drop and recreate the demo database.
 // `--dry-run` prints the files and rows it would create; it reads and writes nothing (no .demo files, no database).
 // It refuses a DEMO_PG that is not a postgres URL on localhost or 127.0.0.1, the same as a real run.
+// `--demo3` (T1502, DEMO3.md) also adds La Placita's extra staff to Core before the event backfill: 6 users with fake
+// 555-01xx demo phones, their ACTIVE STAFF memberships and HIRE grants (demo3.mjs coreRows). Shifts, availability and
+// the overlapping gig need the running apps: `node scripts/demo/demo3.mjs` writes them once run.mjs is up.
+// `--demo3 --dry-run` lists those rows and the demo3.mjs plan as well.
 import { execSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { topUpTestBalance } from './stripe-topup.mjs';
 import { FACE_OF, MENUS, NO_GALLERY, RESTAURANT_CUISINES, WORKER_CUISINES, planImages, renderWebp } from './profiles.mjs';
+import { coreRows as demo3CoreRows, describePlan as describeDemo3, planDemo3 } from './demo3.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const demoDir = join(root, '.demo');
@@ -25,6 +30,7 @@ const PG = process.env.DEMO_PG ?? 'postgresql://postgres@localhost:54329';
 const DB = 'mesero_demo';
 const reset = process.argv.includes('--reset');
 const dryRun = process.argv.includes('--dry-run');
+const demo3 = process.argv.includes('--demo3');
 
 export const APPS = {
   web: { port: 3000, schema: 'core' },
@@ -254,7 +260,65 @@ async function dryRunPlan() {
     console.log(`    user ${String(w.n).padStart(2)}: cuisines ${cuisineList(WORKER_CUISINES[w.n])}, ${photo}, ${gallery}`);
   }
   console.log(`  menu lines (La Placita): ${MENUS['La Placita'].map(([dish]) => dish).join(' · ')}`);
+  if (demo3) dryRunDemo3();
   console.log('\nnothing above was written. Run without --dry-run to create it.');
+}
+
+/** The --demo3 part of the dry run: the Core rows setup would add, then the demo3.mjs plan (names and times, no phones). */
+function dryRunDemo3() {
+  const rows = demo3CoreRows();
+  console.log(`\nDEMO3 (--demo3): La Placita's week in Horario`);
+  console.log(`core rows (${DB}, before the event backfill; ON CONFLICT DO NOTHING):`);
+  console.log(`  core.user           ${rows.length} new staff, fake 555-01xx demo phones (verified), terms accepted: ${rows.map((r) => r.user.name).join(', ')}`);
+  console.log(`  core.membership     ${rows.length} ACTIVE STAFF at La Placita (PERMANENT); Ana and José are ACTIVE from the seed`);
+  console.log(`  core.contact_grant  ${rows.length} HIRE grants (as the seed gives hired staff)`);
+  for (const line of describeDemo3(planDemo3(new Date()))) console.log(line);
+}
+
+/** The Core TERMS_VERSION (apps/web/src/constants/legal.ts), so the DEMO3 staff are not asked to accept the terms again. */
+function termsVersion() {
+  const m = readFileSync(join(root, 'apps/web/src/constants/legal.ts'), 'utf8').match(/TERMS_VERSION = '([^']+)'/);
+  if (!m) throw new Error('TERMS_VERSION not found in apps/web/src/constants/legal.ts');
+  return m[1];
+}
+
+/**
+ * --demo3 (T1502): La Placita's extra staff in Core, after the seed and before the event backfill (which then emits
+ * core.membership.activated and core.user.phone_verified for them). Same columns as apps/web/prisma/seed.ts; one
+ * transaction; existing rows are left as they are.
+ */
+async function seedDemo3Core() {
+  const rows = demo3CoreRows();
+  const terms = termsVersion();
+  const c = new Client({ connectionString: `${PG}/${DB}` });
+  await c.connect();
+  try {
+    await c.query('BEGIN');
+    for (const { user, membership, grant } of rows) {
+      await c.query(
+        `INSERT INTO core."user" (id, name, email, "emailVerified", "createdAt", "updatedAt", "phoneNumber", "phoneNumberVerified", "isPlatformAdmin", "termsVersion", "termsAcceptedAt")
+         VALUES ($1, $2, $3, false, now(), now(), $4, true, false, $5, now()) ON CONFLICT DO NOTHING`,
+        [user.id, user.name, user.email, user.phoneNumber, terms],
+      );
+      await c.query(
+        `INSERT INTO core.membership (id, user_id, restaurant_id, role, status, engagement, hired_at, created_at, version)
+         VALUES ($1, $2, $3, $4, $5, $6, now(), now(), 1) ON CONFLICT DO NOTHING`,
+        [membership.id, membership.userId, membership.restaurantId, membership.role, membership.status, membership.engagement],
+      );
+      await c.query(
+        `INSERT INTO core.contact_grant (id, restaurant_id, worker_user_id, reason, source_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, now()) ON CONFLICT DO NOTHING`,
+        [grant.id, grant.restaurantId, grant.workerUserId, grant.reason, grant.sourceId],
+      );
+    }
+    await c.query('COMMIT');
+    console.log(`demo3     ${rows.length} staff added to La Placita (users, memberships, HIRE grants)`);
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    await c.end();
+  }
 }
 
 /**
@@ -348,11 +412,13 @@ async function main() {
 
   for (const app of Object.keys(APPS)) run('pnpm exec prisma migrate deploy', join(root, 'apps', app), envFor(app, s));
   run('pnpm exec prisma db seed', join(root, 'apps/web'), envFor('web', s));
+  if (demo3) await seedDemo3Core();
   await seedDemoProfiles();
   run('pnpm exec tsx prisma/demo-backfill.ts', join(root, 'apps/web'), envFor('web', s));
   const StripeSdk = reqFrom('apps/payments')('stripe');
   await topUpTestBalance(stripeKeys(), { makeStripe: (key) => new (StripeSdk.default ?? StripeSdk)(key) });
   console.log('\nSetup done. Next: node scripts/demo/run.mjs');
+  if (demo3) console.log('DEMO3: with the apps up, node scripts/demo/workers.mjs, then node scripts/demo/demo3.mjs (DEMO3.md §1)');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
