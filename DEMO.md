@@ -16,7 +16,9 @@ node scripts/demo/setup.mjs            # new mesero_demo DB, keys in .demo/, mig
 node scripts/demo/run.mjs              # six apps + local QStash relay + scheduler; Ctrl+C stops all
 node scripts/demo/workers.mjs          # (optional, apps running) worker profiles + shared availability
 node scripts/demo/setup.mjs --reset    # start over from a clean database
-node scripts/demo/setup.mjs --dry-run  # (no writes) lists the images and rows setup would create (DEMO4 §1)
+node scripts/demo/setup.mjs --dry-run  # (no writes) lists the images and rows setup would create (DEMO3 §3)
+node scripts/demo/setup.mjs --reset --demo3     # DEMO3: plus La Placita's extra staff (add --dry-run to preview)
+node scripts/demo/demo3.mjs            # DEMO3 (apps running, after workers.mjs): availability, last week, the overlapping gig
 node scripts/demo/shift-gig.mjs --minutes -60   # (apps optional) move a gig one hour earlier; see below
 ```
 

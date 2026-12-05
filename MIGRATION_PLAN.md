@@ -1096,7 +1096,7 @@ they serve, workers pick what they have experience with (up to 5 each).
 
 ### T1704 · HAIKU · Demo data and script for the new profiles
 - **Depends on:** T1700–T1702
-- **Files:** `scripts/demo/setup.mjs` (cuisines and generated placeholder photos for the demo accounts: drawn locally, no downloads), `DEMO3.md` (or a short DEMO4 section)
+- **Files:** `scripts/demo/setup.mjs` (cuisines and generated placeholder photos for the demo accounts: drawn locally, no downloads), `DEMO3.md` (Parte 2; first written as `DEMO4.md`, folded into DEMO3 by T1502)
 - **Steps:** seed cuisines and photos for La Placita, Café Mallorca and the demo workers; add steps: owner opens "Ver detalles" on an applicant and swipes through applicants; worker opens a gig's "Ver detalles", swipes the restaurant photos and opens the menu.
 - **Verify:** `setup.mjs --dry-run` lists the seeded images; read-through against the running app.
 

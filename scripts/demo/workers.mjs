@@ -66,7 +66,7 @@ if (sofia) {
   const p = sofia.data ?? sofia;
   const photo = { photoUrl: face(1) ?? p.photoUrl ?? workerImageUrls(14).photoUrl };
   const cuisines = { cuisineTypes: p.cuisineTypes?.length ? p.cuisineTypes : WORKER_CUISINES[14] };
-  const gallery = { galleryUrls: p.galleryUrls ?? [] }; // none seeded for her: the DEMO4 script adds them live
+  const gallery = { galleryUrls: p.galleryUrls ?? [] }; // none seeded for her: DEMO3.md §3 B adds them live
   await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), ...photo, ...cuisines, ...gallery });
   console.log(`profile   Sofía${face(1) ? ' (photo)' : ''}`);
 }

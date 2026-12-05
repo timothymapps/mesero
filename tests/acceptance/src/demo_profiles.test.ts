@@ -87,7 +87,7 @@ describe('demo profiles: placeholder images', () => {
     }
   });
 
-  it('starts Sofía with no gallery (the DEMO4 script adds her two photos live)', async () => {
+  it('starts Sofía with no gallery (DEMO3.md Part 2 adds her two photos live)', async () => {
     const m = await load<ProfilesModule>('scripts/demo/profiles.mjs');
     const planned = m.planImages({ restaurants: [], workers: [{ n: 14, userId: 'u14', hasFace: true }] });
     expect(planned.filter((i) => i.kind === 'GALLERY')).toHaveLength(0);
