@@ -1,5 +1,4 @@
 import type { Config } from 'tailwindcss';
-import forms from '@tailwindcss/forms';
 import animate from 'tailwindcss-animate';
 
 /** A colour backed by a CSS variable of space-separated RGB channels (declared in `src/styles/global.css`). */
@@ -76,6 +75,6 @@ const config: Config = {
       },
     },
   },
-  plugins: [forms, animate],
+  plugins: [animate],
 };
 export default config;

@@ -61,7 +61,7 @@ export function FeedPanel() {
           type="button"
           disabled={pending}
           onClick={revoke}
-          className={buttonVariants({ variant: 'outline' })}
+          className={buttonVariants({ variant: 'destructive-soft' })}
         >
           {esPR.me.calendar.revokeFeed}
         </button>

@@ -33,7 +33,7 @@ export function BlockButton(props: BlockButtonProps) {
         type="button"
         onClick={onClick}
         disabled={pending}
-        className={buttonVariants({ variant: 'outline', className: 'w-fit' })}
+        className={buttonVariants({ variant: 'destructive', className: 'w-fit' })}
       >
         {props.kind === 'restaurant' ? copy.restaurant : copy.worker}
       </button>
