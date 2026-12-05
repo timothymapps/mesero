@@ -1,6 +1,7 @@
 // Server-side reads for the ratings pages (T611). A failed Marketplace read becomes null (the page shows its
 // unavailable state); anything else is a bug and is rethrown.
 import type { MatchDto, RatingDto } from '@mesero/contracts';
+import { db } from 'lib/db';
 import { marketplace, ServiceError, ServiceUnavailableError, type CallContext } from 'server/clients';
 
 function unavailableOrThrow(e: unknown): null {
@@ -17,6 +18,17 @@ export async function loadMatches(
   } catch (e) {
     return unavailableOrThrow(e);
   }
+}
+
+/**
+ * Restaurant names for the given ids, read from Core (the restaurant's own table; Marketplace keeps no name). Only
+ * `id` and `name` are selected.
+ */
+export async function loadRestaurantNames(restaurantIds: readonly string[]): Promise<Record<string, string>> {
+  const ids = [...new Set(restaurantIds)];
+  if (ids.length === 0) return {};
+  const rows = await db().restaurant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
 }
 
 /** The caller's own rating for each match (by side). A failed read leaves that match unrated in the view. */
