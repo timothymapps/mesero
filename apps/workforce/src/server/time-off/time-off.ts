@@ -93,3 +93,19 @@ export async function decideTimeOff(
   const updated = await prisma.timeOffRequest.findUniqueOrThrow({ where: { id } });
   return { status: 200, body: toDto(updated) };
 }
+
+/** T1505: the requester withdraws their own PENDING request (→ CANCELLED). Anyone else's request is NOT_FOUND. */
+export async function cancelTimeOff(prisma: PrismaClient, actor: Actor, id: string): Promise<Result<TimeOffDto>> {
+  if (!actor.tenantId) throw new WorkforceError('FORBIDDEN_TENANT');
+  const tenant = actor.tenantId;
+  const me = await findActiveRequester(prisma, actor);
+  const row = await prisma.timeOffRequest.findUnique({ where: { id } });
+  if (!row || row.restaurantId !== tenant || !me || row.staffId !== me.membershipId) throw new WorkforceError('NOT_FOUND');
+  if (row.status === 'CANCELLED') return { status: 200, body: toDto(row) };
+  const { count } = await prisma.timeOffRequest.updateMany({
+    where: { id, restaurantId: tenant, staffId: me.membershipId, status: 'PENDING' },
+    data: { status: 'CANCELLED' },
+  });
+  if (count === 0) throw new WorkforceError('CONFLICT', 'time off request is already decided');
+  return { status: 200, body: toDto(await prisma.timeOffRequest.findUniqueOrThrow({ where: { id } })) };
+}

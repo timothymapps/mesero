@@ -65,6 +65,9 @@ export default async function OwnerSchedulePage({ params, searchParams }: Schedu
           <Link href={`/find-staff/${restaurantId}`} className="text-ink underline">
             {esPR.owner.findStaff.navLink}
           </Link>
+          <Link href={`/schedule/${restaurantId}/requests`} className="text-ink underline">
+            {esPR.requests.owner.navLink}
+          </Link>
         </nav>
         {positions.items.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-card px-4 py-3 text-sm text-ink">

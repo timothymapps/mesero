@@ -132,3 +132,19 @@ export async function decideSwap(
   const updated = await prisma.swapRequest.findUniqueOrThrow({ where: { id } });
   return { status: 200, body: toDto(updated) };
 }
+
+/** T1505: the person who asked withdraws their own PENDING swap (→ CANCELLED). Anyone else's swap is NOT_FOUND. */
+export async function cancelSwap(prisma: PrismaClient, actor: Actor, id: string): Promise<Result<SwapDto>> {
+  if (!actor.tenantId) throw new WorkforceError('FORBIDDEN_TENANT');
+  const tenant = actor.tenantId;
+  const me = await findActiveRequester(prisma, actor);
+  const swap = await prisma.swapRequest.findUnique({ where: { id } });
+  if (!swap || swap.restaurantId !== tenant || !me || swap.fromStaffId !== me.membershipId) throw new WorkforceError('NOT_FOUND');
+  if (swap.status === 'CANCELLED') return { status: 200, body: toDto(swap) };
+  const { count } = await prisma.swapRequest.updateMany({
+    where: { id, restaurantId: tenant, fromStaffId: me.membershipId, status: 'PENDING' },
+    data: { status: 'CANCELLED' },
+  });
+  if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
+  return { status: 200, body: toDto(await prisma.swapRequest.findUniqueOrThrow({ where: { id } })) };
+}
