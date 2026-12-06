@@ -13,6 +13,7 @@ import { gridOf } from './interactions/geometry';
 import { planCreate, planMove, planResize, type Plan } from './interactions/gestures';
 import { useSchedulerSensors } from './interactions/sensors';
 import { useOptimisticShifts } from './interactions/useOptimistic';
+import { cancelMotion, playFlip, prefersReducedMotion, snapshotPositions, type Positions } from './motion/flip';
 import { Header } from './Header';
 import { Row, resourceOfRow } from './Row';
 import { ES_PR } from './strings';
@@ -26,6 +27,11 @@ type DragData =
 
 /** No-break space, appended to every other announcement so a repeated message is spoken again. */
 const SR_PAD = String.fromCharCode(160);
+
+/** Shift pieces, keyed by their data-key (see ShiftBlock). The FLIP selector for moves (T1813). */
+const PIECE = '.msu-shift[data-key]';
+/** A FLIP is only played for a change that follows a drop or key move within this window (a stale one is dropped). */
+const FLIP_WINDOW_MS = 1000;
 
 function clientX(event: Event | null | undefined): number {
   if (!event) return 0;
@@ -52,6 +58,12 @@ export function Scheduler(props: SchedulerProps) {
   const grid = useMemo(() => gridOf(days, dayStartHour, dayEndHour, snap), [days, dayStartHour, dayEndHour, snap]);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // Motion (T1813): nothing animates while a drag is active. The drag flag is a ref and a data attribute on the
+  // wrapper (no re-render per drag). `pendingFlip` holds where the pieces were at the drop, so the optimistic commit
+  // can animate them to their new slots.
+  const dragging = useRef(false);
+  const pendingFlip = useRef<{ at: number; positions: Positions } | null>(null);
   const optimistic = useOptimisticShifts(shifts);
   const removal = useOptimisticRemoval(shifts);
   const visible = useMemo(
@@ -59,6 +71,31 @@ export function Scheduler(props: SchedulerProps) {
     [optimistic.shifts, removal.hidden],
   );
   const sensors = useSchedulerSensors();
+
+  useLayoutEffect(() => {
+    const pending = pendingFlip.current;
+    pendingFlip.current = null;
+    if (!pending || !rootRef.current || Date.now() - pending.at > FLIP_WINDOW_MS) return;
+    playFlip(rootRef.current, pending.positions, PIECE, 'data-key', { skip: dragging.current });
+  }, [visible]);
+
+  /** Records where the pieces are now, before a change; the next commit with new shifts animates from there. */
+  function captureMotion() {
+    if (!rootRef.current || prefersReducedMotion()) return;
+    pendingFlip.current = { at: Date.now(), positions: snapshotPositions(rootRef.current, PIECE, 'data-key') };
+  }
+
+  function beginDrag() {
+    dragging.current = true;
+    wrapRef.current?.setAttribute('data-dragging', '');
+    pendingFlip.current = null;
+    if (rootRef.current) cancelMotion(rootRef.current);
+  }
+
+  function endDrag() {
+    dragging.current = false;
+    wrapRef.current?.removeAttribute('data-dragging');
+  }
 
   const byId = useMemo(() => new Map(visible.map((s) => [s.id, s] as const)), [visible]);
 
@@ -225,6 +262,7 @@ export function Scheduler(props: SchedulerProps) {
       announce(ES_PR.liveNoChange);
       return;
     }
+    captureMotion();
     void submit(plan, id);
   }
 
@@ -236,6 +274,7 @@ export function Scheduler(props: SchedulerProps) {
   const onShiftKey = useCallback((event: KeyboardEvent<HTMLButtonElement>, id: string) => keyRef.current(event, id), []);
 
   function handleDragEnd({ active, over, delta, activatorEvent }: DragEndEvent) {
+    endDrag();
     const data = active.data.current as DragData | undefined;
     if (!data || busy) return;
     let plan: Plan | null = null;
@@ -255,14 +294,19 @@ export function Scheduler(props: SchedulerProps) {
         plan = planResize(shift, data.edge, delta.x, width, grid);
       }
     }
-    if (plan) void submit(plan);
+    if (plan) {
+      captureMotion();
+      void submit(plan);
+    }
   }
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      onDragStart={beginDrag}
       onDragEnd={handleDragEnd}
+      onDragCancel={endDrag}
       accessibility={{
         announcements: {
           onDragStart: () => ES_PR.dragStart,
@@ -273,7 +317,7 @@ export function Scheduler(props: SchedulerProps) {
         screenReaderInstructions: { draggable: ES_PR.dragInstructions },
       }}
     >
-      <div className="msu-scheduler">
+      <div ref={wrapRef} className="msu-scheduler">
         <p id={helpId} className="msu-sr-only">
           {ES_PR.keysHelp}
         </p>

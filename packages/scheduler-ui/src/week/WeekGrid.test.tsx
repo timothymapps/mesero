@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SchedulerResource, SchedulerShift } from '../types';
 import { filterByRole, type WeekStatus } from './model';
 import { WeekGrid, type WeekGridProps } from './WeekGrid';
@@ -331,5 +331,116 @@ describe('WeekGrid availability cues (T1600)', () => {
     const { container } = setup({ cellNotes, rowNotes });
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(result.violations).toEqual([]);
+  });
+});
+
+describe('WeekGrid motion (T1813)', () => {
+  // A card's offset comes from its shift id in `offsets`, so a test can move one and re-render.
+  let offsets: Record<string, number>;
+  let animate: ReturnType<typeof vi.fn>;
+
+  function stubMatchMedia(reduce: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: reduce && query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        onchange: null,
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+
+  beforeEach(() => {
+    stubMatchMedia(false);
+    offsets = { 'ana-mon': 100 };
+    animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, writable: true, value: animate });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const id = (this as HTMLElement).dataset?.shift;
+      const x = id ? (offsets[id] ?? 0) : 0;
+      const rect = { x, y: 0, left: x, top: 0, width: 10, height: 10, right: x + 10, bottom: 10 };
+      return { ...rect, toJSON: () => rect } as DOMRect;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  const motionProps = (over: Partial<WeekGridProps> = {}): WeekGridProps => ({
+    timezone: 'America/Puerto_Rico',
+    date: '2026-12-09',
+    today: '2026-12-11',
+    resources,
+    shifts,
+    statusOf,
+    onSelect: vi.fn(),
+    onCreate: vi.fn(),
+    ...over,
+  });
+
+  const track = (container: HTMLElement) => container.querySelector<HTMLElement>('.msu-week-grid')!;
+
+  it('does not slide the week on the first render', () => {
+    const { container } = render(<WeekGrid {...motionProps()} />);
+    expect(track(container)).not.toHaveClass('msu-week-enter-next');
+    expect(track(container)).not.toHaveClass('msu-week-enter-prev');
+    expect(track(container)).not.toHaveAttribute('data-week-dir');
+  });
+
+  it('slides the week in from the right when moving to the next week', () => {
+    const { container, rerender } = render(<WeekGrid {...motionProps()} />);
+    rerender(<WeekGrid {...motionProps({ date: '2026-12-16' })} />);
+    expect(track(container)).toHaveAttribute('data-week-dir', 'next');
+    expect(track(container)).toHaveClass('msu-week-enter-next');
+    expect(track(container)).not.toHaveClass('msu-week-enter-prev');
+  });
+
+  it('slides the week in from the left when moving to the previous week', () => {
+    const { container, rerender } = render(<WeekGrid {...motionProps({ date: '2026-12-16' })} />);
+    rerender(<WeekGrid {...motionProps({ date: '2026-12-09' })} />);
+    expect(track(container)).toHaveAttribute('data-week-dir', 'prev');
+    expect(track(container)).toHaveClass('msu-week-enter-prev');
+    expect(track(container)).not.toHaveClass('msu-week-enter-next');
+  });
+
+  it('does not slide when the date changes within the same week', () => {
+    const { container, rerender } = render(<WeekGrid {...motionProps()} />);
+    rerender(<WeekGrid {...motionProps({ date: '2026-12-11' })} />);
+    expect(track(container)).not.toHaveClass('msu-week-enter-next');
+    expect(track(container)).not.toHaveAttribute('data-week-dir');
+  });
+
+  it('under reduced motion the direction is recorded but no slide class is applied', () => {
+    stubMatchMedia(true);
+    const { container, rerender } = render(<WeekGrid {...motionProps()} />);
+    rerender(<WeekGrid {...motionProps({ date: '2026-12-16' })} />);
+    expect(track(container)).toHaveAttribute('data-week-dir', 'next');
+    expect(track(container)).not.toHaveClass('msu-week-enter-next');
+  });
+
+  it('glides a card that moves to another cell from its old spot (FLIP)', () => {
+    const { rerender } = render(<WeekGrid {...motionProps()} />);
+    offsets['ana-mon'] = 300;
+    rerender(<WeekGrid {...motionProps({ shifts: shifts.map((sh) => ({ ...sh })) })} />);
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [frames] = animate.mock.calls[0] as [Keyframe[]];
+    expect(frames[0]).toEqual({ transform: 'translate(-200px, 0px)' });
+  });
+
+  it('does not glide cards under reduced motion', () => {
+    stubMatchMedia(true);
+    const { rerender } = render(<WeekGrid {...motionProps()} />);
+    offsets['ana-mon'] = 300;
+    rerender(<WeekGrid {...motionProps({ shifts: shifts.map((sh) => ({ ...sh })) })} />);
+    expect(animate).not.toHaveBeenCalled();
   });
 });

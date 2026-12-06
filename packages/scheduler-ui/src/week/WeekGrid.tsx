@@ -8,7 +8,8 @@
 // buttons (see model.ts moveStop), Home/End and Ctrl+Home/End jump. Cards and add buttons are native buttons, so
 // Enter/Space open the shift (onSelect) or create one for that person and day (onCreate).
 // Plain CSS (styles.css, msu-week-*) with the brand variables; no app imports, so the package stays framework-light.
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { playFlip, prefersReducedMotion, snapshotPositions, type Positions } from '../motion/flip';
 import { weekdayLabel } from '../Header';
 import { conflictReasonOf } from '../ShiftBlock';
 import { ES_PR, WEEK_STRINGS } from '../strings';
@@ -77,6 +78,33 @@ export function WeekGrid(props: WeekGridProps) {
   const todayIndex = today ? dates.indexOf(today) : -1;
   const helpId = useId();
   const gigsId = useId();
+
+  // Motion (T1813). The week slides in the direction of travel (the CSS keyframes are in styles.css); a card that
+  // moves to another cell (after an edit) glides from its old spot (FLIP). Both are skipped under reduced motion.
+  const monday = dates[0] ?? date;
+  const gridRef = useRef<HTMLTableElement>(null);
+  const shownMonday = useRef(monday);
+  const cardPositions = useRef<Positions | null>(null);
+
+  useLayoutEffect(() => {
+    const was = shownMonday.current;
+    shownMonday.current = monday;
+    const table = gridRef.current;
+    if (!table || was === monday) return;
+    const dir = monday > was ? 'next' : 'prev';
+    table.dataset.weekDir = dir;
+    table.classList.remove('msu-week-enter-next', 'msu-week-enter-prev');
+    if (prefersReducedMotion()) return;
+    void table.offsetWidth; // restart the keyframes when the same direction is chosen twice in a row
+    table.classList.add(`msu-week-enter-${dir}`);
+  }, [monday]);
+
+  useLayoutEffect(() => {
+    const table = gridRef.current;
+    if (!table) return;
+    if (cardPositions.current) playFlip(table, cardPositions.current, '[data-shift]', 'data-shift');
+    cardPositions.current = snapshotPositions(table, '[data-shift]', 'data-shift');
+  }, [shifts]);
 
   const stopsIn = (row: number, col: number) => (cells.get(rows[row]!.id)?.[col]?.length ?? 0) + 1;
 
@@ -184,8 +212,9 @@ export function WeekGrid(props: WeekGridProps) {
       </p>
       <div className="msu-week-scroll">
         <table
+          ref={gridRef}
           role="grid"
-          className="msu-week-grid"
+          className="msu-week-grid msu-week-track"
           aria-label={WEEK_STRINGS.gridLabel}
           aria-describedby={helpId}
           aria-busy={busy ? 'true' : undefined}
