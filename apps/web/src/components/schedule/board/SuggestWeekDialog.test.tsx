@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T1602: the "Sugerir semana" preview. Rows with reasons, the unfilled shifts with the Cubrir turnos link, labelled
+// T1602: the "Sugerir semana" preview. Rows with reasons, the unfilled shifts with "Publicar como gig" (T1603), labelled
 // checkboxes (all ticked to start), unticking drops a row from what "Aplicar" hands back, Esc closes.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { esPR } from '@mesero/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SuggestWeekDialog, type SuggestWeekDialogProps } from './SuggestWeekDialog';
+import { postAsGigHref } from '../gig/post-as-gig';
 import type { WeekSuggestionRow, WeekUnfilledShift } from './week-suggestions';
 
 vi.mock('next/link', () => ({
@@ -47,10 +48,14 @@ const luis: WeekSuggestionRow = {
 };
 const cook: WeekUnfilledShift = {
   shiftId: 'cook',
+  restaurantId: 'r1',
   startAt: '2026-12-09T22:00:00.000Z',
   endAt: '2026-12-10T04:00:00.000Z',
   positionName: 'Cocinero/a',
+  postable: true,
 };
+// Started or staffed shifts are not postable: listed, with no link.
+const late: WeekUnfilledShift = { ...cook, shiftId: 'late', positionName: 'Bartender', postable: false };
 
 function renderDialog(overrides: Partial<SuggestWeekDialogProps> = {}) {
   const props: SuggestWeekDialogProps = {
@@ -58,7 +63,6 @@ function renderDialog(overrides: Partial<SuggestWeekDialogProps> = {}) {
     unfilled: [cook],
     beyondHorizon: 0,
     busy: false,
-    gigHref: '/fill-gaps/r1',
     onApply: vi.fn(),
     onClose: vi.fn(),
     ...overrides,
@@ -81,11 +85,15 @@ describe('SuggestWeekDialog (T1602)', () => {
     expect(screen.getByRole('button', { name: copy.apply(2) })).toBeEnabled();
   });
 
-  it('lists the unfilled shifts under "Nadie disponible" with a link to Cubrir turnos', () => {
-    renderDialog();
+  it('lists the unfilled shifts under "Nadie disponible", each with "Publicar como gig" for that shift', () => {
+    renderDialog({ unfilled: [cook, late] });
     expect(screen.getByText(copy.unfilledTitle)).toBeInTheDocument();
     expect(screen.getByText(/Cocinero\/a/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: copy.gigLink })).toHaveAttribute('href', '/fill-gaps/r1');
+    const links = screen.getAllByRole('link', { name: copy.postGig });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', postAsGigHref('r1', 'cook'));
+    expect(links[0]).toHaveAttribute('href', '/offers/r1?shift=cook');
+    expect(document.querySelector('[data-unfilled="late"]')).not.toHaveTextContent(copy.postGig);
   });
 
   it('unticking a row means only the ticked rows are handed to Aplicar', async () => {
@@ -119,6 +127,6 @@ describe('SuggestWeekDialog (T1602)', () => {
   it('with no proposals it says so and still offers the unfilled shifts', () => {
     renderDialog({ rows: [], unfilled: [cook] });
     expect(screen.getByText(copy.none)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: copy.gigLink })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: copy.postGig })).toHaveAttribute('href', '/offers/r1?shift=cook');
   });
 });

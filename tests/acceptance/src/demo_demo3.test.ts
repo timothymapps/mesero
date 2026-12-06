@@ -37,6 +37,8 @@ interface Plan {
   shifts: PlannedShift[];
   gig: { staffKey: string; restaurant: { id: string }; weekday: number; date: string; start: number; end: number; startAt: string; endAt: string };
   overlaps: PlannedShift[];
+  copied: number;
+  skippedPast: number;
   clashes: PlannedShift[];
   publish: { from: string; to: string };
 }
@@ -137,6 +139,14 @@ describe('DEMO3 plan', () => {
     const copyStart = Date.parse(copy.startAt) + 7 * 86_400_000;
     const copyEnd = Date.parse(copy.endAt) + 7 * 86_400_000;
     expect(copyStart < Date.parse(plan.gig.endAt) && Date.parse(plan.gig.startAt) < copyEnd).toBe(true);
+  });
+
+  it('counts the copies "Copiar semana anterior" skips because they would fall on a past day (T1504)', async () => {
+    const m = await load();
+    const wednesday = m.planDemo3(NOW); // Tuesday's four shifts are already past
+    expect(wednesday.skippedPast).toBe(4);
+    expect(wednesday.copied).toBe(wednesday.shifts.length - 4);
+    expect(m.planDemo3(new Date('2026-12-07T14:00:00Z')).skippedPast).toBe(0); // Monday: nothing is past
   });
 
   it('uses stable UUID-shaped Idempotency-Keys', async () => {

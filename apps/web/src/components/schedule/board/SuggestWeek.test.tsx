@@ -105,7 +105,7 @@ describe('ScheduleBoard "Sugerir semana" (T1602)', () => {
     expect(within(dialog).getByRole('checkbox', { name: /Ana Rodríguez/ })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: /Bruno Vélez/ })).toBeChecked();
     expect(within(dialog).getByText(copy.unfilledTitle)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: copy.gigLink })).toHaveAttribute('href', '/fill-gaps/r1');
+    expect(within(dialog).getByRole('link', { name: copy.postGig })).toHaveAttribute('href', '/offers/r1?shift=wed-cook');
     expect(actions.moveShift).not.toHaveBeenCalled();
   });
 

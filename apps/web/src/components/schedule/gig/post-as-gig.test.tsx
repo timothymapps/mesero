@@ -86,8 +86,10 @@ describe('ShiftEditor "Publicar como gig" (T1505)', () => {
 
   it('an open schedule shift links to the confirmation page; the Sugeridos gig link goes there too', () => {
     renderEditor(open);
-    expect(screen.getByRole('link', { name: g.editorButton })).toHaveAttribute('href', postAsGigHref(R, open.id));
-    expect(screen.getByRole('link', { name: esPR.owner.schedule.suggestions.gigLink })).toHaveAttribute('href', postAsGigHref(R, open.id));
+    // Two links to the same page: the editor's box and the Sugeridos prompt ("¿Nadie del equipo puede? Publicar como gig").
+    const links = screen.getAllByRole('link', { name: g.editorButton });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', postAsGigHref(R, open.id));
     expect(screen.getByRole('button', { name: esPR.owner.schedule.cancelShift })).toBeInTheDocument();
   });
 

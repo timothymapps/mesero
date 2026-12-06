@@ -675,7 +675,6 @@ export function ScheduleBoard({
           unfilled={weekPlan.unfilled}
           beyondHorizon={weekPlan.beyondHorizon}
           busy={busy}
-          gigHref={gigHref ?? `/fill-gaps/${restaurantId}`}
           onApply={(rows) => void applySuggestions(rows)}
           onClose={() => setWeekPlan(null)}
         />
