@@ -3,7 +3,7 @@
 // Recipients are the people named in the payload, except the restaurant-side ones: `payments.charge.failed` and
 // `workforce.time_off.requested` / `workforce.swap.requested` go to the restaurant's owners (the `restaurant_owner`
 // read model, passed in by the caller; the requester is left out). Owners only: no manager read model exists yet
-// (T1604 follow-up). Other restaurant-side events (an owner told that a worker applied or accepted) still have no
+// (T1604 follow-up). A DRAFT `calendar.occupancy.conflict` (T1606) also goes to those owners. Other restaurant-side events (an owner told that a worker applied or accepted) still have no
 // recipient (MIGRATION_STATE follow-up). `marketplace.posting.*` ("matching workers") also waits: choosing workers is
 // Marketplace's recommendation job, not something to recompute.
 //
@@ -165,6 +165,28 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
     }
     case 'calendar.occupancy.conflict': {
       const o = parse(event.type, event.data);
+      if (o.status === 'DRAFT') {
+        // T1606: a draft is not shown to its person (T1504), so say what it is and that the restaurant will review it.
+        // No restaurant name (Notifications keeps none) and nothing about the other commitment.
+        const person = one(o.userId, {
+          template: 'occupancy.conflict_draft',
+          title: 'Turno pendiente con un choque',
+          body: `Hay un turno pendiente de publicar el ${whenOf(o.range.startAt)} en tu restaurante que choca con otro compromiso tuyo. El restaurante lo revisará.`,
+          url: '/me/calendar',
+          urgent: true,
+        });
+        // The owners are told without naming anyone; the clashing person is left out of the owner list.
+        const owners = o.restaurantId
+          ? ownerMessages(ownerIds, o.userId, {
+              template: 'occupancy.conflict_draft_owner',
+              title: 'Choque con un turno pendiente',
+              body: `Un miembro del equipo tiene un choque con el turno pendiente del ${whenOf(o.range.startAt)}.`,
+              url: `/schedule/${o.restaurantId}`,
+              urgent: false,
+            })
+          : [];
+        return [...person, ...owners];
+      }
       return one(o.userId, {
         template: 'occupancy.conflict',
         title: 'Conflicto de horario',

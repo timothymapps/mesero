@@ -118,7 +118,7 @@ run('calendar consumer (real Postgres)', () => {
     expect(await shiftBlocks()).toEqual([]);
   });
 
-  it('a draft overlapping another restaurant shift still emits calendar.occupancy.conflict (T1604: reported, not changed)', async () => {
+  it('a draft overlapping another restaurant shift still emits calendar.occupancy.conflict, now naming the draft (T1606)', async () => {
     const other = randomUUID();
     await apply(shiftEvent('assigned', other, 2, { userId: ANA, ...AM, restaurantId: R2 }));
     const draft = randomUUID();
@@ -126,6 +126,15 @@ run('calendar consumer (real Postgres)', () => {
     await apply(shiftEvent('changed', draft, 2, { userId: ANA, ...overlapping, status: 'DRAFT' }));
     expect((await shiftBlocks()).map((b) => b.source_id)).toEqual([other]);
     expect((await conflicts()).map((c) => c.aggregate_id)).toEqual([draft]);
+    expect((await conflicts())[0]!.payload).toMatchObject({ shiftId: draft, restaurantId: R, status: 'DRAFT' });
+  });
+
+  it('a published clash carries its shift id, restaurant and status on the conflict (T1606)', async () => {
+    await apply(shiftEvent('assigned', randomUUID(), 2, { userId: ANA, ...AM, restaurantId: R2 }));
+    const shift = randomUUID();
+    const overlapping = { startAt: '2027-03-05T16:00:00.000Z', endAt: '2027-03-05T20:00:00.000Z' };
+    await apply(shiftEvent('assigned', shift, 2, { userId: ANA, ...overlapping, status: 'PUBLISHED' }));
+    expect((await conflicts())[0]!.payload).toMatchObject({ shiftId: shift, restaurantId: R, status: 'PUBLISHED' });
   });
 
   it('E12_duplicate_event_leaves_calendar_state_unchanged', async () => {

@@ -125,27 +125,37 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
 }
 
 /**
- * The restaurant's active owners, read only for the events that go to owners: `payments.charge.failed` and,
- * T1604, time-off and swap requests (the owner read model is the only owner/manager list Notifications keeps).
+ * The restaurant's active owners, read only for the events that go to owners: `payments.charge.failed`, T1604
+ * time-off and swap requests, and T1606 draft conflicts (the owner read model is the only owner/manager list
+ * Notifications keeps). This is the one recipient helper for restaurant-side messages.
  */
 const OWNER_EVENTS: ReadonlySet<string> = new Set([
   'payments.charge.failed',
   'workforce.time_off.requested',
   'workforce.swap.requested',
+  'calendar.occupancy.conflict',
 ]);
 
 async function ownersOf(deps: NotifyDeps, event: EventEnvelope): Promise<string[]> {
-  if (!OWNER_EVENTS.has(event.type)) return [];
-  const { restaurantId } = parseRestaurantOf(event);
+  const restaurantId = ownerRestaurantOf(event);
+  if (!restaurantId) return [];
   const rows = await deps.prisma.restaurantOwner.findMany({ where: { restaurantId, active: true }, select: { userId: true } });
   return [...new Set(rows.map((r) => r.userId))];
 }
 
-/** The restaurant an owner-facing event is about (each payload validated against its contract). */
-function parseRestaurantOf(event: EventEnvelope): { restaurantId: string } {
-  if (event.type === 'payments.charge.failed') return EVENT_PAYLOADS['payments.charge.failed'].parse(event.data);
-  if (event.type === 'workforce.swap.requested') return EVENT_PAYLOADS['workforce.swap.requested'].parse(event.data);
-  return EVENT_PAYLOADS['workforce.time_off.requested'].parse(event.data);
+/**
+ * The restaurant an owner-facing event is about (each payload validated against its contract), or null when no
+ * owner is told. A conflict reaches owners only when it is a DRAFT and names its restaurant (older events do not).
+ */
+function ownerRestaurantOf(event: EventEnvelope): string | null {
+  if (!OWNER_EVENTS.has(event.type)) return null;
+  if (event.type === 'calendar.occupancy.conflict') {
+    const o = EVENT_PAYLOADS['calendar.occupancy.conflict'].parse(event.data);
+    return o.status === 'DRAFT' ? (o.restaurantId ?? null) : null;
+  }
+  if (event.type === 'payments.charge.failed') return EVENT_PAYLOADS['payments.charge.failed'].parse(event.data).restaurantId;
+  if (event.type === 'workforce.swap.requested') return EVENT_PAYLOADS['workforce.swap.requested'].parse(event.data).restaurantId;
+  return EVENT_PAYLOADS['workforce.time_off.requested'].parse(event.data).restaurantId;
 }
 
 interface Choice {

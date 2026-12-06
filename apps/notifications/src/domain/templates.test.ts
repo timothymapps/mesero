@@ -84,6 +84,47 @@ describe('notificationsFor', () => {
     expect(urgent('marketplace.match.confirmed', match())).toBe(false);
   });
 
+  it('a draft conflict tells the person clearly and the owners without naming anyone (T1606)', () => {
+    const O = randomUUID();
+    // The clashing person (W) is also in the owner list here: they are told once, as the person.
+    const conflict = { userId: W, range: { startAt: START, endAt: END }, reservationId: null, shiftId: randomUUID(), restaurantId: R, status: 'DRAFT' };
+    const out = notificationsFor(ev('calendar.occupancy.conflict', conflict), [O, W]);
+    expect(out.map((n) => n.userId)).toEqual([W, O]);
+    const [person, owner] = out;
+    expect(person!.message.template).toBe('occupancy.conflict_draft');
+    expect(person!.message.body).toBe(
+      `Hay un turno pendiente de publicar el ${whenOf(START)} en tu restaurante que choca con otro compromiso tuyo. El restaurante lo revisará.`,
+    );
+    expect(person!.message.urgent).toBe(true);
+    expect(owner!.message.template).toBe('occupancy.conflict_draft_owner');
+    expect(owner!.message.body).toBe(`Un miembro del equipo tiene un choque con el turno pendiente del ${whenOf(START)}.`);
+    expect(owner!.message.url).toBe(`/schedule/${R}`);
+  });
+
+  it('a draft conflict never names the other commitment, restaurant or people', () => {
+    const other = randomUUID();
+    const conflict = { userId: W, range: { startAt: START, endAt: END }, reservationId: other, shiftId: randomUUID(), restaurantId: R, status: 'DRAFT' };
+    const out = notificationsFor(ev('calendar.occupancy.conflict', conflict), [randomUUID()]);
+    // The person's message names neither the other commitment nor any id; the owner link carries only their own restaurant.
+    const text = JSON.stringify(out[0]!.message);
+    expect(text).not.toContain(other);
+    expect(text).not.toContain(R);
+    expect(text).not.toContain(W);
+    expect(JSON.stringify(out[1]!.message)).not.toContain(other);
+  });
+
+  it('published and older conflicts keep the generic message; owners are not told', () => {
+    const published = { userId: W, range: { startAt: START, endAt: END }, reservationId: null, shiftId: randomUUID(), restaurantId: R, status: 'ASSIGNED' };
+    const old = { userId: W, range: { startAt: START, endAt: END }, reservationId: null };
+    for (const data of [published, old]) {
+      const out = notificationsFor(ev('calendar.occupancy.conflict', data), [randomUUID()]);
+      expect(out).toHaveLength(1);
+      expect(out[0]!.userId).toBe(W);
+      expect(out[0]!.message.template).toBe('occupancy.conflict');
+      expect(out[0]!.message.body).toBe(`Tienes dos compromisos a la vez el ${whenOf(START)}. Revisa tu calendario.`);
+    }
+  });
+
   it('offers: the worker hears about offers made to them and answers to their applications, not their own actions', () => {
     expect(notificationsFor(ev('marketplace.offer.created', offer('OFFER')))[0]!.message.template).toBe('offer.created');
     expect(notificationsFor(ev('marketplace.offer.created', offer('APPLICATION')))).toEqual([]);
