@@ -1389,6 +1389,8 @@ export const esPR = {
       next: 'Siguiente',
       position: '{index} de {total}',
       close: 'Cerrar detalles',
+      /** The sheet's scrollable body (a focusable region). */
+      body: 'Detalles',
       about: 'Sobre mí',
       description: 'Sobre el restaurante',
       positions: 'Puestos',

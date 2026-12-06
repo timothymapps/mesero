@@ -95,7 +95,12 @@ export function ProfileSheet({
             data-testid="profile-sheet-body"
             data-vt-card=""
             data-direction={direction ?? undefined}
-            className="min-h-0 flex-1 overflow-y-auto p-4"
+            // Scrollable region: focusable so keyboard users can scroll it even when it holds no control (axe
+            // scrollable-region-focusable).
+            role="region"
+            aria-label={D.body}
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-y-auto p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {children}
           </div>

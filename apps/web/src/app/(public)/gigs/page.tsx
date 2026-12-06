@@ -51,7 +51,7 @@ export default async function GigsPage({ searchParams }: GigsPageProps) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-gray-900">{copy.boardTitle}</h1>
         <p className="text-sm text-gray-700">{copy.boardDescription}</p>
@@ -59,6 +59,6 @@ export default async function GigsPage({ searchParams }: GigsPageProps) {
       </header>
       <GigFilters action="/gigs" values={parsed.values} />
       {body}
-    </main>
+    </div>
   );
 }

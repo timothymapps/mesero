@@ -51,21 +51,21 @@ export default async function GigPage({ params }: GigPageProps) {
     // An id Marketplace does not recognize is a missing page for the visitor.
     if (res.code === 'NOT_FOUND' || res.code === 'VALIDATION') notFound();
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
         <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {copy.errors[res.code]}
         </p>
         <Link href="/gigs" className="text-sm underline">
           {copy.back}
         </Link>
-      </main>
+      </div>
     );
   }
 
   const busy = user ? await busyForGig(user.id, res.data.id) : false;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
       <Link href="/gigs" className="text-sm underline">
         {copy.back}
       </Link>
@@ -73,6 +73,6 @@ export default async function GigPage({ params }: GigPageProps) {
         <GigCard gig={res.data} signedIn={Boolean(user)} applySlot={user ? <ApplyButton postingId={res.data.id} busy={busy} /> : undefined} />
       </DetailsBrowser>
       <p className="text-sm text-gray-700">{copy.tipsOutsideApp}</p>
-    </main>
+    </div>
   );
 }
