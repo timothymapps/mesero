@@ -131,9 +131,23 @@ describe('time off and swap actions (T1505)', () => {
     expect(m.requireMembership).toHaveBeenCalledWith('r1', ['OWNER', 'MANAGER']);
     expect(m.decideTimeOff).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'r1', role: 'OWNER' }), ID, 'APPROVED');
     expect(await decideSwapAction(null, form({ restaurantId: 'r1', id: ID, decision: 'DENIED' }))).toEqual({ ok: true, key: 'denied' });
+    expect(await decideSwapAction(null, form({ restaurantId: 'r1', id: ID, decision: 'MAYBE' }))).toEqual({ ok: false, code: 'VALIDATION' });
+  });
+
+  it('a manager approves a teammate\'s time off (T1605); deciding their own is SELF_DECISION with its copy', async () => {
+    m.requireMembership.mockResolvedValue({ user: { id: 'u-ines' }, membership: { role: 'MANAGER' } });
+    expect(await decideTimeOffAction(null, form({ restaurantId: 'r1', id: ID, decision: 'APPROVED' }))).toEqual({ ok: true, key: 'approved' });
+    expect(m.requireMembership).toHaveBeenCalledWith('r1', ['OWNER', 'MANAGER']);
+    expect(m.decideTimeOff).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'r1', role: 'MANAGER' }), ID, 'APPROVED');
+    m.decideSwap.mockRejectedValue(serviceError('SELF_DECISION'));
+    const res = await decideSwapAction(null, form({ restaurantId: 'r1', id: ID, decision: 'APPROVED' }));
+    expect(res).toEqual({ ok: false, code: 'SELF_DECISION' });
+    expect(requestResultMessage(res)).toBe('Otra persona del equipo debe decidir tu solicitud.');
+  });
+
+  it('a plain FORBIDDEN from Workforce keeps its own copy', async () => {
     m.decideTimeOff.mockRejectedValue(serviceError('FORBIDDEN'));
     const res = await decideTimeOffAction(null, form({ restaurantId: 'r1', id: ID, decision: 'APPROVED' }));
     expect(requestResultMessage(res)).toBe('No puedes decidir tu propia solicitud.');
-    expect(await decideSwapAction(null, form({ restaurantId: 'r1', id: ID, decision: 'MAYBE' }))).toEqual({ ok: false, code: 'VALIDATION' });
   });
 });

@@ -9,7 +9,7 @@
 - **Idempotency:** every `POST` that creates or changes state accepts `Idempotency-Key: <uuid>`. Same key + same body → same response. Same key + different body → `409 IDEMPOTENCY_CONFLICT`.
 - **Pagination:** keyset. Query `limit` (default 25, max 100), `cursor`. Response `{ items: T[], nextCursor: string | null }`.
 - **Errors:** `{ type: string, title: string, status: number, detail?: string, code: ErrorCode, fields?: Record<string,string> }`.
-  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | WORKER_BUSY | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | POSITION_ARCHIVED | BEYOND_HORIZON | INTERNAL | UNAVAILABLE` (source: `packages/contracts/src/common.ts`).
+  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | SELF_DECISION | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | WORKER_BUSY | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | POSITION_ARCHIVED | BEYOND_HORIZON | INTERNAL | UNAVAILABLE` (source: `packages/contracts/src/common.ts`).
   `UNAVAILABLE` (503) means a service this call depends on is down; nothing was changed and the call can be retried.
   `BEYOND_HORIZON` (422, T1503): a shift time or posting date is past the scheduling horizon (the Puerto Rico day plus three calendar months, end of day). Raised by Workforce on create and time changes, and by Marketplace on `POST /postings`.
   `WORKER_BUSY` (409, T1501): the person already has a shift or confirmed time that overlaps the shift. Raised when a worker applies or accepts (Marketplace, via Calendar's check). Nothing is booked.

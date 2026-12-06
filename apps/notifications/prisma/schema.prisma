@@ -74,13 +74,16 @@ model Delivery {
   @@map("delivery")
 }
 
-/// Who owns each restaurant (T1106), from core.membership.activated/ended with role OWNER. Owner messages go to
-/// the active rows here; no call to Core at send time.
+/// Who runs each restaurant (T1106, T1605), from core.membership.activated/ended with role OWNER or MANAGER. Owner
+/// messages go to the active OWNER rows; staff requests go to the active OWNER and MANAGER rows. No call to Core at
+/// send time.
 model RestaurantOwner {
   membershipId String   @id @map("membership_id") // ref: core.membership
   restaurantId String   @map("restaurant_id") // ref: core.restaurant
   userId       String   @map("user_id") // ref: core.user
   active       Boolean  @default(true)
+  /// OWNER | MANAGER (T1605). Rows written before T1605 are all owners.
+  role         String   @default("OWNER")
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([restaurantId, active])

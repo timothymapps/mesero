@@ -123,9 +123,9 @@ run('time off routes (real Postgres)', () => {
     await expectProblem(await decide(MGR.userId, id, 'DENIED'), 409, 'CONFLICT');
   });
 
-  it('a manager cannot decide their own request (403 FORBIDDEN)', async () => {
+  it('a manager cannot decide their own request (403 SELF_DECISION)', async () => {
     const id = ((await (await create(MGR.userId)).json()) as TimeOffJson).id;
-    await expectProblem(await decide(MGR.userId, id, 'APPROVED'), 403, 'FORBIDDEN');
+    await expectProblem(await decide(MGR.userId, id, 'APPROVED'), 403, 'SELF_DECISION');
   });
 
   it('another restaurant\'s request is 404 NOT_FOUND', async () => {

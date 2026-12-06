@@ -1555,6 +1555,7 @@ export const esPR = {
       VALIDATION: 'Revisa las fechas: la fecha final no puede ser antes de la inicial.',
       CONFLICT: 'Esta solicitud ya se decidió o el turno cambió. Recarga la página.',
       FORBIDDEN: 'No puedes decidir tu propia solicitud.',
+      SELF_DECISION: 'Otra persona del equipo debe decidir tu solicitud.',
       UNPROCESSABLE: 'No se pudo: revisa que el turno sea tuyo y que tu compañero siga activo.',
       NOT_FOUND: 'Esta solicitud ya no está disponible.',
       OCCUPIED: 'Esa persona ya tiene algo a esa hora.',

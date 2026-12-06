@@ -169,9 +169,9 @@ run('swap routes (real Postgres)', () => {
     await expectProblem(await decide(MGR.userId, swap.id, 'APPROVED'), 409, 'CONFLICT');
   });
 
-  it('the from-person cannot decide their own swap, even with a write token (403)', async () => {
+  it('the from-person cannot decide their own swap, even with a write token (403 SELF_DECISION)', async () => {
     const swap = await createdSwap(await seedShift(ANA.staffId));
-    await expectProblem(await decide(ANA.userId, swap.id, 'APPROVED'), 403, 'FORBIDDEN');
+    await expectProblem(await decide(ANA.userId, swap.id, 'APPROVED'), 403, 'SELF_DECISION');
   });
 
   it('a staff-only token cannot decide (403 FORBIDDEN by scope)', async () => {

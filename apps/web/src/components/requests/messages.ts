@@ -17,6 +17,7 @@ export function requestErrorMessage(code: string): string {
   if (code === 'VALIDATION') return T.errors.VALIDATION;
   if (code === 'CONFLICT') return T.errors.CONFLICT;
   if (code === 'FORBIDDEN') return T.errors.FORBIDDEN;
+  if (code === 'SELF_DECISION') return T.errors.SELF_DECISION;
   if (code === 'UNPROCESSABLE') return T.errors.UNPROCESSABLE;
   if (code === 'NOT_FOUND') return T.errors.NOT_FOUND;
   if (code === 'OCCUPIED' || code === 'SHIFT_OVERLAP') return T.errors.OCCUPIED;

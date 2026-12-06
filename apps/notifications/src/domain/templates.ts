@@ -1,9 +1,8 @@
 // Who is told about an event, and what they are told (T700). Pure: no I/O.
 //
 // Recipients are the people named in the payload, except the restaurant-side ones: `payments.charge.failed` and
-// `workforce.time_off.requested` / `workforce.swap.requested` go to the restaurant's owners (the `restaurant_owner`
-// read model, passed in by the caller; the requester is left out). Owners only: no manager read model exists yet
-// (T1604 follow-up). Other restaurant-side events (an owner told that a worker applied or accepted) still have no
+// `workforce.time_off.requested` / `workforce.swap.requested` go to the restaurant's owners and managers (T1605; the
+// `restaurant_owner` read model, passed in by the caller; the requester is left out). Other restaurant-side events (an owner told that a worker applied or accepted) still have no
 // recipient (MIGRATION_STATE follow-up). `marketplace.posting.*` ("matching workers") also waits: choosing workers is
 // Marketplace's recommendation job, not something to recompute.
 //
@@ -95,7 +94,7 @@ export function chargeFailedMessage(c: Payload<'payments.charge.failed'>): Messa
 
 /**
  * The notifications an event produces; empty for types Notifications does not tell anyone about.
- * `ownerIds` are the restaurant's active owners; only `payments.charge.failed` reads them.
+ * `ownerIds` are the restaurant's active owners (and, for staff requests, its managers; T1605).
  */
 export function notificationsFor(event: EventEnvelope, ownerIds: readonly string[] = []): Notification[] {
   switch (event.type) {

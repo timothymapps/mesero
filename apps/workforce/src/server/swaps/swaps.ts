@@ -142,7 +142,7 @@ export async function decideSwap(
   if (!swap || swap.restaurantId !== tenant) throw new WorkforceError('NOT_FOUND');
   if (swap.status !== 'PENDING') throw new WorkforceError('CONFLICT', `swap is ${swap.status}`);
   const from = await prisma.staffRef.findUnique({ where: { membershipId: swap.fromStaffId } });
-  if (from?.userId === actor.userId) throw new WorkforceError('FORBIDDEN', 'you cannot decide your own swap');
+  if (from?.userId === actor.userId) throw new WorkforceError('SELF_DECISION', 'you cannot decide your own swap');
 
   const fromUserId = from?.userId ?? null;
   if (body.decision === 'DENIED') {

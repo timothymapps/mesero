@@ -48,6 +48,8 @@ export const ErrorCode = z.enum([
   'UNAUTHENTICATED',
   'FORBIDDEN',
   'FORBIDDEN_TENANT',
+  /** T1605: a person tried to decide their own time off or swap request (another team member decides). */
+  'SELF_DECISION',
   'NOT_FOUND',
   'CONFLICT',
   'IDEMPOTENCY_CONFLICT',

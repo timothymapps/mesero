@@ -218,6 +218,13 @@ Time-off and swap requests (T1604) emit `workforce.time_off.{requested,approved,
 change. Only Notifications consumes them. Their payloads carry ids, people and shift or request times, never the
 time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled.
 
+Who is told (T1605): Notifications keeps `restaurant_owner`, the active OWNER and MANAGER members of each restaurant
+(`role` column; fed by `core.membership.activated/ended` with role OWNER or MANAGER). A `requested` notice goes to every
+active owner and manager except the requester; `payments.charge.failed` goes to owners only. A membership re-activated
+as staff deactivates its manager row. Core has no role-change event: a role changes only through a new invite and
+activation, so the next `activated` carries the new role. A manager cannot decide their own request (Workforce answers
+403 `SELF_DECISION`).
+
 ## Calendar holds for draft shifts (T1604 decision)
 
 Calendar holds the person's time for a shift that has a person, even while it is a `DRAFT`. An unassigned draft

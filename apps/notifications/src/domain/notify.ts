@@ -7,8 +7,10 @@
 //   user's quiet hours get send_after = the end of the window.
 // Shift events also keep one pending reminder per shift, REMINDER_LEAD_MS before it starts (templates.ts).
 // core.user.phone_verified is the only phone input: it upserts SmsContact and is never echoed anywhere.
-// core.membership.* with role OWNER maintains restaurant_owner (no message). payments.charge.failed goes to the
-//   restaurant's active owners, read from that table when the event arrives; a redelivery is 'duplicate'.
+// core.membership.* with role OWNER or MANAGER maintains restaurant_owner (T1605; an OWNER gets no message, a MANAGER
+//   gets the usual membership message). payments.charge.failed goes to the restaurant's active owners; time-off and
+//   swap requests go to the active owners and managers (never the requester). Both are read from that table when the
+//   event arrives; a redelivery is 'duplicate'.
 //
 // sendDue: the cron sender. Claims due PENDING rows with FOR UPDATE SKIP LOCKED and a lease (send_after moves
 //   forward while a send is in flight), sends outside the transaction, then marks SENT, retries with backoff,
@@ -49,22 +51,22 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
     });
   }
 
+  // The read-model write for a membership event (T1605). Owners are recorded and never welcomed (T1106).
+  let staffWrite: { membership: MembershipRef; write: StaffWrite } | null = null;
   if (event.type === 'core.membership.activated' || event.type === 'core.membership.ended') {
     const m = EVENT_PAYLOADS['core.membership.activated'].parse(event.data);
-    // An owner is recorded, never welcomed: the owner read model is all Notifications keeps for them (T1106).
+    const active = event.type === 'core.membership.activated';
     if (m.role === 'OWNER') {
-      const active = event.type === 'core.membership.activated';
       return consumeOnce(db, event, async (tx) => {
-        await tx.restaurantOwner.upsert({
-          where: { membershipId: m.membershipId },
-          create: { membershipId: m.membershipId, restaurantId: m.restaurantId, userId: m.userId, active },
-          update: { restaurantId: m.restaurantId, userId: m.userId, active },
-        });
+        await writeStaffRecord(tx, m, { kind: 'upsert', role: 'OWNER', active });
       });
     }
+    if (m.role === 'MANAGER') staffWrite = { membership: m, write: { kind: 'upsert', role: 'MANAGER', active } };
+    // A membership re-activated as staff (it was a manager before) is no longer a manager.
+    else if (active) staffWrite = { membership: m, write: { kind: 'deactivate-manager' } };
   }
 
-  const notifications = notificationsFor(event, await ownersOf(deps, event));
+  const notifications = notificationsFor(event, await recipientsOf(deps, event));
   const now = deps.now();
   const reminder = reminderPlan(event, now);
   if (notifications.length === 0 && !reminder) return 'ignored';
@@ -93,6 +95,7 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
 
   return consumeOnce(db, event, async (tx) => {
     if (rows.length > 0) await tx.delivery.createMany({ data: rows, skipDuplicates: true });
+    if (staffWrite) await writeStaffRecord(tx, staffWrite.membership, staffWrite.write);
     if (!reminder) return;
     // One pending reminder per shift: drop every other pending one (old time, old person, cancelled).
     await tx.delivery.deleteMany({
@@ -124,20 +127,40 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
   });
 }
 
-/**
- * The restaurant's active owners, read only for the events that go to owners: `payments.charge.failed` and,
- * T1604, time-off and swap requests (the owner read model is the only owner/manager list Notifications keeps).
- */
-const OWNER_EVENTS: ReadonlySet<string> = new Set([
-  'payments.charge.failed',
-  'workforce.time_off.requested',
-  'workforce.swap.requested',
-]);
+type StaffWrite = { kind: 'upsert'; role: 'OWNER' | 'MANAGER'; active: boolean } | { kind: 'deactivate-manager' };
 
-async function ownersOf(deps: NotifyDeps, event: EventEnvelope): Promise<string[]> {
-  if (!OWNER_EVENTS.has(event.type)) return [];
+/** Writes one restaurant_owner row (or deactivates a manager row) inside the consumer's transaction. */
+type MembershipRef = { membershipId: string; restaurantId: string; userId: string };
+
+async function writeStaffRecord(tx: Prisma.TransactionClient, m: MembershipRef, write: StaffWrite): Promise<void> {
+  if (write.kind === 'deactivate-manager') {
+    await tx.restaurantOwner.updateMany({ where: { membershipId: m.membershipId, role: 'MANAGER' }, data: { active: false } });
+    return;
+  }
+  const { role, active } = write;
+  await tx.restaurantOwner.upsert({
+    where: { membershipId: m.membershipId },
+    create: { membershipId: m.membershipId, restaurantId: m.restaurantId, userId: m.userId, role, active },
+    update: { restaurantId: m.restaurantId, userId: m.userId, role, active },
+  });
+}
+
+/** Who gets the restaurant-side messages of an event: owners only, or owners and managers (T1605). */
+const OWNER_ONLY_EVENTS: ReadonlySet<string> = new Set(['payments.charge.failed']);
+const STAFF_REQUEST_EVENTS: ReadonlySet<string> = new Set(['workforce.time_off.requested', 'workforce.swap.requested']);
+
+/**
+ * The restaurant's active owners (and, for staff requests, managers), read from restaurant_owner when the event
+ * arrives. The requester is left out by the templates, not here.
+ */
+async function recipientsOf(deps: NotifyDeps, event: EventEnvelope): Promise<string[]> {
+  const roles = OWNER_ONLY_EVENTS.has(event.type) ? ['OWNER'] : STAFF_REQUEST_EVENTS.has(event.type) ? ['OWNER', 'MANAGER'] : null;
+  if (!roles) return [];
   const { restaurantId } = parseRestaurantOf(event);
-  const rows = await deps.prisma.restaurantOwner.findMany({ where: { restaurantId, active: true }, select: { userId: true } });
+  const rows = await deps.prisma.restaurantOwner.findMany({
+    where: { restaurantId, active: true, role: { in: roles } },
+    select: { userId: true },
+  });
   return [...new Set(rows.map((r) => r.userId))];
 }
 
