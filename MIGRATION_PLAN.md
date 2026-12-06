@@ -1228,6 +1228,63 @@ CLAUDE.md guide mapped from the root CLAUDE.md.
 
 # APPENDICES
 
+### M18 · UI polish: brand flair and motion (owner request 2026-12-06)
+
+Owner request: carry the homepage's artistic flair (the arched corners of the hero frame and the `HibiscusTile`) into
+the app, and modernize the CSS with transitions as people move through the UI. Rules for every card below: motion only
+under `prefers-reduced-motion: no-preference` (static otherwise, never hiding content); ornaments are `aria-hidden`,
+never focusable and never cover a control, the carousel dots or text; no layout shift (CLS) from an animation; brand
+tokens only (no new colours); read `apps/web/node_modules/next/dist/docs/` before touching framework code
+(`app/guides/view-transitions.md`). These cards do not block T1803–T1805 and can land before or after the merge.
+
+### T1807 · HAIKU · Brand ornaments as shared components
+- **Depends on:** —
+- **Files:** `apps/web/src/components/brand/**` (new), `apps/web/src/components/home/Ornaments.tsx`, `apps/web/src/components/home/Hero.tsx`, `docs/design.md` (or the existing design notes)
+- **Steps:** (1) move `HibiscusTile` (and `TileField`) to `components/brand/` and re-export from `home/Ornaments` so the hero is unchanged; add a `size` prop and a `tone` for dark backgrounds (the sidebar is `bg-ink`). (2) Add `ArchFrame`: the hero's clipping frame as a component, with corner variants `tl` (today's hero: `rounded-panel` + large top-left arch) and `tl-br` (top-left and bottom-right arches, mirrored), arch size `sm | md | lg`, `overflow-clip` like the hero. (3) Document when to use each (photos and hero art only; not on forms, tables or dialogs themselves).
+- **Verify:** hero screenshot identical before/after; component tests (variants render the right classes, ornament is aria-hidden and not focusable).
+
+### T1808 · HAIKU · Flair on the "Ver detalles" photos
+- **Depends on:** T1807
+- **Files:** `apps/web/src/components/common/PhotoCarousel.tsx`, `apps/web/src/components/common/ProfileSheet.tsx` (and the details sheet that hosts it), their tests, `apps/web/tests/e2e/screenshots.spec.ts`
+- **Steps:** owner decision (2026-12-06): the flair goes on the **photo carousel**, not on the sheet itself (the sheet is full screen on mobile, so its corners don't show, and it scrolls and holds the buttons). (1) Wrap the carousel in `ArchFrame` `tl-br` (arch `md` on desktop, `sm` on mobile). (2) A `HibiscusTile` overlaps the frame's bottom-left corner like the hero (≈56 px mobile, 72 px desktop), `pointer-events-none`, clear of the arrows and the dots. (3) The initials fallback (no photos) and a profile without a gig profile use the same frame, so every card looks alike. (4) Same treatment on the worker side (gig → restaurant photos) and the owner side (applicant / team / Buscar personal → worker photos), and on `/r/<slug>` photos.
+- **Verify:** component tests (frame present with and without photos; tile aria-hidden; arrows and dots still clickable — hit-test in the e2e); screenshots at 390 and 1280 px for a gig and a worker; a11y spec still green.
+
+### T1809 · HAIKU · HibiscusTile beside the MeseroPR wordmark in the app
+- **Depends on:** T1807
+- **Files:** `apps/web/src/components/Header/Wordmark.tsx`, `apps/web/src/components/Layout/AppShell.tsx`, tests
+- **Steps:** owner request: next to the "MeseroPR" title on `/me`, show the `HibiscusTile`. `/me` uses the signed-in `AppShell`, so add it there: the desktop sidebar (dark, `tone="inverse"`) and the mobile top bar, so every signed-in page matches (`/me`, Horario, Equipo, …). Add an optional `mark` prop to `Wordmark` (default off, so the public header and login stay as they are unless the owner asks); the tile is ~28 px tall, aligned to the text baseline, aria-hidden, and part of the same home link (the link's accessible name stays "MeseroPR"). Mobile top bar height must not grow.
+- **Verify:** Wordmark tests (mark on/off, accessible name unchanged); screenshots of the sidebar and the mobile bar.
+
+### T1810 · HAIKU · Motion foundation: tokens and reduced-motion rules
+- **Depends on:** —
+- **Files:** `apps/web/src/app/globals.css`, `apps/web/tailwind.config.ts`, `packages/ui/**` (if shared tokens live there), `docs/design.md`
+- **Steps:** (1) Motion tokens as CSS variables + Tailwind theme: durations (`fast` 120 ms, `base` 200 ms, `slow` 320 ms) and easings (standard, emphasized-in, emphasized-out). (2) One global reduced-motion rule (transitions and animations off or cut to opacity). (3) Utilities: `animate-fade-in`, `animate-slide-up`, `animate-scale-in`, and transition presets for colour/shadow/transform. (4) Replace ad-hoc `transition`/durations in components with the tokens (grep and convert).
+- **Verify:** unit test that the reduced-motion rule exists and covers the utilities; lint/typecheck; no visual change except timings (screenshots).
+
+### T1811 · OPUS · Page transitions with View Transitions
+- **Depends on:** T1810
+- **Files:** `apps/web/next.config.*`, `apps/web/src/app/**/layout.tsx`, `apps/web/src/components/Layout/AppShell.tsx`, `apps/web/src/components/common/ProfileSheet.tsx`, e2e
+- **Steps:** follow `node_modules/next/dist/docs/app/guides/view-transitions.md` for this Next version. (1) Cross-fade/slide the main content between signed-in pages (sidebar and top bar stay still: give them their own view-transition names). (2) The "Ver detalles" sheet: open/close animation (scale+fade on desktop, slide-up on mobile), and Anterior/Siguiente or a card swipe slides the card in the swipe direction (shared names so the photo morphs, if supported). (3) Browser back/forward keep working, focus management unchanged (focus trap, Esc returns focus), `?detalle=` deep links still open without animation. (4) Fallback where View Transitions aren't supported: instant, no errors.
+- **Verify:** e2e: navigate between pages and through the sheet with transitions on and with reduced motion (no animation, same end state); a11y spec green; no console errors; Lighthouse/INP not worse (note numbers before/after).
+
+### T1812 · HAIKU · Micro-interactions and loading states
+- **Depends on:** T1810
+- **Files:** `apps/web/src/components/ui/**` (Button, Card, inputs, Dialog, toasts), `apps/web/src/components/Layout/**` (nav), `apps/web/src/app/**/loading.tsx` (new where pages fetch)
+- **Steps:** (1) Buttons: hover/active press (subtle scale or shadow), disabled without motion. (2) Cards on the gig board, Equipo, Buscar personal: hover lift (shadow + 1–2 px), focus-visible ring consistent. (3) Nav: animated active indicator in the sidebar and `/me` tabs. (4) Skeletons (`loading.tsx`) for the gig board, Horario, Equipo, Solicitudes and /me pages, matching the final layout (no CLS). (5) Toasts/status messages fade in/out; form errors slide in.
+- **Verify:** component tests for states; screenshots; a11y spec; CLS 0 on the skeleton → content swap (e2e measures layout shift).
+
+### T1813 · HAIKU · Scheduler motion
+- **Depends on:** T1810
+- **Files:** `packages/scheduler-ui/**`, `apps/web/src/components/schedule/**`, Playwright scheduler suite
+- **Steps:** (1) Week change slides in the direction of travel. (2) A shift card animates to its new slot after a drag/drop or edit, and new shifts fade in (draft vs published styles unchanged). (3) Conflict and availability cues fade in instead of popping. (4) Nothing animates during a drag (performance); reduced motion → instant.
+- **Verify:** `pnpm --filter @mesero/web test:e2e` scheduler suite green on desktop, tablet-touch and mobile; frame-time check while dragging with 40+ shifts.
+
+### T1814 · HAIKU · Visual QA of the polish
+- **Depends on:** T1808, T1809, T1811, T1812, T1813
+- **Files:** `apps/web/tests/e2e/screenshots.spec.ts`, `apps/web/tests/e2e/a11y.spec.ts`, `docs/design.md`
+- **Steps:** screenshot set for owner review (home, gigs + sheet, Equipo + sheet, /me, Horario at 390/768/1280, light only), a reduced-motion pass, keyboard-only pass through the sheet, and a short "motion and ornaments" section in the design doc with do/don't examples.
+- **Verify:** owner reviews the screenshots; a11y spec green.
+
 ## A — Contract conventions
 IDs `uuid` (third-party ids `string`); money integer cents; rates integer cents/hour; time ISO-8601 UTC; phone `E164` appears **only** in `ContactRevealDto` and the sign-in flow; every response schema is parsed with `parseOut` (strict); error shape and codes in `docs/plan/api.md`.
 
