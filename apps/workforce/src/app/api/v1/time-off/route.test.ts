@@ -6,6 +6,7 @@ import { createWorkforceTestDb, WORKFORCE_TEST_DB_URL, type WorkforceTestDb } fr
 import { apiRequest, authFor, expectProblem, makeKeys, noParams, withId, type TestKeys } from '../../../../test/http-fixtures';
 import { GET, POST } from './route';
 import { POST as decisionPOST } from './[id]/decision/route';
+import { POST as cancelPOST } from './[id]/cancel/route';
 
 const state = vi.hoisted(() => ({
   prisma: undefined as unknown as PrismaClient,
@@ -139,6 +140,30 @@ run('time off routes (real Postgres)', () => {
   it('a staff-only token cannot decide (403 FORBIDDEN by scope)', async () => {
     const id = ((await (await create(ANA.userId)).json()) as TimeOffJson).id;
     await expectProblem(await decide(BEN.userId, id, 'APPROVED', READ), 403, 'FORBIDDEN');
+  });
+
+  const cancel = async (userId: string, id: string, tenant = R) =>
+    cancelPOST(apiRequest('POST', `/time-off/${id}/cancel`, { headers: await authFor(keys, userId, READ, tenant) }), withId(id));
+
+  it('T1505: the requester cancels a pending request; again is 200; a decided one is 409', async () => {
+    const id = ((await (await create(ANA.userId)).json()) as TimeOffJson).id;
+    const res = await cancel(ANA.userId, id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id, status: 'CANCELLED' });
+    expect((await cancel(ANA.userId, id)).status).toBe(200);
+
+    const decided = ((await (await create(ANA.userId)).json()) as TimeOffJson).id;
+    await decide(MGR.userId, decided, 'APPROVED');
+    await expectProblem(await cancel(ANA.userId, decided), 409, 'CONFLICT');
+  });
+
+  it('T1505: someone else cannot cancel it (404), nor another restaurant\'s token (404)', async () => {
+    const id = ((await (await create(ANA.userId)).json()) as TimeOffJson).id;
+    await expectProblem(await cancel(BEN.userId, id), 404, 'NOT_FOUND');
+    await expectProblem(await cancel(MGR.userId, id), 404, 'NOT_FOUND');
+    await expectProblem(await cancel(ANA.userId, id, R2), 404, 'NOT_FOUND');
+    const row = await t.query('SELECT status FROM time_off_request WHERE id = $1', [id]);
+    expect(row.rows[0]).toEqual({ status: 'PENDING' });
   });
 
   it('a user without an ACTIVE staff row cannot create (422) and a foreign restaurant is 403', async () => {

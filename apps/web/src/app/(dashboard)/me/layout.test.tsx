@@ -11,7 +11,7 @@ vi.mock('server/nav', () => ({ isWorkerFor }));
 
 import MeLayout from './layout';
 
-const WORKER_TABS = ['Mis turnos', 'Mi disponibilidad', 'Calendario', 'Mis horas', 'Pagos', 'Mis ganancias'];
+const WORKER_TABS = ['Mis turnos', 'Mi disponibilidad', 'Calendario', 'Mis horas', 'Días libres y cambios', 'Pagos', 'Mis ganancias'];
 
 async function renderTabs() {
   render(await MeLayout({ children: <p>contenido</p> }));
@@ -38,7 +38,7 @@ describe('/me tabs (T1304)', () => {
   it('gig worker sees the worker sub-tabs next to Mi perfil and Notificaciones', async () => {
     state.isWorker = true;
     const tabs = await renderTabs();
-    expect(tabs).toEqual(['Mis turnos', 'Mi disponibilidad', 'Calendario', 'Mis horas', 'Mi perfil', 'Notificaciones', 'Pagos', 'Mis ganancias']);
+    expect(tabs).toEqual(['Mis turnos', 'Mi disponibilidad', 'Calendario', 'Mis horas', 'Días libres y cambios', 'Mi perfil', 'Notificaciones', 'Pagos', 'Mis ganancias']);
   });
 
   it('owner who is also a worker (has a worker profile) sees the worker sub-tabs', async () => {

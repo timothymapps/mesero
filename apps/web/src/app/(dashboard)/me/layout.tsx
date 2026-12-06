@@ -14,6 +14,7 @@ export default async function MeLayout({ children }: { children: ReactNode }) {
     { href: '/me/availability', label: esPR.me.nav.availability },
     { href: '/me/calendar', label: esPR.me.nav.calendar },
     { href: '/me/hours', label: esPR.me.nav.hours },
+    { href: '/me/time-off', label: esPR.requests.staff.navLabel },
   ];
   const links = [
     ...(isWorker ? workerLinks : []),

@@ -37,7 +37,7 @@ const R2 = '00000000-0000-4000-8000-0000000000a2';
 const OWNER2 = '00000000-0000-4000-8000-0000000000d2';
 const PHOTO = 'https://lh3.googleusercontent.com/a/ana-photo=s96-c';
 const OFFER_KEYS = ['expiresAt', 'hourlyRateCents', 'id', 'kind', 'match', 'message', 'postingId', 'restaurantId', 'status', 'tipPolicy', 'worker', 'workerUserId'];
-const MATCH_KEYS = ['endAt', 'failureReason', 'hourlyRateCents', 'id', 'offerId', 'postingId', 'restaurantId', 'shiftId', 'startAt', 'status', 'worker', 'workerUserId'];
+const MATCH_KEYS = ['endAt', 'failureReason', 'hourlyRateCents', 'id', 'offerId', 'positionCode', 'postingId', 'restaurantId', 'shiftId', 'startAt', 'status', 'worker', 'workerUserId'];
 const WORKER_KEYS = ['bio', 'cuisineTypes', 'firstName', 'galleryUrls', 'lastInitial', 'photoUrl', 'positions', 'ratingAvg', 'ratingCount', 'userId'];
 
 run('offer and match routes (real Postgres)', () => {

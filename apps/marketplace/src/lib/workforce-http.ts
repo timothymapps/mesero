@@ -5,7 +5,7 @@
 // Anything that is not the expected success is UNAVAILABLE to the caller, except Workforce's own client errors
 // (4xx problem codes), which are passed through so the owner sees the real reason.
 import { createHash } from 'node:crypto';
-import { POSITION_LABELS, PositionList, ShiftDto, type PositionCode } from '@mesero/contracts';
+import { POSITION_LABELS, PositionList, ShiftDto, type PositionCode, type ShiftDto as ShiftDtoT } from '@mesero/contracts';
 import { signServiceToken } from '@mesero/service-auth';
 import { MarketplaceError } from '../server/errors';
 
@@ -26,6 +26,13 @@ export interface WorkforceGateway {
   createGigShift(input: GigShiftInput, idempotencyKey: string): Promise<{ shiftId: string }>;
   /** Cancels the shift; already-cancelled is success. */
   cancelShift(shiftId: string): Promise<void>;
+  /**
+   * T1505 "Publicar como gig": the open schedule shift becomes the posting's shift (source GIG, this rate). Returns the
+   * shift (position and times come from it). Workforce refuses staffed, closed, started or beyond-horizon shifts.
+   */
+  postShiftAsGig(shiftId: string, input: { hourlyRateCents: number; note?: string }): Promise<ShiftDtoT>;
+  /** T1505: the posting was cancelled; the shift goes back to an open schedule shift. Already back/cancelled/gone is success. */
+  unpostGigShift(shiftId: string): Promise<void>;
   /**
    * T609: puts the booked worker on the open GIG shift (key = match id). `booked` on success; a definite refusal
    * is `WORKER_BUSY` (Calendar says the person is occupied) or `SHIFT_UNAVAILABLE` (taken, cancelled, gone).
@@ -52,7 +59,7 @@ export function shiftKeyFor(postingKey: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-const PASS_THROUGH = new Set(['VALIDATION', 'FORBIDDEN', 'FORBIDDEN_TENANT', 'IDEMPOTENCY_CONFLICT', 'CONFLICT', 'NOT_FOUND', 'UNPROCESSABLE']);
+const PASS_THROUGH = new Set(['VALIDATION', 'FORBIDDEN', 'FORBIDDEN_TENANT', 'IDEMPOTENCY_CONFLICT', 'CONFLICT', 'NOT_FOUND', 'UNPROCESSABLE', 'BEYOND_HORIZON']);
 
 export class HttpWorkforce implements WorkforceGateway {
   private readonly base: string;
@@ -156,6 +163,23 @@ export class HttpWorkforce implements WorkforceGateway {
   async cancelShift(shiftId: string): Promise<void> {
     const res = await this.call('DELETE', `/shifts/${encodeURIComponent(shiftId)}`);
     if (res.status === 200 || res.status === 404) return; // 404: never existed for this tenant; nothing to cancel
+    return this.fail(res);
+  }
+
+  async postShiftAsGig(shiftId: string, input: { hourlyRateCents: number; note?: string }): Promise<ShiftDtoT> {
+    const res = await this.call('POST', `/shifts/${encodeURIComponent(shiftId)}/gig`, {
+      hourlyRateCents: input.hourlyRateCents,
+      ...(input.note ? { note: input.note } : {}),
+    });
+    if (res.status !== 200) return this.fail(res);
+    const shift = ShiftDto.safeParse(await res.json());
+    if (!shift.success || shift.data.id !== shiftId || shift.data.restaurantId !== this.opts.tenantId) throw new MarketplaceError('UNAVAILABLE');
+    return shift.data;
+  }
+
+  async unpostGigShift(shiftId: string): Promise<void> {
+    const res = await this.call('DELETE', `/shifts/${encodeURIComponent(shiftId)}/gig`);
+    if (res.status === 200 || res.status === 404) return; // 404: gone for this tenant; nothing to put back
     return this.fail(res);
   }
 

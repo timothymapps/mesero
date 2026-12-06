@@ -1282,6 +1282,7 @@ See `docs/plan/api.md` (authoritative).
 | E40 | Owner and employee open the app | each sees only the sidebar links for their type, read from nav_link; restaurant links point only to restaurants they belong to (T1206) |
 | E41 | Owner or worker opens "Ver detalles" on a card | a sheet with the photos (swipe, arrows, dots, ←/→, "Foto 2 de 3"), cuisines and, for a restaurant, the tip policy and the menu; Anterior / Siguiente and a swipe move through the same list, `?detalle=<id>` reopens it, Esc returns focus; a swipe never decides, only the existing buttons do; signed-out visitors get no upload URLs (T1702) |
 | E42 | Owner saves the restaurant's address or pin | its staff and a gig worker with a live booking (from booking until 24 h after the shift) see "Cómo llegar" with "Abrir en mapas"; anyone else, the gig board, public pages, events and DTOs see only the municipio (T1500) |
+| E43 | Owner posts an open schedule shift as a gig ("Publicar como gig") | the posting uses that same shift (no second shift); booking fills it, cancelling the posting puts it back as an open schedule shift; another restaurant's shift is refused (T1505) |
 
 ## F — Orchestrator checklist per merged task
 1. Diff read; files within the card list. 2. Verify commands run by **you**, green. 3. No secrets, no unapproved dependency, no logging of user data. 4. `MIGRATION_STATE.md` updated; worktree and Neon branch deleted.

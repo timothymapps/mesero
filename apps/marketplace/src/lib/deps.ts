@@ -14,6 +14,8 @@ const notConfigured: WorkforceGateway = {
   createGigShift: () => Promise.reject(new MarketplaceError('UNAVAILABLE')),
   cancelShift: () => Promise.reject(new MarketplaceError('UNAVAILABLE')),
   bookShift: () => Promise.reject(new MarketplaceError('UNAVAILABLE')),
+  postShiftAsGig: () => Promise.reject(new MarketplaceError('UNAVAILABLE')),
+  unpostGigShift: () => Promise.reject(new MarketplaceError('UNAVAILABLE')),
 };
 
 function workforceFor(cfg: ReturnType<typeof env>) {

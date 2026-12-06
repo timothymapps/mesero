@@ -168,7 +168,9 @@ model Block {
 model Posting {
   id              String           @id @default(uuid())
   restaurantId    String           @map("restaurant_id") // ref: core.restaurant
-  shiftId         String           @unique @map("shift_id") // ref: workforce.shift (open, GIG)
+  /// At most one live (OPEN or FILLED) posting per shift: partial unique index in migration posting_from_schedule.
+  /// A cancelled posting of a schedule shift (T1505) frees the shift to be posted again.
+  shiftId         String           @map("shift_id") // ref: workforce.shift (open, GIG)
   positionCode    PositionCode     @map("position_code")
   startAt         DateTime         @map("start_at") @db.Timestamptz(3)
   endAt           DateTime         @map("end_at") @db.Timestamptz(3)
@@ -179,12 +181,15 @@ model Posting {
   status          PostingStatus    @default(OPEN)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   version         Int              @default(1)
+  /// T1505 "Publicar como gig": the shift was an open schedule shift, so cancelling puts it back instead of cancelling it.
+  fromSchedule    Boolean          @default(false) @map("from_schedule")
   offers          Offer[]
   /// Local read model (same schema), so a real foreign key: a posting always has a public face to show.
   restaurant      RestaurantPublic @relation(fields: [restaurantId], references: [restaurantId], onDelete: Restrict)
 
   @@index([status, startAt])
   @@index([restaurantId, status])
+  @@index([shiftId])
   @@map("posting")
 }
 

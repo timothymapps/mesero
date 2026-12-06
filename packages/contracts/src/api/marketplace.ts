@@ -150,6 +150,19 @@ export const CreatePostingBody = z
     note: Message.optional(),
   })
   .superRefine(startBeforeEnd);
+/**
+ * "Publicar como gig" (T1505): post an open schedule shift as it is. Position and times come from the shift; the
+ * owner confirms the rate. No second shift is created: the posting references `shiftId`.
+ */
+export const CreatePostingFromShiftBody = z
+  .object({
+    restaurantId: Id,
+    shiftId: Id,
+    hourlyRateCents: RateCents,
+    tipPolicyOverride: TipPolicy.optional(),
+    note: Message.optional(),
+  })
+  .strict();
 export const PatchPostingBody = z
   .object({
     version: z.number().int().min(1),
@@ -260,6 +273,8 @@ export const MatchDto = z.object({
   startAt: IsoDateTime,
   endAt: IsoDateTime,
   hourlyRateCents: RateCents,
+  /** The posting's position (T1505, Mis turnos). Optional so a Marketplace that predates the field still parses. */
+  positionCode: PositionCode.optional(),
   /** Restaurant side only; null for the worker, or when the worker has no profile. Default keeps old producers valid. */
   worker: WorkerSummaryDto.nullable().default(null),
 });
@@ -318,6 +333,7 @@ export type GigsQuery = z.infer<typeof GigsQuery>;
 export type WorkerProfileDto = z.infer<typeof WorkerProfileDto>;
 export type PutProfileBody = z.infer<typeof PutProfileBody>;
 export type CreatePostingBody = z.infer<typeof CreatePostingBody>;
+export type CreatePostingFromShiftBody = z.infer<typeof CreatePostingFromShiftBody>;
 export type SearchWorkersQuery = z.infer<typeof SearchWorkersQuery>;
 export type WorkerVisibilityQuery = z.infer<typeof WorkerVisibilityQuery>;
 export type WorkerVisibilityDto = z.infer<typeof WorkerVisibilityDto>;

@@ -44,6 +44,12 @@ class FakeWorkforce implements WorkforceGateway {
   cancelShift(): Promise<void> {
     return Promise.resolve();
   }
+  postShiftAsGig(): Promise<never> {
+    return Promise.reject(new Error('not used'));
+  }
+  unpostGigShift(): Promise<void> {
+    return Promise.resolve();
+  }
   bookShift(shiftId: string, w: { userId: string; displayName: string }, key: string): Promise<BookOutcome> {
     this.calls.push({ shiftId, userId: w.userId, key, sub: this.sub });
     if (this.down) return Promise.reject(new MarketplaceError('UNAVAILABLE'));
@@ -143,7 +149,7 @@ run('offers and matches (real Postgres)', () => {
     const other = await applyAs(W2);
     const res = await respondToOffer(deps, worker(W1), o.id, { action: 'ACCEPT' });
     expect(res.offer.status).toBe('ACCEPTED_BY_WORKER');
-    expect(res.match).toMatchObject({ status: 'CONFIRMED', shiftId, workerUserId: W1, hourlyRateCents: 1500, postingId });
+    expect(res.match).toMatchObject({ status: 'CONFIRMED', shiftId, workerUserId: W1, hourlyRateCents: 1500, postingId, positionCode: 'SERVER' });
     expect(shared.calls).toEqual([{ shiftId, userId: W1, key: res.match!.id, sub: W1 }]);
     expect((await t.query('SELECT status FROM posting')).rows).toEqual([{ status: 'FILLED' }]);
     expect((await t.query('SELECT status FROM offer WHERE id = $1', [other.id])).rows).toEqual([{ status: 'EXPIRED' }]);
@@ -175,6 +181,21 @@ run('offers and matches (real Postgres)', () => {
     const rejected = results.filter((r) => r.status === 'rejected');
     for (const r of rejected) expect((r as PromiseRejectedResult).reason).toMatchObject({ code: 'CONFLICT' });
     expect(rejected.length + statuses.filter((s: string) => s === 'FAILED').length).toBe(1);
+  });
+
+  it('E17 on a posted schedule shift (T1505, from_schedule): two accepts at once → one CONFIRMED, one booking', async () => {
+    await t.query('UPDATE posting SET from_schedule = true WHERE id = $1', [postingId]);
+    const a1 = await applyAs(W1);
+    const a2 = await applyAs(W2);
+    await Promise.allSettled([
+      respondToOffer(deps, owner, a1.id, { action: 'ACCEPT' }),
+      respondToOffer(deps, owner, a2.id, { action: 'ACCEPT' }),
+    ]);
+    const statuses = (await t.query('SELECT status FROM match')).rows.map((r: { status: string }) => r.status);
+    expect(statuses.filter((s: string) => s === 'CONFIRMED')).toHaveLength(1);
+    expect(shared.booked.size).toBe(1);
+    expect([...shared.booked.keys()]).toEqual([shiftId]);
+    expect((await t.query('SELECT status FROM posting')).rows).toEqual([{ status: 'FILLED' }]);
   });
 
   it('double accept of the same offer: the second is CONFLICT and nothing is booked twice', async () => {

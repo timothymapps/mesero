@@ -95,6 +95,9 @@ export function workforceClient(cfg: Omit<ServiceConfig, 'service'>) {
         json: { decision },
         schema: TimeOffDto,
       }),
+    /** T1505: the requester withdraws their own pending request. */
+    cancelTimeOff: (ctx: CallContext, id: string) =>
+      callService(c, ctx, { method: 'POST', path: `/time-off/${encodeURIComponent(id)}/cancel`, schema: TimeOffDto }),
     listSwaps: (ctx: CallContext, q: { restaurantId: string; status?: string }) =>
       callService(c, ctx, { method: 'GET', path: '/swaps', query: { ...q }, schema: SwapList }),
     createSwap: (ctx: CallContext, body: { shiftId: string; toStaffId: string }) =>
@@ -106,6 +109,9 @@ export function workforceClient(cfg: Omit<ServiceConfig, 'service'>) {
         json: { decision },
         schema: SwapDto,
       }),
+    /** T1505: the person who asked withdraws their own pending swap. */
+    cancelSwap: (ctx: CallContext, id: string) =>
+      callService(c, ctx, { method: 'POST', path: `/swaps/${encodeURIComponent(id)}/cancel`, schema: SwapDto }),
   };
 }
 

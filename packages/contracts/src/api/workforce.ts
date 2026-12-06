@@ -69,6 +69,11 @@ export const UnassignShiftBody = z.object({ version: Version });
  * scheduled on anything else.
  */
 export const BookGigShiftBody = z.object({ userId: Id, displayName: z.string().trim().min(1).max(80) }).strict();
+/**
+ * Marketplace → Workforce only (T1505): an open SCHEDULE shift becomes the shift of a gig posting (source GIG, the
+ * owner's rate). DELETE on the same path puts it back as an open SCHEDULE shift when the posting is cancelled.
+ */
+export const PostShiftAsGigBody = z.object({ hourlyRateCents: RateCents, note: Note.optional() }).strict();
 export const PublishShiftsBody = z.object({ restaurantId: Id, from: IsoDateTime, to: IsoDateTime });
 export const PublishShiftsResult = z.object({ published: z.array(ShiftDto) });
 
@@ -153,6 +158,7 @@ export type CreateShiftBody = z.infer<typeof CreateShiftBody>;
 export type PatchShiftBody = z.infer<typeof PatchShiftBody>;
 export type AssignShiftBody = z.infer<typeof AssignShiftBody>;
 export type BookGigShiftBody = z.infer<typeof BookGigShiftBody>;
+export type PostShiftAsGigBody = z.infer<typeof PostShiftAsGigBody>;
 export type StaffDto = z.infer<typeof StaffDto>;
 export type ListStaffQuery = z.infer<typeof ListStaffQuery>;
 export type PublishShiftsResult = z.infer<typeof PublishShiftsResult>;

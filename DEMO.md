@@ -126,7 +126,19 @@ worker profile, which fills Core's worker-profile list from T1208).
 
 ### D. Staff: Ana (permanent employee)
 1. ⬜ My shifts — the Friday shift Carmen published. Sidebar shows only employee links (no restaurant group).
-2. ⬜ Request time off; owner sees it.
+2. ⬜ Time off (T1505). Ana: Mis turnos → tab **Días libres y cambios** (`/me/time-off`, next to Mis horas).
+   Under **La Placita** → "Pedir días libres": Desde = Hasta = next Saturday, Motivo "Boda de mi prima" → **Pedir días
+   libres**. *Look for:* "Solicitud enviada. Tu encargado la revisará."; under "Mis días libres" the Saturday shows
+   **Pendiente** with the reason and a **Retirar** button (try it on a second request: it turns **Retirada**).
+   Carmen: Horario → **Solicitudes del personal** (`/schedule/<id>/requests`): Ana Rodríguez, the Saturday, "Motivo: Boda de
+   mi prima" → **Aprobar** ("Aprobada."). Back on Horario, Saturday in Ana's row reads "Tiene el día libre aprobado"
+   (T1600) and any shift of hers that day is marked as a conflict. Ana reloads: **Aprobada**. The reason is only on
+   Ana's page and Carmen's (owners and managers); other staff never see it.
+3. ⬜ Swap (T1505). Ana, same page → "Pasar un turno a un compañero": pick her published Friday shift and José →
+   **Pedir cambio** ("Cambio pedido…"; listed as "Se lo pasas a José Martínez" · Pendiente). José sees it on his
+   `/me/time-off` as "Ana Rodríguez te lo pasa". Carmen → Solicitudes del personal → Cambios de turno: "Ana Rodríguez → José Martínez" →
+   **Aprobar**; the Friday card moves to José on the board. If José already works then, the approval says "Esa
+   persona ya tiene algo a esa hora."
 
 ### E. Match end to end (needs Stripe test mode)
 Recording plan: Claude posts a gig that starts a few minutes into the recording (completion opens only once the

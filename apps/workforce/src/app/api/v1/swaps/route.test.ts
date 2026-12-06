@@ -7,6 +7,7 @@ import { createWorkforceTestDb, WORKFORCE_TEST_DB_URL, type WorkforceTestDb } fr
 import { apiRequest, authFor, expectProblem, makeKeys, noParams, withId, type TestKeys } from '../../../../test/http-fixtures';
 import { GET, POST } from './route';
 import { POST as decisionPOST } from './[id]/decision/route';
+import { POST as cancelPOST } from './[id]/cancel/route';
 
 const state = vi.hoisted(() => ({
   prisma: undefined as unknown as PrismaClient,
@@ -186,5 +187,29 @@ run('swap routes (real Postgres)', () => {
     expect(await shiftRow(shiftId)).toMatchObject({ staff_id: ANA.staffId });
     const after = await t.query('SELECT status, decided_by FROM swap_request WHERE id = $1', [swap.id]);
     expect(after.rows[0]).toMatchObject({ status: 'PENDING', decided_by: null });
+  });
+
+  const cancel = async (userId: string, id: string, tenant = R) =>
+    cancelPOST(apiRequest('POST', `/swaps/${id}/cancel`, { headers: await authFor(keys, userId, READ, tenant) }), withId(id));
+
+  it('T1505: the from-person cancels a pending swap; the shift can be offered again; a decided swap is 409', async () => {
+    const shiftId = await seedShift(ANA.staffId);
+    const swap = await createdSwap(shiftId);
+    const res = await cancel(ANA.userId, swap.id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: swap.id, status: 'CANCELLED' });
+    expect((await cancel(ANA.userId, swap.id)).status).toBe(200);
+    const again = await createdSwap(shiftId);
+    await decide(MGR.userId, again.id, 'DENIED');
+    await expectProblem(await cancel(ANA.userId, again.id), 409, 'CONFLICT');
+  });
+
+  it('T1505: the to-person, a manager or another restaurant cannot cancel it (404)', async () => {
+    const swap = await createdSwap(await seedShift(ANA.staffId));
+    await expectProblem(await cancel(BEN.userId, swap.id), 404, 'NOT_FOUND');
+    await expectProblem(await cancel(MGR.userId, swap.id), 404, 'NOT_FOUND');
+    await expectProblem(await cancel(ANA.userId, swap.id, randomUUID()), 404, 'NOT_FOUND');
+    const after = await t.query('SELECT status FROM swap_request WHERE id = $1', [swap.id]);
+    expect(after.rows[0]).toEqual({ status: 'PENDING' });
   });
 });
