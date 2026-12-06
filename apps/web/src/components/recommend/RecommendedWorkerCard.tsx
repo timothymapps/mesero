@@ -4,6 +4,8 @@ import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { formatRating, workerName } from 'components/find-staff/format';
+import { interactiveCardClasses } from 'components/ui/card';
+import { cn } from 'lib/utils';
 import { ReasonChips } from './ReasonChips';
 import type { RankedWorkerDto } from './types';
 
@@ -12,7 +14,7 @@ export function RecommendedWorkerCard({ worker }: { worker: RankedWorkerDto }) {
   const owner = esPR.owner.findStaff;
   const positions = worker.positions.map((code) => POSITION_LABELS[code] ?? code);
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+    <article className={cn('flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4', interactiveCardClasses)}>
       <div className="flex min-w-0 items-center gap-3">
         <Avatar src={worker.photoUrl} name={workerName(worker)} />
         <h2 className="text-base font-semibold text-gray-900">{workerName(worker)}</h2>

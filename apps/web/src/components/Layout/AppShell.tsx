@@ -54,7 +54,7 @@ function NavGroups({
                       aria-current={isCurrent ? 'page' : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        'flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-motion-colors',
+                        'relative flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-motion-colors',
                         isCurrent
                           ? 'bg-flag text-white shadow-soft'
                           : tone === 'inverse'
@@ -62,6 +62,11 @@ function NavGroups({
                             : 'text-ink hover:bg-accent',
                       )}
                     >
+                      {/* Active indicator (T1812): a bar that eases in on the link that became current. It mounts with the
+                          link, so it plays on each change of page and rests under reduced motion. */}
+                      {isCurrent ? (
+                        <span aria-hidden="true" data-nav-indicator className="absolute inset-y-2 left-1 w-1 rounded-full bg-white animate-scale-in" />
+                      ) : null}
                       <Icon className="size-4 shrink-0" aria-hidden="true" />
                       {item.label}
                     </Link>

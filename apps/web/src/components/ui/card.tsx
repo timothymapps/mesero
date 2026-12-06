@@ -1,12 +1,24 @@
 import type { ComponentProps } from 'react';
 import { cn } from 'lib/utils';
 
+/**
+ * Hover lift for a card that is interactive or holds a primary action (T1812). The lift (1 px) moves only under
+ * `motion-safe:`; the shadow change is not movement, so it stays for everyone. The focus ring comes from the global
+ * `:focus-visible` outline on the card's action, so keyboard focus looks the same on every card.
+ */
+export const interactiveCardClasses =
+  'transition-motion-control hover:shadow-overlay motion-safe:hover:-translate-y-px';
+
 // White panel on the ivory canvas, 16 px corners, soft shadow (style guide: forms on white panels).
-export function Card({ className, ...props }: ComponentProps<'div'>) {
+export function Card({ className, interactive = false, ...props }: ComponentProps<'div'> & { interactive?: boolean }) {
   return (
     <div
       data-slot="card"
-      className={cn('rounded-panel border border-border bg-card text-card-foreground shadow-soft', className)}
+      className={cn(
+        'rounded-panel border border-border bg-card text-card-foreground shadow-soft',
+        interactive && interactiveCardClasses,
+        className,
+      )}
       {...props}
     />
   );

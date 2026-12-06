@@ -26,6 +26,8 @@ const motionPresets = plugin(({ addUtilities }) => {
     ),
     '.transition-motion-shadow': preset('box-shadow', 'base', 'standard'),
     '.transition-motion-transform': preset('transform', 'base', 'standard'),
+    // Interactive surfaces (T1812): buttons and cards press, lift and recolour together. Fast, so a press feels immediate.
+    '.transition-motion-control': preset('color, background-color, border-color, box-shadow, transform', 'fast', 'standard'),
   });
 });
 

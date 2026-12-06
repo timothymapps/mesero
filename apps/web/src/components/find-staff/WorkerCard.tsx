@@ -4,6 +4,8 @@ import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { OfferWorkerControl, type OpenPostingOption } from 'components/offers/OfferWorkerControl';
+import { interactiveCardClasses } from 'components/ui/card';
+import { cn } from 'lib/utils';
 import { formatRating, formatWindow, townNames, workerName } from './format';
 
 /** `offer` adds "Ofrecer turno" for the restaurant's open postings (T610). Omit it for a read-only card. */
@@ -15,7 +17,7 @@ export function WorkerCard({ worker, offer }: { worker: WorkerCardDto; offer?: {
   const windows = worker.availability?.windows ?? null;
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+    <article className={cn('flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4', interactiveCardClasses)}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar src={worker.photoUrl} name={name} />
