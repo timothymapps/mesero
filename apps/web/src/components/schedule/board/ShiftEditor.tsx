@@ -257,7 +257,7 @@ export function ShiftEditor({
                 <p className="text-sm text-muted-foreground">
                   {suggestionCopy.gigPrompt}{' '}
                   <Link href={gigLinkHref} className="font-medium text-ink underline">
-                    {suggestionCopy.gigLink}
+                    {postable ? suggestionCopy.gigLinkPost : suggestionCopy.gigLink}
                   </Link>
                 </p>
               ) : null}

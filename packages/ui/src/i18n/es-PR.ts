@@ -462,6 +462,7 @@ export const esPR = {
         shortRest: (hours: string) => `Solo ${hours} de descanso`,
         gigPrompt: '¿Nadie del equipo puede?',
         gigLink: 'Buscar personal de gigs en Cubrir turnos',
+        gigLinkPost: 'Publicar como gig',
       },
       // "Sugerir semana" (T1602): a preview of one person per open shift; nothing is assigned until "Aplicar".
       suggestWeek: {
@@ -473,7 +474,7 @@ export const esPR = {
         rowsLabel: 'Propuestas',
         none: 'Ningún turno sin asignar tiene una persona disponible.',
         unfilledTitle: 'Nadie disponible: publícalo como gig',
-        gigLink: 'Cubrir turnos',
+        postGig: 'Publicar como gig',
         apply: (count: number) => (count === 1 ? 'Aplicar 1 turno' : `Aplicar ${count} turnos`),
         back: 'Volver al horario',
         applied: (count: number) =>

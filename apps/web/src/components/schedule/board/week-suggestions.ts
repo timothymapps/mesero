@@ -5,6 +5,7 @@ import type { PositionDto, ShiftDto, StaffDto } from '@mesero/contracts';
 import { planWeek } from '@mesero/matching';
 import { positionLabel } from '../adapter';
 import { localDayKey } from '../gaps/zone';
+import { canPostAsGig } from '../gig/post-as-gig';
 import { boardWeek, reasonText, staffCandidates, type SuggestionData, type SuggestionTone } from './editor';
 
 /** A shift nobody on the team holds yet: no person, not a gig, still a draft or published as open. */
@@ -34,9 +35,13 @@ export interface WeekSuggestionRow {
 
 export interface WeekUnfilledShift {
   shiftId: string;
+  /** The shift's restaurant: "Publicar como gig" is /offers/<restaurantId>?shift=<shiftId>. */
+  restaurantId: string;
   startAt: string;
   endAt: string;
   positionName: string;
+  /** canPostAsGig: an open schedule shift that has not started. Only these get the link. */
+  postable: boolean;
 }
 
 export interface WeekSuggestionPlan {
@@ -88,7 +93,14 @@ export function suggestWeek({ shifts, staff, positions, data, days, horizonDate 
   const unfilledShifts = unfilled.map((id) => byId.get(id)!);
   return {
     rows,
-    unfilled: unfilledShifts.map((shift) => ({ shiftId: shift.id, startAt: shift.startAt, endAt: shift.endAt, positionName: label(shift) })),
+    unfilled: unfilledShifts.map((shift) => ({
+      shiftId: shift.id,
+      restaurantId: shift.restaurantId,
+      startAt: shift.startAt,
+      endAt: shift.endAt,
+      positionName: label(shift),
+      postable: canPostAsGig(shift),
+    })),
     beyondHorizon: open.length - plannable.length,
   };
 }

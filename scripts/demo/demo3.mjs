@@ -198,8 +198,11 @@ export function planDemo3(now = new Date()) {
     startAt: prInstant(gigDate, GIG_ELSEWHERE.start).toISOString(),
     endAt: prInstant(gigDate, GIG_ELSEWHERE.end).toISOString(),
   };
-  // The copies (same times, seven days later) that overlap the gig: these become open shifts on the copy.
-  const overlaps = shifts.filter((s) => s.staffKey === gig.staffKey && s.weekday === gig.weekday && s.start < gig.end && gig.start < s.end);
+  // "Copiar semana anterior" skips a shift whose copy would fall on a day already past (T1504), so the plan counts the
+  // copies the app will make. The copies (same times, seven days later) that overlap the gig become open shifts.
+  const today = prDate(now);
+  const copied = shifts.filter((s) => addDays(s.date, 7) >= today);
+  const overlaps = copied.filter((s) => s.staffKey === gig.staffKey && s.weekday === gig.weekday && s.start < gig.end && gig.start < s.end);
   return {
     currentWeekStart,
     lastWeekStart,
@@ -207,6 +210,8 @@ export function planDemo3(now = new Date()) {
     shifts,
     gig,
     overlaps,
+    copied: copied.length,
+    skippedPast: shifts.length - copied.length,
     clashes: shifts.filter((s) => s.outsideAvailability),
     publish: { from: prInstant(lastWeekStart, 0).toISOString(), to: prInstant(currentWeekStart, 0).toISOString() },
   };
@@ -249,7 +254,7 @@ export function describePlan(plan) {
   for (const o of plan.overlaps) {
     out.push(`    overlaps his La Placita ${POSITIONS[o.position]} shift ${DAY_SHORT[o.weekday]} ${clock(o.start)}–${clock(o.end)} once copied to ${addDays(o.date, 7)}`);
   }
-  out.push(`\nexpected on "Copiar semana anterior" (week of ${plan.currentWeekStart}): Creados ${plan.shifts.length - plan.overlaps.length} · Abiertos por ocupación ${plan.overlaps.length} · No se pudieron copiar 0`);
+  out.push(`\nexpected on "Copiar semana anterior" (week of ${plan.currentWeekStart}): Creados ${plan.copied - plan.overlaps.length} · Abiertos por ocupación ${plan.overlaps.length} · Omitidos por ser días que ya pasaron ${plan.skippedPast} · No se pudieron copiar 0`);
   for (const c of plan.clashes) {
     out.push(`availability clash (Horario marks it "Fuera de su disponibilidad", T1600): ${name[c.staffKey]}, ${DAY_SHORT[c.weekday]} ${clock(c.start)}–${clock(c.end)}`);
   }
