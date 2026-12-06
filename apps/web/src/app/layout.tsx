@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Fraunces, Instrument_Sans } from 'next/font/google';
 import { COMPANY_INFO } from 'constants/companyInfo';
 import '../styles/global.css';
+import '../styles/view-transitions.css';
 
 // Brand type (M12 style guide): Instrument Sans for the UI (`font-sans`, the default) and Fraunces, a variable
 // font, for public display headings at 650-700 (`font-display font-[650]` or `font-display font-bold`). Both are

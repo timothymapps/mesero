@@ -244,3 +244,97 @@ describe('DetailsBrowser + ProfileSheet: "Ver detalles" (T1702)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('DetailsBrowser motion: View Transitions (T1811)', () => {
+  const ATTR = 'data-detail-vt';
+  /** Fake document.startViewTransition: records the kind on <html> and runs the update at once. */
+  function installStart() {
+    const kinds: (string | null)[] = [];
+    const start = vi.fn((update: () => void | Promise<void>) => {
+      kinds.push(document.documentElement.getAttribute(ATTR));
+      const done = Promise.resolve(update());
+      return { ready: done, finished: done, updateCallbackDone: done };
+    });
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, writable: true, value: start });
+    return { start, kinds };
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/offers/r1?filtro=1');
+  });
+  afterEach(() => {
+    cleanup();
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    delete (window as { matchMedia?: unknown }).matchMedia;
+    document.documentElement.removeAttribute(ATTR);
+  });
+
+  it('Siguiente / Anterior and swipes run a "next" / "previous" transition and mark the card with the direction', async () => {
+    const user = userEvent.setup();
+    const { kinds } = installStart();
+    window.history.replaceState(null, '', '/offers/r1?detalle=a');
+    render(<List />);
+    expect(body()).not.toHaveAttribute('data-direction');
+    expect(body()).toHaveAttribute('data-vt-card');
+    expect(screen.getByTestId('profile-sheet')).toHaveAttribute('data-vt-sheet');
+
+    await user.click(within(sheet()).getByRole('button', { name: 'Siguiente' }));
+    expect(within(sheet()).getByRole('heading', { name: 'Beto C.' })).toBeInTheDocument();
+    expect(body()).toHaveAttribute('data-direction', 'next');
+    await user.click(within(sheet()).getByRole('button', { name: 'Anterior' }));
+    expect(within(sheet()).getByRole('heading', { name: 'Ana R.' })).toBeInTheDocument();
+    expect(body()).toHaveAttribute('data-direction', 'previous');
+    swipe(body(), 320, 80);
+    expect(body()).toHaveAttribute('data-direction', 'next');
+    expect(kinds).toEqual(['next', 'previous', 'next']);
+    await waitFor(() => expect(document.documentElement).not.toHaveAttribute(ATTR));
+  });
+
+  it('open and close run "open" / "close" transitions; Esc still returns focus to the trigger', async () => {
+    const user = userEvent.setup();
+    const { kinds } = installStart();
+    vi.stubGlobal('scrollTo', vi.fn());
+    render(<List />);
+    const trigger = screen.getByRole('button', { name: 'Ver detalles de Beto C.' });
+    await user.click(trigger);
+    expect(within(sheet()).getByRole('heading', { name: 'Beto C.' })).toBeInTheDocument();
+    expect(sheet()).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('?filtro=1');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(kinds).toEqual(['open', 'close']);
+    vi.unstubAllGlobals();
+  });
+
+  it('a ?detalle= link and browser back/forward open and close without a transition', () => {
+    const { start } = installStart();
+    window.history.replaceState(null, '', '/offers/r1?detalle=b');
+    render(<List />);
+    expect(within(sheet()).getByRole('heading', { name: 'Beto C.' })).toBeInTheDocument();
+    act(() => {
+      window.history.replaceState(null, '', '/offers/r1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('reduced motion: no transition is started, the same item and direction result', async () => {
+    const user = userEvent.setup();
+    const { start } = installStart();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({ matches: query.includes('reduce'), media: query }),
+    });
+    window.history.replaceState(null, '', '/offers/r1?detalle=a');
+    render(<List />);
+    await user.click(within(sheet()).getByRole('button', { name: 'Siguiente' }));
+    expect(within(sheet()).getByRole('heading', { name: 'Beto C.' })).toBeInTheDocument();
+    expect(body()).toHaveAttribute('data-direction', 'next');
+    expect(window.location.search).toBe('?detalle=b');
+    expect(start).not.toHaveBeenCalled();
+    expect(document.documentElement).not.toHaveAttribute(ATTR);
+  });
+});

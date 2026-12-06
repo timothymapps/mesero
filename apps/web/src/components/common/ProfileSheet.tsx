@@ -3,7 +3,10 @@
 // The "Ver detalles" sheet (T1702): full screen on mobile, a large dialog from `sm` up. Radix Dialog gives the focus
 // trap, Esc and the focus return. Swiping the sheet sideways (outside the photos and the controls) or pressing
 // Anterior / Siguiente moves to the previous or next item of the list; it never decides anything: decisions are the
-// explicit buttons the caller passes in `actions`. With reduced motion the slide-in animation is off.
+// explicit buttons the caller passes in `actions`.
+// Motion (T1811): DetailsBrowser runs open, close and moves inside a View Transition (lib/view-transition.ts); the
+// `data-vt-sheet` / `data-vt-card` hooks get their view-transition-name from styles/view-transitions.css only while it
+// runs. No support or reduced motion: the change is instant. The carousel's own slide is not part of it.
 import type { ReactNode } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -26,7 +29,7 @@ export type ProfileSheetProps = {
   /** Undefined at the ends of the list: the button is disabled and the swipe does nothing. */
   onPrevious?: () => void;
   onNext?: () => void;
-  /** Which way the last move went, to slide the new item in from that side. */
+  /** Which way the last move went (`data-direction` on the body); the slide itself is the View Transition. */
   direction?: 'previous' | 'next' | null;
   /** The existing decision buttons (Aceptar / Rechazar, Ofrecer turno, Aplicar). */
   actions?: ReactNode;
@@ -60,6 +63,7 @@ export function ProfileSheet({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
         <DialogPrimitive.Content
           data-testid="profile-sheet"
+          data-vt-sheet=""
           onCloseAutoFocus={onCloseAutoFocus}
           // The whole sheet is the list swipe area (photos and controls excluded, see useSwipe ignoreNested), so the
           // click that may follow a swipe is swallowed wherever it lands.
@@ -89,11 +93,9 @@ export function ProfileSheet({
           <div
             key={itemKey}
             data-testid="profile-sheet-body"
-            className={cn(
-              'min-h-0 flex-1 overflow-y-auto p-4 motion-reduce:animate-none',
-              direction === 'next' && 'animate-in slide-in-from-right-8 fade-in-0 duration-base ease-emphasized-in',
-              direction === 'previous' && 'animate-in slide-in-from-left-8 fade-in-0 duration-base ease-emphasized-in',
-            )}
+            data-vt-card=""
+            data-direction={direction ?? undefined}
+            className="min-h-0 flex-1 overflow-y-auto p-4"
           >
             {children}
           </div>

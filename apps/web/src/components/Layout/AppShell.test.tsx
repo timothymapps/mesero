@@ -62,3 +62,17 @@ describe('AppShell brand mark (T1809)', () => {
     expect(screen.getByText('contenido')).toBeInTheDocument();
   });
 });
+
+describe('AppShell page transitions (T1811)', () => {
+  it('marks the sidebar and the top bar to stay still, and renders the page inside <main> without View Transitions', () => {
+    const { container } = render(
+      <AppShell groups={groups}>
+        <p>contenido</p>
+      </AppShell>,
+    );
+    expect(container.querySelector('aside')).toHaveClass('vt-app-sidebar');
+    expect(container.querySelector('header')).toHaveClass('vt-app-topbar');
+    expect(container.querySelector('main')).toContainElement(screen.getByText('contenido'));
+    expect(document.documentElement).not.toHaveAttribute('data-detail-vt');
+  });
+});

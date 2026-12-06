@@ -16,7 +16,7 @@ const navItems = [
 /** Slim cream header (M12). Not sticky: it scrolls away, as it did before. Every tap target is at least 44 px. */
 export default function Header() {
   return (
-    <header className="relative border-b border-divider bg-canvas">
+    <header className="vt-site-header relative border-b border-divider bg-canvas">
       <nav
         aria-label={COMPANY_INFO.name}
         className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2 sm:px-6 lg:px-8"

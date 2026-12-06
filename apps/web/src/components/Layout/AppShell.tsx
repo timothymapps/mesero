@@ -10,6 +10,7 @@ import Wordmark from 'components/Header/Wordmark';
 import { cn } from 'lib/utils';
 import { currentHref, restaurantInPath, selectGroups, type NavGroup } from './nav-groups';
 import { NAV_ICONS } from './nav-icons';
+import PageTransition from './PageTransition';
 
 export type { NavGroup, NavItem } from './nav-groups';
 
@@ -97,7 +98,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
 
   return (
     <div className="min-h-screen bg-canvas lg:flex">
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:bg-ink lg:px-4 lg:py-6">
+      <aside className="vt-app-sidebar hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:bg-ink lg:px-4 lg:py-6">
         <div className="px-3 pb-6">
           <Wordmark href="/" tone="inverse" mark />
         </div>
@@ -110,7 +111,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-divider bg-canvas px-4 py-1 lg:hidden">
+        <header className="vt-app-topbar sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-divider bg-canvas px-4 py-1 lg:hidden">
           <Wordmark href="/" mark />
           <button
             ref={menuButtonRef}
@@ -151,10 +152,13 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
         </Dialog>
 
         {/* Pages are capped at a reading width; a page that holds a wide board (the schedule, T1307) marks itself
-            data-page-width="full" and gets the whole content width instead. */}
-        <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-4 py-6 sm:px-6 lg:py-8 has-[[data-page-width=full]]:max-w-none">
-          {children}
-        </main>
+            data-page-width="full" and gets the whole content width instead.
+            T1811: the content cross-fades between pages; the sidebar and top bar (vt-app-*) stay still. */}
+        <PageTransition>
+          <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-4 py-6 sm:px-6 lg:py-8 has-[[data-page-width=full]]:max-w-none">
+            {children}
+          </main>
+        </PageTransition>
       </div>
     </div>
   );
