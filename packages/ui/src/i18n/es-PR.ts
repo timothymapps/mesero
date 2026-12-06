@@ -420,6 +420,7 @@ export const esPR = {
       copyFailed: 'No se pudieron copiar',
       copyTruncated: 'Solo se copiaron los primeros 300 turnos.',
       copySkippedBeyondHorizon: 'Omitidos por estar a más de 3 meses',
+      copySkippedPast: 'Omitidos por ser días que ya pasaron',
       // Availability, time off and conflicts on the board (T1600). Conflicts warn; the owner decides.
       availability: {
         outside: 'Fuera de su disponibilidad',

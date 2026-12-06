@@ -10,6 +10,7 @@ import {
   CreateShiftBody,
   Id,
   isBeyondHorizon,
+  localDateKey,
   PatchShiftBody,
   PublishShiftsBody,
   type PublishShiftsResult,
@@ -74,6 +75,8 @@ export interface CopyResult {
   truncated: boolean;
   /** Previous-week shifts whose copy would start past the 3-month horizon (T1503). They are not copied. */
   skippedBeyondHorizon: number;
+  /** Previous-week shifts whose copy would fall on a day already past (Puerto Rico time, T1504). Not copied. */
+  skippedPast: number;
   /** The copies that were created (as DRAFT, or open when they fell back). */
   shifts: ShiftDto[];
 }
@@ -334,9 +337,12 @@ export async function copyPreviousWeek(restaurantId: string, weekStart: string):
   const previous = weekBounds(addDays(weekStart, -7));
   return guarded(async () => {
     const { sources, truncated } = await loadCopySources(scope, previous.from, previous.to);
-    // Copies that would start past the horizon are skipped and counted, not sent (T1503).
+    // Copies that would fall on a day already past are skipped and counted (T1504); so are copies past the
+    // horizon (T1503). Neither is sent.
     const now = new Date();
-    const inHorizon = sources.filter((src) => !isBeyondHorizon(plusWeek(src.startAt), now));
+    const today = localDateKey(now);
+    const notPast = sources.filter((src) => localDateKey(new Date(plusWeek(src.startAt))) >= today);
+    const inHorizon = notPast.filter((src) => !isBeyondHorizon(plusWeek(src.startAt), now));
     const outcomes = await mapLimit(inHorizon, COPY_CONCURRENCY, (src) => copyOne(scope, src, weekStart));
     const shifts = outcomes.flatMap((o) => (o.shift ? [o.shift] : []));
     return {
@@ -346,7 +352,8 @@ export async function copyPreviousWeek(restaurantId: string, weekStart: string):
         openedBecauseBusy: outcomes.filter((o) => o.kind === 'opened').length,
         failed: outcomes.filter((o) => o.kind === 'failed').length,
         truncated,
-        skippedBeyondHorizon: sources.length - inHorizon.length,
+        skippedBeyondHorizon: notPast.length - inHorizon.length,
+        skippedPast: sources.length - notPast.length,
         shifts,
       },
     };
