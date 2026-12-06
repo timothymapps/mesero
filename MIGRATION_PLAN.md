@@ -1235,7 +1235,7 @@ the app, and modernize the CSS with transitions as people move through the UI. R
 under `prefers-reduced-motion: no-preference` (static otherwise, never hiding content); ornaments are `aria-hidden`,
 never focusable and never cover a control, the carousel dots or text; no layout shift (CLS) from an animation; brand
 tokens only (no new colours); read `apps/web/node_modules/next/dist/docs/` before touching framework code
-(`app/guides/view-transitions.md`). These cards do not block T1803–T1805 and can land before or after the merge.
+(`app/guides/view-transitions.md`). These cards do not block T1803–T1805. Owner decision (2026-12-06): build them now, before the DEMO3 recording; T1800–T1806 still wait for the recording.
 
 ### T1807 · HAIKU · Brand ornaments as shared components
 - **Depends on:** —
@@ -1246,7 +1246,7 @@ tokens only (no new colours); read `apps/web/node_modules/next/dist/docs/` befor
 ### T1808 · HAIKU · Flair on the "Ver detalles" photos
 - **Depends on:** T1807
 - **Files:** `apps/web/src/components/common/PhotoCarousel.tsx`, `apps/web/src/components/common/ProfileSheet.tsx` (and the details sheet that hosts it), their tests, `apps/web/tests/e2e/screenshots.spec.ts`
-- **Steps:** recommended, owner to confirm before starting: the flair goes on the **photo carousel**, not on the sheet itself (the sheet is full screen on mobile, so its corners don't show, and it scrolls and holds the buttons). (1) Wrap the carousel in `ArchFrame` (top-left arch only, the other corners the normal 16 px; arch `md` on desktop, `sm` on mobile). (2) A `HibiscusTile` overlaps the frame's bottom-left corner like the hero (≈56 px mobile, 72 px desktop), `pointer-events-none`, clear of the arrows and the dots. (3) The initials fallback (no photos) and a profile without a gig profile use the same frame, so every card looks alike. (4) Same treatment on the worker side (gig → restaurant photos) and the owner side (applicant / team / Buscar personal → worker photos), and on `/r/<slug>` photos.
+- **Steps:** owner decision (2026-12-06): the flair goes on the **photo carousel** only, not on the sheet itself (the sheet is full screen on mobile, so its corners don't show, and it scrolls and holds the buttons). (1) Wrap the carousel in `ArchFrame` (top-left arch only, the other corners the normal 16 px; arch `md` on desktop, `sm` on mobile). (2) A `HibiscusTile` overlaps the frame's bottom-left corner like the hero (≈56 px mobile, 72 px desktop), `pointer-events-none`, clear of the arrows and the dots. (3) The initials fallback (no photos) and a profile without a gig profile use the same frame, so every card looks alike. (4) Same treatment on the worker side (gig → restaurant photos) and the owner side (applicant / team / Buscar personal → worker photos), and on `/r/<slug>` photos.
 - **Verify:** component tests (frame present with and without photos; tile aria-hidden; arrows and dots still clickable — hit-test in the e2e); screenshots at 390 and 1280 px for a gig and a worker; a11y spec still green.
 
 ### T1809 · HAIKU · HibiscusTile beside the MeseroPR wordmark in the app
