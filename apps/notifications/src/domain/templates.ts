@@ -180,7 +180,7 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
           ? ownerMessages(ownerIds, o.userId, {
               template: 'occupancy.conflict_draft_owner',
               title: 'Choque con un turno pendiente',
-              body: `Un miembro del equipo tiene un choque con el turno pendiente del ${whenOf(o.range.startAt)}.`,
+              body: `El turno pendiente del ${whenOf(o.range.startAt)} choca con otro compromiso de un miembro del equipo.`,
               url: `/schedule/${o.restaurantId}`,
               urgent: false,
             })

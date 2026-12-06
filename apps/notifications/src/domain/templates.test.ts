@@ -97,7 +97,7 @@ describe('notificationsFor', () => {
     );
     expect(person!.message.urgent).toBe(true);
     expect(owner!.message.template).toBe('occupancy.conflict_draft_owner');
-    expect(owner!.message.body).toBe(`Un miembro del equipo tiene un choque con el turno pendiente del ${whenOf(START)}.`);
+    expect(owner!.message.body).toBe(`El turno pendiente del ${whenOf(START)} choca con otro compromiso de un miembro del equipo.`);
     expect(owner!.message.url).toBe(`/schedule/${R}`);
   });
 
