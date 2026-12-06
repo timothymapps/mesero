@@ -87,7 +87,7 @@ run('time-off and swap request events (real Postgres)', () => {
 
   it('a refused decision writes no event (the change rolled back with it)', async () => {
     const id = (await createTimeOff(t.prisma, ana, OFF)).body.id;
-    await expect(decideTimeOff(t.prisma, ana, id, { decision: 'APPROVED' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(decideTimeOff(t.prisma, ana, id, { decision: 'APPROVED' })).rejects.toMatchObject({ code: 'SELF_DECISION' });
     expect((await events('workforce.time_off')).map((e) => e.type)).toEqual(['workforce.time_off.requested']);
   });
 

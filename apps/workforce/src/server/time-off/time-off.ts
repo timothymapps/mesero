@@ -104,7 +104,7 @@ export async function decideTimeOff(
   const row = await prisma.timeOffRequest.findUnique({ where: { id } });
   if (!row || row.restaurantId !== tenant) throw new WorkforceError('NOT_FOUND');
   const requester = await prisma.staffRef.findUnique({ where: { membershipId: row.staffId } });
-  if (requester?.userId === actor.userId) throw new WorkforceError('FORBIDDEN', 'you cannot decide your own request');
+  if (requester?.userId === actor.userId) throw new WorkforceError('SELF_DECISION', 'you cannot decide your own request');
 
   const updated = await workforceTx(prisma, async (tx) => {
     const { count } = await tx.timeOffRequest.updateMany({
