@@ -137,6 +137,38 @@ run('notification pipeline (real Postgres)', () => {
     expect(await deliveries()).toHaveLength(1);
   });
 
+  it('T1607: an approved swap tells the requester once; a redelivered or older swap event adds nothing', async () => {
+    push.reachable.add(W);
+    const swapId = randomUUID();
+    const swapEvent = (type: string, status: string, version: number): EventEnvelope => ({
+      id: randomUUID(),
+      type,
+      schemaVersion: 1,
+      occurredAt: NOON.toISOString(),
+      tenantId: R,
+      aggregateId: swapId,
+      aggregateVersion: version,
+      data: {
+        swapId,
+        restaurantId: R,
+        shiftId: randomUUID(),
+        fromStaffId: randomUUID(),
+        fromUserId: W,
+        toStaffId: randomUUID(),
+        toUserId: W2,
+        shiftStartAt: '2027-03-08T22:00:00.000Z',
+        shiftEndAt: '2027-03-09T03:00:00.000Z',
+        status,
+      },
+    });
+    const approved = swapEvent('workforce.swap.approved', 'APPROVED', 2);
+    await bus.publish(approved);
+    await bus.publish(approved);
+    expect(await handleEvent(deps, swapEvent('workforce.swap.requested', 'PENDING', 1))).toBe('stale');
+    const rows = await deliveries();
+    expect(rows.map((r) => `${r.userId}:${r.template}`)).toEqual([`${W}:swap.approved`]);
+  });
+
   it('events that notify nobody are ignored and leave no rows', async () => {
     expect(
       await handleEvent(deps, { ...shiftEvent('marketplace.rating.created', W), data: { matchId: randomUUID(), stars: 4 } }),

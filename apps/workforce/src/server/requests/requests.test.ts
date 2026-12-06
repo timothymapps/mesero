@@ -20,6 +20,7 @@ const SECRET_REASON = 'consulta medica privada';
 run('time-off and swap request events (real Postgres)', () => {
   let t: WorkforceTestDb;
   let deps: ShiftDeps;
+  let calendar: InMemoryCalendar;
 
   const events = async (prefix: string) =>
     (
@@ -50,7 +51,8 @@ run('time-off and swap request events (real Postgres)', () => {
 
   beforeEach(async () => {
     await t.query('DELETE FROM swap_request; DELETE FROM time_off_request; DELETE FROM shift; DELETE FROM outbox_event');
-    deps = { prisma: t.prisma, calendar: new InMemoryCalendar() };
+    calendar = new InMemoryCalendar();
+    deps = { prisma: t.prisma, calendar };
   });
 
   const OFF = { restaurantId: R, startAt: '2027-02-01T00:00:00.000Z', endAt: '2027-02-03T00:00:00.000Z', reason: SECRET_REASON };
@@ -149,5 +151,65 @@ run('time-off and swap request events (real Postgres)', () => {
     const approved = ev[1];
     expect(approved?.payload).toMatchObject({ fromUserId: ANA.userId, toUserId: BEN.userId, status: 'APPROVED' });
     expect(ev[3]!.payload).toMatchObject({ toUserId: BEN.userId, status: 'CANCELLED' });
+  });
+  it('T1607: Calendar commit fails on approve → no swap.approved is written; the swap is PENDING again', async () => {
+    const shift = await createShift(deps, OWNER, {
+      restaurantId: R,
+      positionId: POS,
+      startAt: '2027-02-08T14:00:00Z',
+      endAt: '2027-02-08T22:00:00Z',
+      staffId: ANA.staffId,
+    });
+    const sid = (await createSwap(t.prisma, ana, { shiftId: shift.body.id, toStaffId: BEN.staffId })).body.id;
+    calendar.failNextCommit = 2; // first try + one retry
+    await expect(decideSwap(deps, OWNER, sid, { decision: 'APPROVED' })).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+
+    // Announced state = final state: only "requested" exists, and the swap is still pending with no decision.
+    expect((await events('workforce.swap')).map((e) => e.type)).toEqual(['workforce.swap.requested']);
+    expect(await t.prisma.swapRequest.findUniqueOrThrow({ where: { id: sid } })).toMatchObject({
+      status: 'PENDING',
+      decidedBy: null,
+      decidedAt: null,
+    });
+    expect((await t.prisma.shift.findUniqueOrThrow({ where: { id: shift.body.id } })).staffId).toBe(ANA.staffId);
+    // The shift side: the rollback's .changed names Ben (told "Tienes un turno nuevo") and is marked reverted.
+    const shiftEvents = await events('workforce.shift');
+    expect(shiftEvents.map((e) => e.type)).toEqual(['workforce.shift.assigned', 'workforce.shift.assigned', 'workforce.shift.changed']);
+    expect(shiftEvents[2]!.payload).toMatchObject({ userId: ANA.userId, previousUserId: BEN.userId, reverted: true });
+
+    // A later approve that goes through writes exactly one approved event (version 2, as on the first try).
+    const ok = await decideSwap(deps, OWNER, sid, { decision: 'APPROVED' });
+    expect(ok.body.status).toBe('APPROVED');
+    let ev = await events('workforce.swap');
+    expect(ev.map((e) => `${e.type}:${e.aggregate_version}`)).toEqual(['workforce.swap.requested:1', 'workforce.swap.approved:2']);
+    expect(ev[1]!.payload).toMatchObject({ fromUserId: ANA.userId, toUserId: BEN.userId, status: 'APPROVED' });
+    expect((await t.prisma.swapRequest.findUniqueOrThrow({ where: { id: sid } })).decidedAt).not.toBeNull();
+
+    // Repeating the approval (a retried request) is refused and writes nothing more.
+    await expect(decideSwap(deps, OWNER, sid, { decision: 'APPROVED' })).rejects.toMatchObject({ code: 'CONFLICT' });
+    ev = await events('workforce.swap');
+    expect(ev).toHaveLength(2);
+  });
+
+  it('T1607: the approved event is written after the shift move, in a later transaction than the .assigned event', async () => {
+    const shift = await createShift(deps, OWNER, {
+      restaurantId: R,
+      positionId: POS,
+      startAt: '2027-02-09T14:00:00Z',
+      endAt: '2027-02-09T22:00:00Z',
+      staffId: ANA.staffId,
+    });
+    const sid = (await createSwap(t.prisma, ana, { shiftId: shift.body.id, toStaffId: BEN.staffId })).body.id;
+    await decideSwap(deps, OWNER, sid, { decision: 'APPROVED' });
+    const rows = (
+      await t.query(
+        `SELECT type, txid FROM (SELECT type, seq, xmin::text AS txid FROM outbox_event) o
+          WHERE type IN ('workforce.shift.assigned', 'workforce.swap.approved') ORDER BY seq`,
+      )
+    ).rows as { type: string; txid: string }[];
+    const moved = rows.filter((r) => r.type === 'workforce.shift.assigned').at(-1)!;
+    const approved = rows.find((r) => r.type === 'workforce.swap.approved')!;
+    expect(rows.indexOf(approved)).toBeGreaterThan(rows.indexOf(moved));
+    expect(approved.txid).not.toBe(moved.txid);
   });
 });

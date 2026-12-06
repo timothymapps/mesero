@@ -151,13 +151,14 @@ export async function toDto(db: PrismaClient | Tx, s: ShiftRow): Promise<ShiftDt
 
 /**
  * Writes the outbox row for a shift change. `previousUserId` (T1504) names the person an unassign removed, since
- * `userId` is already empty in the payload.
+ * `userId` is already empty in the payload. `reverted` (T1607) marks a saga's compensation; `previous.userId` then
+ * names who briefly held the shift.
  */
 async function emit(
   tx: Tx,
   type: EventType,
   dto: ShiftDto,
-  previous: { userId?: string | null; status?: ShiftDto['status'] } = {},
+  previous: { userId?: string | null; status?: ShiftDto['status']; reverted?: boolean } = {},
 ): Promise<void> {
   await enqueue(prismaTx(tx), {
     type,
@@ -176,6 +177,7 @@ async function emit(
       status: dto.status,
       ...(previous.userId ? { previousUserId: previous.userId } : {}),
       ...(previous.status ? { previousStatus: previous.status } : {}),
+      ...(previous.reverted ? { reverted: true } : {}),
     },
   } as Parameters<typeof enqueue>[1]);
 }
@@ -253,8 +255,23 @@ async function commitReservation(deps: ShiftDeps, reservationId: string, shiftId
 }
 
 /**
+ * The `.changed` of a saga's compensation: `reverted: true` and the person who held the shift in between (T1607),
+ * so Notifications can take back a "Tienes un turno nuevo" instead of telling the restored holder it changed.
+ */
+async function emitReverted(tx: Tx, row: ShiftRow, heldBy: string | null): Promise<void> {
+  await emit(tx, 'workforce.shift.changed', await toDto(tx, row), { userId: heldBy, reverted: true });
+}
+
+/** The user behind a shift row's staffId (null when unstaffed). */
+async function userOf(tx: Tx, row: ShiftRow): Promise<string | null> {
+  if (!row.staffId) return null;
+  const s = await tx.staffRef.findUnique({ where: { membershipId: row.staffId }, select: { userId: true } });
+  return s?.userId ?? null;
+}
+
+/**
  * Compensation when Calendar commit fails after the local change committed: put the previous values back
- * (as a new version, with a `.changed` event), forget the idempotency row so a retry re-runs, release.
+ * (as a new version, with a reverted `.changed` event), forget the idempotency row so a retry re-runs, release.
  */
 async function revert(
   deps: ShiftDeps,
@@ -265,8 +282,9 @@ async function revert(
 ): Promise<never> {
   try {
     await inTx(deps.prisma, async (tx) => {
+      const heldBy = await userOf(tx, after);
       const row = await guardedUpdate(tx, after.id, after.version, restore);
-      await emit(tx, 'workforce.shift.changed', await toDto(tx, row));
+      await emitReverted(tx, row, heldBy);
       if (idemScoped) await tx.idempotencyKey.deleteMany({ where: { key: idemScoped } });
     });
   } finally {
@@ -581,9 +599,11 @@ export async function bookGigShift(
 /**
  * Moves a staffed shift from its current person to another ACTIVE staff member in one step (used by an
  * approved swap; not exposed as its own route). Saga as assign: reserve the new person's time → local update
- * (+ `within`, e.g. marking the swap APPROVED, in the SAME transaction) → commit → release the old person's
- * reservation. If the commit fails, the previous person is restored (with `onRevert` in that transaction) and
- * UNAVAILABLE is thrown. `expectedFromStaffId` guards against the shift having changed hands since the request.
+ * (+ `within`, e.g. claiming the swap as APPROVED, in the SAME transaction) → commit → `afterCommit` (its own
+ * transaction, only once Calendar confirmed) → release the old person's reservation. If the commit fails, the
+ * previous person is restored (with `onRevert` in that transaction) and UNAVAILABLE is thrown; `afterCommit` never
+ * runs. Events that announce the outcome to people (T1607: `workforce.swap.approved`) belong in `afterCommit`, so a
+ * rolled-back move is never announced. `expectedFromStaffId` guards against the shift having changed hands.
  */
 export async function reassignShift(
   deps: ShiftDeps,
@@ -594,6 +614,7 @@ export async function reassignShift(
     toStaffId: string;
     within?: (tx: Tx, dto: ShiftDto) => Promise<void>;
     onRevert?: (tx: Tx) => Promise<void>;
+    afterCommit?: (tx: Tx, dto: ShiftDto) => Promise<void>;
   },
 ): Promise<ShiftDto> {
   const before = await loadShift(deps.prisma, actor, shiftId);
@@ -631,7 +652,7 @@ export async function reassignShift(
           staffId: before.staffId,
           reservationId: before.reservationId,
         });
-        await emit(tx, 'workforce.shift.changed', await toDto(tx, row));
+        await emitReverted(tx, row, moved.dto.userId);
         if (args.onRevert) await args.onRevert(tx);
       });
     } finally {
@@ -639,7 +660,14 @@ export async function reassignShift(
     }
     throw new WorkforceError('UNAVAILABLE', 'calendar unavailable; change reverted');
   }
-  await safeRelease(deps, before.reservationId);
+  try {
+    if (args.afterCommit) {
+      const afterCommit = args.afterCommit;
+      await inTx(deps.prisma, (tx) => afterCommit(tx, moved.dto));
+    }
+  } finally {
+    await safeRelease(deps, before.reservationId);
+  }
   return moved.dto;
 }
 

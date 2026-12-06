@@ -216,7 +216,8 @@ service's README.
 Time-off and swap requests (T1604) emit `workforce.time_off.{requested,approved,rejected,cancelled}` and
 `workforce.swap.{requested,approved,rejected,cancelled}`, one event per transition, in the same transaction as the
 change. Only Notifications consumes them. Their payloads carry ids, people and shift or request times, never the
-time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled.
+time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled. Exception (T1607):
+`workforce.swap.approved` is written in its own transaction after the reassign saga's Calendar commit succeeds.
 
 Who is told (T1605): Notifications keeps `restaurant_owner`, the active OWNER and MANAGER members of each restaurant
 (`role` column; fed by `core.membership.activated/ended` with role OWNER or MANAGER). A `requested` notice goes to every
@@ -252,18 +253,31 @@ Problems found, reported and not changed (each needs a decision):
    `workforce.shift.*` event, since it stores no status). Events from before T1606 lack them and keep the generic
    "Conflicto de horario" message. For a DRAFT, Notifications tells the person "Hay un turno pendiente de publicar el
    … en tu restaurante que choca con otro compromiso tuyo. El restaurante lo revisará." (no restaurant name, since
-   Notifications keeps none; never the other commitment's place). It tells the restaurant's owners "Un miembro del
-   equipo tiene un choque con el turno pendiente del …", recipients from the `restaurant_owner` read model
-   (`ownersOf` in `apps/notifications/src/domain/notify.ts`, the one recipient helper, so T1605's managers flow
-   through), leaving out the clashing person. Published shifts keep the generic message. Pinned by the Calendar
+   Notifications keeps none; never the other commitment's place). It tells the restaurant's owners and managers "El turno
+   pendiente del … choca con otro compromiso de un miembro del equipo.", recipients from the `restaurant_owner`
+   read model (`recipientsOf` in `apps/notifications/src/domain/notify.ts`, the one recipient helper, T1605),
+   leaving out the clashing person. Published shifts keep the generic message. Pinned by the Calendar
    consumer test "a draft overlapping another restaurant shift…" and the Notifications template tests
    "a draft conflict…".
-2. **A reverted swap approval leaves its event.** `reassignShift` commits the shift move and the swap's
-   `workforce.swap.approved` event in one transaction. If the Calendar commit then fails, the saga reverts the
-   shift and the swap to PENDING, but the approved event is already in the outbox and Notifications would tell the
-   requester that the change was approved. The revert is rare (Calendar unavailable after reserve). Fix options:
-   publish the swap decision events only after the saga succeeds, or make Notifications check the swap's current
-   status. Not changed here.
+2. **A reverted swap approval leaves its event.** Resolved in T1607. The approve path now writes
+   `workforce.swap.approved` only after the saga succeeded: the shift move transaction marks the swap APPROVED with
+   `decided_at` still empty (a claim that blocks a second decision or a cancel), and a second transaction, run by
+   `reassignShift`'s `afterCommit` hook only once the Calendar commit returned, sets `decided_at` and enqueues the
+   approved event together. If the commit fails, the revert puts the swap back to PENDING and no decision event exists,
+   so the requester hears nothing until a later decision (still version 2). Pinned by
+   `apps/workforce/src/server/requests/requests.test.ts` ("T1607: …"). Residual: a crash between the Calendar commit
+   and that second transaction leaves the swap APPROVED with an empty `decided_at` and no announcement (a missed
+   message, never a false one).
+
+   The shift events of the same saga had the same problem: on a revert the colleague had already been queued
+   `workforce.shift.assigned` ("Tienes un turno nuevo") and the restored holder then got "Tu turno cambió". Also
+   resolved in T1607, without delaying any shift event (Calendar rebuilds occupancy from them). The shared
+   compensation (`revert` for create, update, assign and gig booking, and the `reassignShift` rollback) marks its
+   `workforce.shift.changed` with `reverted: true` and names the person who held the shift in between as
+   `previousUserId`. For such an event Notifications tells only that person "Ya no tienes el turno del …: no se pudo
+   completar el cambio." (`shift.reverted`, urgent) and tells the restored holder nothing; a draft tells nobody.
+   Events without `reverted` behave as before. Pinned by `apps/notifications/src/domain/templates.test.ts`
+   ("a reverted reassign (T1607)") and the revert tests in `apps/workforce/src/server/shifts/service.test.ts`.
 
 ## Data ownership
 

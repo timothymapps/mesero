@@ -64,6 +64,37 @@ describe('notificationsFor', () => {
     expect(reminderPlan(ev('workforce.shift.assigned', draft), new Date(START))).toEqual({ shiftId: draft.shiftId });
   });
 
+  describe('a reverted reassign (T1607)', () => {
+    const HOLDER = '00000000-0000-4000-8000-0000000000e9';
+
+    it('tells the person who briefly held the shift (shift.reverted, urgent); the restored holder hears nothing', () => {
+      const out = notificationsFor(ev('workforce.shift.changed', { ...shift(HOLDER), status: 'ASSIGNED', previousUserId: W, reverted: true }));
+      expect(out).toHaveLength(1);
+      expect(out[0]!.userId).toBe(W);
+      expect(out[0]!.message).toMatchObject({ template: 'shift.reverted', urgent: true, url: '/me/shifts' });
+      expect(out[0]!.message.body).toBe(`Ya no tienes el turno del ${whenOf(START)}: no se pudo completar el cambio.`);
+      // A reverted assign of an open shift: nobody holds it now, the person assigned for a moment is told.
+      expect(
+        notificationsFor(ev('workforce.shift.changed', { ...shift(null), status: 'PUBLISHED', previousUserId: W, reverted: true })).map(
+          (n) => `${n.userId}:${n.message.template}`,
+        ),
+      ).toEqual([`${W}:shift.reverted`]);
+    });
+
+    it('a reverted draft, or a revert with no one else in between, tells nobody', () => {
+      expect(notificationsFor(ev('workforce.shift.changed', { ...shift(HOLDER), status: 'DRAFT', previousUserId: W, reverted: true }))).toEqual([]);
+      expect(notificationsFor(ev('workforce.shift.changed', { ...shift(W), status: 'ASSIGNED', previousUserId: W, reverted: true }))).toEqual([]);
+      expect(notificationsFor(ev('workforce.shift.changed', { ...shift(W), status: 'ASSIGNED', reverted: true }))).toEqual([]);
+    });
+
+    it('an event without `reverted` (older events) behaves as before', () => {
+      expect(notificationsFor(ev('workforce.shift.changed', shift(W))).map((n) => n.message.template)).toEqual(['shift.changed']);
+      expect(
+        notificationsFor(ev('workforce.shift.changed', { ...shift(HOLDER), previousUserId: W })).map((n) => `${n.userId}:${n.message.template}`),
+      ).toEqual([`${HOLDER}:shift.changed`]);
+    });
+  });
+
   it('publishing a staffed draft tells the person once; cancelling a published shift still tells them', () => {
     const published = { ...shift(W), status: 'ASSIGNED' };
     const [n, ...rest] = notificationsFor(ev('workforce.shift.published', published));

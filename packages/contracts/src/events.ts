@@ -64,6 +64,12 @@ const Shift = z.object({
   status: ShiftStatus.optional(),
   /** T1504, additive: on a cancel, the status before it (a cancelled draft was never announced to anyone). */
   previousStatus: ShiftStatus.optional(),
+  /**
+   * T1607, additive: true on the `.changed` a saga writes when the Calendar commit failed and the shift was put back
+   * as it was. `previousUserId` then names the person who briefly held it (and may have been told about it). Absent
+   * in every other event and in events emitted before T1607.
+   */
+  reverted: z.boolean().optional(),
 });
 /**
  * T1604: a time-off request (one row, one aggregate). `userId` is the requester (null only if their staff row is

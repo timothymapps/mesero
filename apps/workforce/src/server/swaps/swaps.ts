@@ -1,6 +1,10 @@
 // Shift swaps (T304). A person asks to hand one of their shifts to another ACTIVE person; a manager (shifts:write)
 // approves or denies. An approved swap moves the shift through the shift service's reassign saga (reserve → local
 // update → commit), and the SwapRequest goes APPROVED in the same transaction as the shift update.
+// T1607: that APPROVED is a claim (decidedAt still empty) that blocks other decisions while Calendar commits. The
+// approval becomes final (decidedAt set) together with its `workforce.swap.approved` event in a second transaction
+// that runs only after the Calendar commit succeeded. If the saga reverts, the swap goes back to PENDING and no
+// decision event was ever written, so the requester is never told "aprobado" for a move that did not happen.
 import { CreateSwapBody, DecisionBody, ListSwapsQuery, type SwapDto } from '@mesero/contracts';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { parseInput, WorkforceError } from '../shifts/errors';
@@ -169,14 +173,23 @@ export async function decideSwap(
     await reassignShift(deps, actor, swap.shiftId, {
       expectedFromStaffId: swap.fromStaffId,
       toStaffId: swap.toStaffId,
-      // The approval and its event commit with the shift move (same transaction). `dto` is the shift after the move,
-      // so its userId is the colleague who now holds it.
-      within: async (tx, dto) => {
+      // With the shift move (same transaction): claim the swap so no second decision or cancel can race the saga.
+      // No event yet: the move may still be rolled back (T1607).
+      within: async (tx) => {
         const { count } = await tx.swapRequest.updateMany({
           where: { id, status: 'PENDING' },
-          data: { status: 'APPROVED', decidedBy: actor.userId, decidedAt: new Date() },
+          data: { status: 'APPROVED', decidedBy: actor.userId, decidedAt: null },
         });
         if (count === 0) throw new WorkforceError('CONFLICT', 'swap already decided');
+      },
+      // Calendar committed: the approval is final. decidedAt and the approved event commit together, so the event
+      // exists if and only if the approval took effect. `dto` is the shift after the move (userId = the colleague).
+      afterCommit: async (tx, dto) => {
+        const { count } = await tx.swapRequest.updateMany({
+          where: { id, status: 'APPROVED', decidedAt: null },
+          data: { decidedAt: new Date() },
+        });
+        if (count === 0) return; // already finalized: write no second event
         const after = await tx.swapRequest.findUniqueOrThrow({ where: { id } });
         await emitRequestEvent(
           tx,
@@ -188,9 +201,10 @@ export async function decideSwap(
           }),
         );
       },
+      // Saga rolled back: the swap is PENDING again. Nothing was announced, so nothing is retracted.
       onRevert: async (tx) => {
         await tx.swapRequest.updateMany({
-          where: { id },
+          where: { id, status: 'APPROVED', decidedAt: null },
           data: { status: 'PENDING', decidedBy: null, decidedAt: null },
         });
       },
