@@ -172,6 +172,10 @@ run('time-off and swap request events (real Postgres)', () => {
       decidedAt: null,
     });
     expect((await t.prisma.shift.findUniqueOrThrow({ where: { id: shift.body.id } })).staffId).toBe(ANA.staffId);
+    // The shift side: the rollback's .changed names Ben (told "Tienes un turno nuevo") and is marked reverted.
+    const shiftEvents = await events('workforce.shift');
+    expect(shiftEvents.map((e) => e.type)).toEqual(['workforce.shift.assigned', 'workforce.shift.assigned', 'workforce.shift.changed']);
+    expect(shiftEvents[2]!.payload).toMatchObject({ userId: ANA.userId, previousUserId: BEN.userId, reverted: true });
 
     // A later approve that goes through writes exactly one approved event (version 2, as on the first try).
     const ok = await decideSwap(deps, OWNER, sid, { decision: 'APPROVED' });

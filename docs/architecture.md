@@ -256,11 +256,15 @@ Problems found, reported and not changed (each needs a decision):
    and that second transaction leaves the swap APPROVED with an empty `decided_at` and no announcement (a missed
    message, never a false one).
 
-   The shift events of the same saga are not changed. On a revert, the colleague has already been queued
-   `workforce.shift.assigned` ("Tienes un turno nuevo") and the requester then gets `workforce.shift.changed` ("Tu
-   turno cambió"). Deferring those events is not safe: Calendar rebuilds occupancy from them if the reservation
-   commit is lost, and the same revert path serves create, update, assign and gig booking. Needs a decision (for
-   example a `previousUserId` on the revert's `.changed` so Notifications can tell the colleague the shift is gone).
+   The shift events of the same saga had the same problem: on a revert the colleague had already been queued
+   `workforce.shift.assigned` ("Tienes un turno nuevo") and the restored holder then got "Tu turno cambió". Also
+   resolved in T1607, without delaying any shift event (Calendar rebuilds occupancy from them). The shared
+   compensation (`revert` for create, update, assign and gig booking, and the `reassignShift` rollback) marks its
+   `workforce.shift.changed` with `reverted: true` and names the person who held the shift in between as
+   `previousUserId`. For such an event Notifications tells only that person "Ya no tienes el turno del …: no se pudo
+   completar el cambio." (`shift.reverted`, urgent) and tells the restored holder nothing; a draft tells nobody.
+   Events without `reverted` behave as before. Pinned by `apps/notifications/src/domain/templates.test.ts`
+   ("a reverted reassign (T1607)") and the revert tests in `apps/workforce/src/server/shifts/service.test.ts`.
 
 ## Data ownership
 

@@ -298,6 +298,10 @@ run('shift service (real Postgres)', () => {
       'workforce.shift.changed',
     ]);
     expect(calendar.blocks.size).toBe(0);
+    // T1607: the compensation names ANA (assigned for a moment) and is marked reverted; earlier events are not.
+    const ev = await events();
+    expect(ev[2]!.payload).toMatchObject({ userId: null, previousUserId: ANA.userId, reverted: true });
+    expect(ev[1]!.payload).not.toHaveProperty('reverted');
     // The retry with the same key really runs again (fresh version from the caller).
     const retry = await assignShift(deps, OWNER, s.id, { version: 3, staffId: ANA.staffId }, randomUUID());
     expect(retry.body.staffId).toBe(ANA.staffId);
@@ -485,5 +489,9 @@ run('shift service (real Postgres)', () => {
     expect(after).toMatchObject({ staffId: ANA.staffId, reservationId: before.reservationId, version: 3 });
     expect(calendar.blocks.has(before.reservationId!)).toBe(true); // ANA keeps her time
     expect(calendar.blocks.size).toBe(1);
+    // T1607: the compensation's .changed names BEN (who held it in between) and is marked reverted.
+    const last = (await events()).at(-1)!;
+    expect(last).toMatchObject({ type: 'workforce.shift.changed', aggregate_version: 3 });
+    expect(last.payload).toMatchObject({ userId: ANA.userId, previousUserId: BEN.userId, reverted: true });
   });
 });

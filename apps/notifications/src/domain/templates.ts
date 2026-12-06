@@ -134,6 +134,18 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
     case 'workforce.shift.changed': {
       const s = parse(event.type, event.data);
       if (s.status === 'DRAFT') return []; // Still a draft: nothing reaches staff before it is published (T1504).
+      if (s.reverted) {
+        // T1607: a saga rolled back (Calendar commit failed). The shift is back as it was, so its holder hears
+        // nothing; only the person who briefly held it (and may have been told "Tienes un turno nuevo") is told.
+        if (!s.previousUserId || s.previousUserId === s.userId) return [];
+        return one(s.previousUserId, {
+          template: 'shift.reverted',
+          title: 'No se completó el cambio de turno',
+          body: `Ya no tienes el turno del ${whenOf(s.startAt)}: no se pudo completar el cambio.`,
+          url: '/me/shifts',
+          urgent: true,
+        });
+      }
       if (s.userId) {
         return one(s.userId, {
           template: 'shift.changed',
