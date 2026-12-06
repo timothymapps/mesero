@@ -6,6 +6,8 @@ import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { buttonVariants } from 'components/ui/button';
+import { interactiveCardClasses } from 'components/ui/card';
+import { cn } from 'lib/utils';
 import { visibleImageUrl } from '../../server/uploads/urls';
 import { formatMoney, formatWindow } from './format';
 import { TipBadge } from './TipBadge';
@@ -21,7 +23,7 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
   const copy = esPR.gigs;
   const town = townName(gig.restaurant.townCode) ?? gig.restaurant.townCode;
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <article className={cn('flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm', interactiveCardClasses)}>
       <header className="flex items-start gap-3">
         {/* An uploaded logo is served to signed-in users only; signed-out visitors get initials (T1104). */}
         <Avatar src={visibleImageUrl(gig.restaurant.logoUrl, signedIn)} name={gig.restaurant.name} shape="square" size={48} />

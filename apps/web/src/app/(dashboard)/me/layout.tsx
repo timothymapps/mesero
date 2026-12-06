@@ -1,6 +1,6 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { esPR } from '@mesero/ui/i18n';
+import { MeTabs } from 'components/Layout/MeTabs';
 import { requireUser } from 'lib/session';
 import { isWorkerFor } from 'server/nav';
 
@@ -29,13 +29,7 @@ export default async function MeLayout({ children }: { children: ReactNode }) {
   ];
   return (
     <div className="flex flex-col gap-6">
-      <nav className="flex flex-wrap gap-4 border-b border-gray-200 pb-3">
-        {links.map((l) => (
-          <Link key={l.href} href={l.href} className="text-sm font-medium text-gray-700 hover:text-gray-900 hover:underline">
-            {l.label}
-          </Link>
-        ))}
-      </nav>
+      <MeTabs tabs={links} />
       {children}
     </div>
   );

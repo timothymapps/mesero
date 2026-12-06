@@ -5,6 +5,8 @@ import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { buttonVariants } from 'components/ui/button';
+import { interactiveCardClasses } from 'components/ui/card';
+import { cn } from 'lib/utils';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { MISMATCH, type MismatchPrefs } from './mismatches';
@@ -26,7 +28,7 @@ export function RecommendedPostingCard({ posting, prefs = null }: { posting: Ran
     : posting.reasons;
   const town = townName(posting.restaurant.townCode) ?? posting.restaurant.townCode;
   return (
-    <article className="flex flex-col gap-3 rounded-panel border border-divider bg-surface p-4 shadow-soft">
+    <article className={cn('flex flex-col gap-3 rounded-panel border border-divider bg-surface p-4 shadow-soft', interactiveCardClasses)}>
       <header className="flex items-start gap-3">
         <Avatar src={posting.restaurant.logoUrl} name={posting.restaurant.name} shape="square" size={48} />
         <div className="flex min-w-0 flex-col gap-1">

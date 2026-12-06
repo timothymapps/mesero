@@ -58,4 +58,21 @@ describe('Button', () => {
     expect(buttonVariants({ variant: 'default' })).not.toMatch(/destructive|marketing/);
     expect(buttonVariants({ variant: 'outline' })).not.toMatch(/destructive|marketing/);
   });
+
+  // Micro-interactions (T1812): every enabled button presses, but only while the visitor allows motion; a disabled
+  // button has no press and no transition at all.
+  it('presses to 98% on active, only under motion-safe and only when enabled', () => {
+    render(<Button>Guardar</Button>);
+    const button = screen.getByRole('button', { name: 'Guardar' });
+    expect(button).toHaveClass('transition-motion-control', 'motion-safe:enabled:active:scale-[0.98]');
+  });
+
+  it('a disabled button has no press and no transition', () => {
+    render(<Button disabled>Guardar</Button>);
+    const button = screen.getByRole('button', { name: 'Guardar' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveClass('disabled:transition-none', 'disabled:pointer-events-none');
+    // The press only applies while enabled, so the disabled element never scales.
+    expect(button.className).not.toMatch(/(^|\s)active:scale-\[0\.98\]/);
+  });
 });

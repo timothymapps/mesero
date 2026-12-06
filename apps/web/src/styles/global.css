@@ -96,3 +96,14 @@ textarea:focus-visible {
     animation-iteration-count: infinite !important;
   }
 }
+
+/* Status messages (T1812). A role="status" message fades in and a role="alert" message (inline form errors, page
+   banners) slides in when it appears. The animation runs once, on insertion, so it does not replay while the text
+   changes. Reduced motion ends it at once, so the message is simply shown. */
+[role='status'] {
+  @apply animate-fade-in;
+}
+
+[role='alert'] {
+  @apply animate-slide-up;
+}

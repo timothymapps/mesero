@@ -7,8 +7,10 @@ import { cn } from 'lib/utils';
 // public calls to action, `outline` navy for secondary/cancel, `destructive` red for destructive actions only,
 // `destructive-soft` a lighter red for destructive actions that are easy to redo.
 // Focus uses the global 2 px cobalt outline (src/styles/global.css). Every size is at least 44 px tall.
+// Micro-interactions (T1812): hover recolours, an enabled button presses to 98% while the visitor has motion enabled
+// (`motion-safe:`), and a disabled button has no motion at all (`enabled:` press, `disabled:transition-none`).
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold transition-motion-colors disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold transition-motion-control motion-safe:enabled:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 disabled:transition-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
