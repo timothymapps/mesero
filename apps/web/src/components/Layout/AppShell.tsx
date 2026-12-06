@@ -94,7 +94,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
     <div className="min-h-screen bg-canvas lg:flex">
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:bg-ink lg:px-4 lg:py-6">
         <div className="px-3 pb-6">
-          <Wordmark href="/" tone="inverse" />
+          <Wordmark href="/" tone="inverse" mark />
         </div>
         <nav aria-label={esPR.common.appNav.label} className="min-h-0 overflow-y-auto">
           <NavGroups groups={shown} current={current} tone="inverse" />
@@ -106,7 +106,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-divider bg-canvas px-4 py-1 lg:hidden">
-          <Wordmark href="/" />
+          <Wordmark href="/" mark />
           <button
             ref={menuButtonRef}
             type="button"
