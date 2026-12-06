@@ -54,7 +54,7 @@ node scripts/demo/shift-gig.mjs --minutes -60   # (apps optional) move a gig one
 | Sofía Torres | +1 787-555-0014 | ended at El Fogón; profile created live in the demo |
 | Diego Vázquez | +1 787-555-0015 | rejected at El Fogón |
 
-`workers.mjs` gives Ana, José, María, Pedro and Diego gig profiles, and shares Fri/Sat 4 PM–midnight availability
+`workers.mjs` gives Ana, José, María, Pedro and Diego gig profiles, and shares Sat/Sun 4 PM–midnight availability
 (all six workers, Sofía included) with La Placita.
 
 Sidebar worker links (T1208): Core shows them to anyone with a `core.worker_profile_ref` row, written when
