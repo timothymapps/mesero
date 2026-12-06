@@ -392,12 +392,40 @@ describe('schedule server actions', () => {
       expect(sent[0]).toMatchObject({ startAt: '2027-03-03T14:00:00.000Z' });
     });
 
+    it('T1504: a copy that would fall on a day already past (Puerto Rico time) is skipped and counted; today is still copied', async () => {
+      // Wed 9 Dec 2026, 10:00 a.m. in Puerto Rico. Copies land Mon 7 and Tue 8 (past), Wed 9 (today) and Thu 10.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-09T14:00:00.000Z'));
+      try {
+        h.client.listShifts.mockResolvedValue({
+          items: [
+            shift({ id: 'mon', staffId: 'p1', startAt: '2026-11-30T14:00:00.000Z', endAt: '2026-11-30T22:00:00.000Z' }),
+            shift({ id: 'tue', staffId: 'p1', startAt: '2026-12-01T14:00:00.000Z', endAt: '2026-12-01T22:00:00.000Z' }),
+            shift({ id: 'wed', staffId: 'p1', startAt: '2026-12-02T14:00:00.000Z', endAt: '2026-12-02T22:00:00.000Z' }),
+            shift({ id: 'thu', staffId: 'p1', startAt: '2026-12-03T14:00:00.000Z', endAt: '2026-12-03T22:00:00.000Z' }),
+          ],
+          nextCursor: undefined,
+        });
+        h.client.createShift.mockImplementation(async (_ctx: unknown, body: { staffId?: string; startAt: string }) =>
+          shift({ id: `copy-${body.startAt}`, startAt: body.startAt, staffId: body.staffId ?? null }),
+        );
+
+        const result = await copyPreviousWeek(RESTAURANT, '2026-12-07');
+
+        expect(result).toMatchObject({ ok: true, data: { created: 2, failed: 0, skippedPast: 2, skippedBeyondHorizon: 0 } });
+        const sent = h.client.createShift.mock.calls.map((c) => c[1].startAt);
+        expect(sent.sort()).toEqual(['2026-12-09T14:00:00.000Z', '2026-12-10T14:00:00.000Z']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('reads the previous week with the restaurant bounds', async () => {
       h.client.listShifts.mockResolvedValue({ items: [], nextCursor: undefined });
       const result = await copyPreviousWeek(RESTAURANT, '2026-12-07');
       expect(result).toEqual({
         ok: true,
-        data: { created: 0, openedBecauseBusy: 0, failed: 0, truncated: false, skippedBeyondHorizon: 0, shifts: [] },
+        data: { created: 0, openedBecauseBusy: 0, failed: 0, truncated: false, skippedBeyondHorizon: 0, skippedPast: 0, shifts: [] },
       });
       expect(h.client.listShifts.mock.calls[0]?.[1]).toMatchObject({
         restaurantId: RESTAURANT,

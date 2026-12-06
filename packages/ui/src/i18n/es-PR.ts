@@ -420,6 +420,7 @@ export const esPR = {
       copyFailed: 'No se pudieron copiar',
       copyTruncated: 'Solo se copiaron los primeros 300 turnos.',
       copySkippedBeyondHorizon: 'Omitidos por estar a más de 3 meses',
+      copySkippedPast: 'Omitidos por ser días que ya pasaron',
       // Availability, time off and conflicts on the board (T1600). Conflicts warn; the owner decides.
       availability: {
         outside: 'Fuera de su disponibilidad',
@@ -509,16 +510,6 @@ export const esPR = {
         invalid: 'Revisa los datos e intenta de nuevo.',
         generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
         beyondHorizon: 'Solo puedes programar hasta 3 meses por adelantado.',
-      },
-      positionCodes: {
-        SERVER: 'Mesero',
-        BUSSER: 'Ayudante de mesa',
-        HOST: 'Anfitrión',
-        BARTENDER: 'Bartender',
-        COOK: 'Cocinero',
-        DISHWASHER: 'Lavaplatos',
-        MANAGER: 'Gerente',
-        OTHER: 'Otro',
       },
       errors: {
         unavailable: 'El servicio de horarios no está disponible en este momento. Intenta de nuevo.',

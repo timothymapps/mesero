@@ -368,8 +368,24 @@ run('shift service (real Postgres)', () => {
     await assignShift(deps, OWNER, s.id, { version: 2, staffId: ANA.staffId });
     const res = await unassignShift(deps, OWNER, s.id, { version: 3 });
     expect(res.body).toMatchObject({ status: 'PUBLISHED', staffId: null, version: 4 });
+    // The payload has no person left, so the removed one is named (T1504) for Notifications.
+    const changed = (await events('workforce.shift.changed')).at(-1)!;
+    expect(changed.payload).toMatchObject({ userId: null, previousUserId: ANA.userId, version: 4 });
     expect(calendar.blocks.size).toBe(0);
     expect(await code(unassignShift(deps, OWNER, s.id, { version: 4 }))).toBe('CONFLICT');
+  });
+
+  it('a staffed draft says it is a DRAFT when created and is announced once, at publish; a cancelled draft names its previous status (T1504)', async () => {
+    const draft = await open('2027-02-01T14:00:00Z', '2027-02-01T22:00:00Z', { staffId: ANA.staffId });
+    expect((await events('workforce.shift.assigned')).at(-1)!.payload).toMatchObject({ status: 'DRAFT', userId: ANA.userId });
+    await publishShifts(deps, OWNER, { restaurantId: R, from: '2027-02-01T00:00:00Z', to: '2027-02-02T00:00:00Z' });
+    const published = await events('workforce.shift.published');
+    expect(published).toHaveLength(1);
+    expect(published[0]!.payload).toMatchObject({ shiftId: draft.id, status: 'ASSIGNED', userId: ANA.userId });
+
+    const other = await open('2027-02-03T14:00:00Z', '2027-02-03T22:00:00Z', { staffId: BEN.staffId });
+    await cancelShift(deps, OWNER, other.id);
+    expect((await events('workforce.shift.cancelled')).at(-1)!.payload).toMatchObject({ status: 'CANCELLED', previousStatus: 'DRAFT' });
   });
 
   it('cancel: soft, idempotent, releases, and a cancelled shift no longer blocks the person', async () => {

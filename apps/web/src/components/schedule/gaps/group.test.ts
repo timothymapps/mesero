@@ -59,7 +59,7 @@ describe('groupOpenShifts', () => {
     expect(days.map((d) => d.date)).toEqual(['2026-12-07', '2026-12-13']);
     expect(dayOf(days, '2026-12-07').map((i) => i.id)).toEqual(['mon-early', 'mon-late']);
     expect(dayOf(days, '2026-12-07')[0]?.positionName).toBe('Mesero de salón');
-    expect(dayOf(days, '2026-12-13')[0]?.positionName).toBe('Cocinero');
+    expect(dayOf(days, '2026-12-13')[0]?.positionName).toBe('Cocinero/a');
   });
 
   it('drops shifts that start outside the selected week', () => {

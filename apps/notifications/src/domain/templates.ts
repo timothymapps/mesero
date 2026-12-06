@@ -120,6 +120,7 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
     case 'workforce.shift.published':
     case 'workforce.shift.assigned': {
       const s = parse(event.type, event.data);
+      if (s.status === 'DRAFT') return []; // Drafts reach staff at "Publicar semana" only (T1504).
       return one(s.userId, {
         template: 'shift.assigned',
         title: 'Tienes un turno nuevo',
@@ -130,16 +131,28 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
     }
     case 'workforce.shift.changed': {
       const s = parse(event.type, event.data);
-      return one(s.userId, {
-        template: 'shift.changed',
-        title: 'Tu turno cambió',
-        body: `Nuevo horario: ${whenOf(s.startAt)}.`,
+      if (s.status === 'DRAFT') return []; // Still a draft: nothing reaches staff before it is published (T1504).
+      if (s.userId) {
+        return one(s.userId, {
+          template: 'shift.changed',
+          title: 'Tu turno cambió',
+          body: `Nuevo horario: ${whenOf(s.startAt)}.`,
+          url: '/me/shifts',
+          urgent: true,
+        });
+      }
+      // Unassigned (T1504): the event's userId is empty, so the person removed is named as previousUserId.
+      return one(s.previousUserId, {
+        template: 'shift.unassigned',
+        title: 'Ya no estás asignado a un turno',
+        body: `Ya no estás asignado al turno del ${whenOf(s.startAt)}.`,
         url: '/me/shifts',
         urgent: true,
       });
     }
     case 'workforce.shift.cancelled': {
       const s = parse(event.type, event.data);
+      if (s.previousStatus === 'DRAFT') return []; // A cancelled draft was never announced (T1504).
       return one(s.userId, {
         template: 'shift.cancelled',
         title: 'Turno cancelado',
@@ -264,7 +277,8 @@ const SHIFT_EVENTS = ['workforce.shift.published', 'workforce.shift.assigned', '
 export function reminderPlan(event: EventEnvelope, now: Date): ReminderPlan | null {
   if (!(SHIFT_EVENTS as readonly string[]).includes(event.type)) return null;
   const s = parse('workforce.shift.assigned', event.data);
-  if (event.type === 'workforce.shift.cancelled' || !s.userId) return { shiftId: s.shiftId };
+  // A draft has no reminder either: staff hear about it only once it is published (T1504).
+  if (event.type === 'workforce.shift.cancelled' || !s.userId || s.status === 'DRAFT') return { shiftId: s.shiftId };
   const sendAfter = new Date(new Date(s.startAt).getTime() - REMINDER_LEAD_MS);
   if (sendAfter.getTime() <= now.getTime()) return { shiftId: s.shiftId };
   return {

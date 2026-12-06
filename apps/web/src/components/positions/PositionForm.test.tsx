@@ -35,7 +35,7 @@ describe('PositionForm', () => {
     const options = within(screen.getByLabelText('Tipo de puesto')).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'Mesero/a',
-      'Ayudante de mesero',
+      'Ayudante de mesa',
       'Anfitrión/a',
       'Bartender',
       'Cocinero/a',

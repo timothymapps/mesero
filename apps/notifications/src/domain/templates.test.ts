@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { EVENT_TYPES, type EventEnvelope } from '@mesero/contracts';
 import { describe, expect, it } from 'vitest';
-import { notificationsFor, whenOf } from './templates';
+import { notificationsFor, reminderPlan, whenOf } from './templates';
 
 const R = '00000000-0000-4000-8000-0000000000a1';
 const W = '00000000-0000-4000-8000-0000000000e1';
@@ -43,6 +43,34 @@ describe('notificationsFor', () => {
       expect(n!.message.url).toBe('/me/shifts');
       expect(notificationsFor(ev(type, shift(null)))).toEqual([]);
     }
+  });
+
+  it('an unassigned shift tells the person removed (previousUserId), not the open shift (T1504)', () => {
+    const [n, ...rest] = notificationsFor(ev('workforce.shift.changed', { ...shift(null), previousUserId: W }));
+    expect(rest).toEqual([]);
+    expect(n!.userId).toBe(W);
+    expect(n!.message.template).toBe('shift.unassigned');
+    expect(n!.message.title).toBe('Ya no estás asignado a un turno');
+    expect(n!.message.body).toContain(whenOf(START));
+    expect(n!.message.urgent).toBe(true);
+  });
+
+  it('a draft reaches nobody: no assignment, change or cancellation notice, and no reminder (T1504)', () => {
+    const draft = { ...shift(W), status: 'DRAFT' };
+    expect(notificationsFor(ev('workforce.shift.assigned', draft))).toEqual([]);
+    expect(notificationsFor(ev('workforce.shift.changed', draft))).toEqual([]);
+    expect(notificationsFor(ev('workforce.shift.changed', { ...shift(null), status: 'DRAFT', previousUserId: W }))).toEqual([]);
+    expect(notificationsFor(ev('workforce.shift.cancelled', { ...draft, status: 'CANCELLED', previousStatus: 'DRAFT' }))).toEqual([]);
+    expect(reminderPlan(ev('workforce.shift.assigned', draft), new Date(START))).toEqual({ shiftId: draft.shiftId });
+  });
+
+  it('publishing a staffed draft tells the person once; cancelling a published shift still tells them', () => {
+    const published = { ...shift(W), status: 'ASSIGNED' };
+    const [n, ...rest] = notificationsFor(ev('workforce.shift.published', published));
+    expect(rest).toEqual([]);
+    expect(n!.userId).toBe(W);
+    expect(n!.message.template).toBe('shift.assigned');
+    expect(notificationsFor(ev('workforce.shift.cancelled', { ...published, status: 'CANCELLED', previousStatus: 'ASSIGNED' }))).toHaveLength(1);
   });
 
   it('changes, cancellations, conflicts and failed matches are urgent; the rest wait for quiet hours', () => {

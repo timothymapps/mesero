@@ -584,6 +584,11 @@ export function ScheduleBoard({
             <li>
               {copy.copyFailed}: {report.failed}
             </li>
+            {report.skippedPast > 0 ? (
+              <li>
+                {copy.copySkippedPast}: {report.skippedPast}
+              </li>
+            ) : null}
             {report.skippedBeyondHorizon > 0 ? (
               <li>
                 {copy.copySkippedBeyondHorizon}: {report.skippedBeyondHorizon}

@@ -25,6 +25,7 @@ const LA_PLACITA = id(100);
 const TZ = 'America/Puerto_Rico';
 
 const face = (n) => (existsSync(join(root, `apps/web/public/demo/faces/face-${n}.avif`)) ? `http://localhost:3000/demo/faces/face-${n}.avif` : null);
+// preferredDays uses the same numbering (0 = Monday): [5, 6] is Saturday and Sunday.
 const base = { photoUrl: null, preferredDays: [5, 6], preferredBands: ['DINNER', 'LATE'], minShiftMinutes: null, maxShiftMinutes: null, discoverable: true };
 const workers = [
   { n: 10, firstName: 'Ana', lastInitial: 'R', bio: 'Mesera y bartender. Rápida en servicio de barra los fines de semana.', positions: ['SERVER', 'BARTENDER'], townCodes: ['SAN_JUAN', 'CAROLINA'], maxHoursPerWeek: 40, minHourlyCents: 1300 },
@@ -70,7 +71,8 @@ if (sofia) {
   await call('marketplace', 3004, id(14), 'profile:write', 'PUT', '/profile/me', { ...Object.fromEntries(keys.map((k) => [k, p[k]])), ...photo, ...cuisines, ...gallery });
   console.log(`profile   Sofía${face(1) ? ' (photo)' : ''}`);
 }
-// Friday and Saturday, 4 PM to midnight (Puerto Rico time).
+// Saturday and Sunday, 4 PM to midnight (Puerto Rico time). Weekday numbers are Calendar's: 0 = Monday … 6 = Sunday,
+// so [5, 6] is Saturday and Sunday.
 const rules = [5, 6].map((weekday) => ({ kind: 'WEEKLY', weekday, startMinute: 16 * 60, endMinute: 1440, timezone: TZ }));
 for (const n of sharers) {
   await call('calendar', 3003, id(n), 'availability:write', 'PUT', '/availability/me', { rules });

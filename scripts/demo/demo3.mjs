@@ -5,7 +5,7 @@
 // their side effects (a staffed shift reserves the person's time in Calendar; a shared availability reaches
 // Marketplace through calendar.availability.updated):
 //   1. waits until Workforce lists La Placita's 8 staff (the backfilled core.membership.activated events);
-//   2. La Placita's positions (Mesero/a, Bartender, Cocinero/a, Ayudante de mesero, Anfitrión/a) when missing;
+//   2. La Placita's positions (Mesero/a, Bartender, Cocinero/a, Ayudante de mesa, Anfitrión/a) when missing;
 //   3. each staff member's weekly availability, shared with La Placita (weekly rules: the same every week);
 //   4. Héctor's worker profile (he applies to a gig in DEMO3 §2 H);
 //   5. Héctor's gig at El Fogón this Saturday: the two calls Marketplace makes when a gig is booked (create the GIG
@@ -38,7 +38,7 @@ export const POSITIONS = {
   SERVER: 'Mesero/a',
   BARTENDER: 'Bartender',
   COOK: 'Cocinero/a',
-  BUSSER: 'Ayudante de mesero',
+  BUSSER: 'Ayudante de mesa',
   HOST: 'Anfitrión/a',
 };
 
