@@ -92,3 +92,61 @@ describe('PhotoCarousel (T1702)', () => {
     expect(screen.getByRole('img', { name: 'Sofía T.' })).toHaveTextContent('ST');
   });
 });
+
+describe('brand frame and hibiscus tile (T1808)', () => {
+  afterEach(() => cleanup());
+
+  // The frame is the one clipping box (overflow-clip); the tile is the aria-hidden, pointer-events-none wrapper.
+  const frameOf = (container: HTMLElement) => container.querySelector<HTMLElement>('.overflow-clip')!;
+  const tileOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[aria-hidden="true"].pointer-events-none')!;
+
+  it('wraps the photos in the arched frame: top-left arch only, sm on mobile and md from sm up', () => {
+    const { container } = render(<PhotoCarousel photos={PHOTOS} name="Sofía T." />);
+    const frame = frameOf(container);
+    for (const cls of ['rounded-panel', 'overflow-clip', 'rounded-tl-[2.5rem]', 'sm:rounded-tl-[4rem]']) {
+      expect(frame).toHaveClass(cls);
+    }
+    expect(frame.className).not.toMatch(/overflow-hidden/);
+    expect(frame.className).not.toMatch(/rounded-(tr|br|bl)-/);
+    expect(frame).toContainElement(screen.getByRole('region', { name: 'Fotos de Sofía T.' }));
+  });
+
+  it('the initials fallback (no photos) uses the same frame and tile', () => {
+    const { container } = render(<PhotoCarousel photos={[]} name="Sofía T." />);
+    expect(frameOf(container)).toHaveClass('rounded-tl-[2.5rem]', 'sm:rounded-tl-[4rem]', 'overflow-clip');
+    expect(frameOf(container)).toContainElement(screen.getByRole('img', { name: 'Sofía T.' }));
+    expect(tileOf(container).querySelector('svg')).toHaveAttribute('focusable', 'false');
+  });
+
+  it('a restaurant without a logo (square fallback) keeps the same frame', () => {
+    const { container } = render(<PhotoCarousel photos={[]} name="Restaurante" fallbackShape="square" />);
+    expect(frameOf(container)).toHaveClass('rounded-tl-[2.5rem]', 'sm:rounded-tl-[4rem]');
+  });
+
+  it('the tile is aria-hidden, pointer-events-none, not focusable and outside the carousel', () => {
+    const { container } = render(<PhotoCarousel photos={PHOTOS} name="Sofía T." />);
+    const tile = tileOf(container);
+    expect(tile).toHaveAttribute('aria-hidden', 'true');
+    expect(tile).toHaveClass('pointer-events-none');
+    expect(tile.querySelector('svg')).toHaveAttribute('focusable', 'false');
+    expect(tile.querySelector('[tabindex], button, a')).toBeNull();
+    expect(screen.getByRole('region')).not.toContainElement(tile);
+  });
+
+  it('the arrows and dots stay enabled and clickable with the tile in place', async () => {
+    const user = userEvent.setup();
+    render(<PhotoCarousel photos={PHOTOS} name="Sofía T." />);
+    expect(screen.getByRole('button', { name: 'Foto siguiente' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Ver foto 2' }));
+    expect(status()).toHaveTextContent('Foto 2 de 3');
+    await user.click(screen.getByRole('button', { name: 'Foto siguiente' }));
+    expect(status()).toHaveTextContent('Foto 3 de 3');
+  });
+
+  it('keeps the focus rings inset, so the frame clipping never cuts them off', () => {
+    render(<PhotoCarousel photos={PHOTOS} name="Sofía T." />);
+    expect(screen.getByRole('region')).toHaveClass('focus-visible:ring-inset');
+    expect(screen.getByRole('button', { name: 'Foto siguiente' })).toHaveClass('focus-visible:ring-inset');
+    expect(screen.getByRole('button', { name: 'Ver foto 1' })).toHaveClass('focus-visible:ring-inset');
+  });
+});
