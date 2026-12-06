@@ -137,6 +137,17 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
       if (s.reverted) {
         // T1607: a saga rolled back (Calendar commit failed). The shift is back as it was, so its holder hears
         // nothing; only the person who briefly held it (and may have been told "Tienes un turno nuevo") is told.
+        // Same person before and after (a time change rolled back): they were told 'Tu turno cambió' with the new
+        // time, so tell them the original time stands.
+        if (s.userId && s.previousUserId === s.userId) {
+          return one(s.userId, {
+            template: 'shift.change_reverted',
+            title: 'Tu turno no cambió',
+            body: `No se pudo completar el cambio. Tu turno sigue el ${whenOf(s.startAt)}.`,
+            url: '/me/shifts',
+            urgent: true,
+          });
+        }
         if (!s.previousUserId || s.previousUserId === s.userId) return [];
         return one(s.previousUserId, {
           template: 'shift.reverted',

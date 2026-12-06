@@ -81,9 +81,16 @@ describe('notificationsFor', () => {
       ).toEqual([`${W}:shift.reverted`]);
     });
 
-    it('a reverted draft, or a revert with no one else in between, tells nobody', () => {
+    it('a reverted time change (same person) tells them the original time stands', () => {
+      const out = notificationsFor(ev('workforce.shift.changed', { ...shift(W), status: 'ASSIGNED', previousUserId: W, reverted: true }));
+      expect(out).toHaveLength(1);
+      expect(out[0]!.userId).toBe(W);
+      expect(out[0]!.message).toMatchObject({ template: 'shift.change_reverted', title: 'Tu turno no cambió', urgent: true, url: '/me/shifts' });
+      expect(out[0]!.message.body).toBe(`No se pudo completar el cambio. Tu turno sigue el ${whenOf(START)}.`);
+    });
+
+    it('a reverted draft, or a revert with no one in between, tells nobody', () => {
       expect(notificationsFor(ev('workforce.shift.changed', { ...shift(HOLDER), status: 'DRAFT', previousUserId: W, reverted: true }))).toEqual([]);
-      expect(notificationsFor(ev('workforce.shift.changed', { ...shift(W), status: 'ASSIGNED', previousUserId: W, reverted: true }))).toEqual([]);
       expect(notificationsFor(ev('workforce.shift.changed', { ...shift(W), status: 'ASSIGNED', reverted: true }))).toEqual([]);
     });
 
