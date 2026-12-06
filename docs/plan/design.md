@@ -43,6 +43,31 @@ COMPLETED has no pill and returns null.
   (not `hidden`, which would create a scroll container and break the timeline).
 - Enforced by `HomeStory.test.tsx` and E39 (`apps/web/tests/e2e/homepage.spec.ts`).
 
+## Motion (T1810)
+- Tokens are CSS variables in the `:root` block of `apps/web/src/styles/global.css` and are exposed to Tailwind in
+  `apps/web/tailwind.config.ts`. They are not colours, so `tokens.ts` does not carry them.
+- Durations: `fast` 120 ms (`duration-fast`), `base` 200 ms (`duration-base`), `slow` 320 ms (`duration-slow`).
+- Easings (cubic-beziers from the Material 3 curves):
+  - `standard` `cubic-bezier(0.2, 0, 0, 1)`: default, for anything that moves or changes in place (`ease-standard`).
+  - `emphasized-in` `cubic-bezier(0.05, 0.7, 0.1, 1)`: entrances, fast start, soft settle (`ease-emphasized-in`).
+  - `emphasized-out` `cubic-bezier(0.3, 0, 0.8, 0.15)`: exits, slow start, quick leave (`ease-emphasized-out`).
+- Entrance animations (Tailwind keyframes, no fill mode, so the end state is the resting style):
+  - `animate-fade-in`: opacity 0 to 1, `base`.
+  - `animate-slide-up`: opacity plus 8 px upward, `slow`.
+  - `animate-scale-in`: opacity plus scale 0.96 to 1, `base`.
+- Transition presets (set property, duration and easing together; use these instead of `transition-colors` etc.):
+  - `transition-motion-colors`: colour, background, border, fill and stroke, `fast`, `standard`.
+  - `transition-motion-shadow`: box-shadow, `base`, `standard`.
+  - `transition-motion-transform`: transform, `base`, `standard`.
+- Reduced motion (one global rule, `global.css`, `prefers-reduced-motion: reduce`): every transition and animation
+  finishes at 0.01 ms and runs once, so elements rest in their visible end state. `animate-fade-in` keeps a `fast`
+  opacity fade; `animate-spin` keeps spinning (loading indicator). Nothing may be hidden by a skipped animation.
+- Motion stays behind `prefers-reduced-motion: no-preference` for decorative movement (the homepage drift in
+  `home.css`). Ornaments never take focus and never cover a control. No layout shift from an animation.
+- Tailwind's `tailwindcss-animate` overlays (dialog, popover, dropdown, tooltip, sheet) keep their library timing; only
+  `duration-base` and `ease-emphasized-in` are applied to the profile sheet's step change.
+- Checked by `apps/web/src/styles/motion.test.ts` (tokens, generated utilities, reduced-motion rule).
+
 ## Navigation (T1206)
 Owner decision 2026-12-04: the signed-in sidebar is read from the table `core.nav_link`, filtered by the user's type.
 The nav grants nothing: every page keeps its own `requireUser` / `requireMembership` / `requireOwner` check.

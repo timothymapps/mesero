@@ -61,7 +61,7 @@ export function PhotoCarousel({ photos, name, fallbackShape = 'circle', classNam
       {...(multiple ? swipe : {})}
     >
       <ul
-        className="flex aspect-[4/3] w-full transition-transform duration-300 ease-out motion-reduce:transition-none"
+        className="flex aspect-[4/3] w-full transition-motion-transform motion-reduce:transition-none"
         style={{ transform: `translateX(-${current * 100}%)` }}
       >
         {photos.map((photo, i) => (

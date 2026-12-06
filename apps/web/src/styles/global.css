@@ -42,6 +42,14 @@
     --status-cancelled-foreground: 155 36 42;
     --radius: 10px;
     --radius-panel: 16px;
+    /* Motion tokens (T1810). Exposed to Tailwind as `duration-fast|base|slow` and `ease-standard|emphasized-in|
+       emphasized-out`; see docs/plan/design.md "Motion". Not colours, so tokens.ts does not carry them. */
+    --motion-duration-fast: 120ms;
+    --motion-duration-base: 200ms;
+    --motion-duration-slow: 320ms;
+    --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1); /* default: things that move or change in place */
+    --motion-ease-emphasized-in: cubic-bezier(0.05, 0.7, 0.1, 1); /* entrances: fast start, settle softly */
+    --motion-ease-emphasized-out: cubic-bezier(0.3, 0, 0.8, 0.15); /* exits: start slow, leave quickly */
   }
 
   /* Times line up in columns wherever they are marked up as <time>; elsewhere use `tabular-nums`. */
@@ -59,4 +67,32 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid rgb(var(--ring));
   outline-offset: 2px;
+}
+
+/* Reduced motion (T1810, docs/plan/design.md "Motion"). The one global rule: when the visitor asks for less motion,
+   every transition and animation finishes at once (0.01 ms) and iterates once, so each element rests in its end
+   state, which is the visible state. Nothing is hidden by a skipped animation. Exceptions, both written as
+   `!important` to win over the rule above:
+   - .animate-fade-in keeps a short opacity fade (the only motion left under reduce).
+   - .animate-spin keeps spinning: it is a loading indicator and stopping it would hide that work is in progress.
+   home.css's homepage drift is gated on no-preference, so it never runs here. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-fade-in {
+    animation-duration: var(--motion-duration-fast) !important;
+  }
+
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

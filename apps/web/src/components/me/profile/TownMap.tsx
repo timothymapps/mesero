@@ -52,7 +52,7 @@ export default function TownMap({ selected, onToggle }: TownMapProps) {
               onMouseLeave={() => setHover((h) => (h === code ? null : h))}
               onFocus={() => setHover(code)}
               onBlur={() => setHover((h) => (h === code ? null : h))}
-              className={`cursor-pointer stroke-white outline-none transition-colors ${
+              className={`cursor-pointer stroke-white outline-none transition-motion-colors ${
                 on ? 'fill-green-600 hover:fill-green-700 focus:fill-green-700' : 'fill-gray-300 hover:fill-gray-400 focus:fill-gray-400'
               }`}
               strokeWidth={1}
