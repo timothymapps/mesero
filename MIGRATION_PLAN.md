@@ -1053,6 +1053,12 @@ placing shifts from employees' (and gig workers') availability and preferences.
 - **Steps:** add the assistant to the DEMO3 script after "Copiar semana anterior": conflicts shown on the copied week, fix one with Sugeridos, "Sugerir semana" for the remaining open shifts, the unfillable one goes to Cubrir turnos. Mark these steps as needing M16.
 - **Verify:** read-through against the running app.
 
+### T1604 · HAIKU · Assistant follow-ups (from T1603)
+- **Depends on:** —
+- **Files:** `apps/workforce/src/server/{time-off,swaps}/**`, `packages/contracts/src/events.ts`, `apps/notifications/src/domain/templates.ts`, `packages/scheduler-ui/src/**` (hourly view), `apps/calendar/src/**` (draft reservations, decision only), `docs/plan/api.md`, date-dependent web tests
+- **Steps:** (1) time-off and swap events (requested, approved, rejected, cancelled) through the outbox, and Notifications templates for the requester and the owners/managers (no reason text in the notification); (2) availability shading in "Vista por horas" (and the mobile agenda) like the Semana grid, with the same text cues; (3) decide and document whether Calendar should hold time for draft shifts (today it does; T1504 only silenced notifications and Mis turnos): if not, reserve at publish and release on unpublish, additive event fields only; (4) `docs/plan/api.md`: add `BEYOND_HORIZON` and `WORKER_BUSY`; (5) pin the clock (`vi.setSystemTime`) in web tests that use fixed 2026-12/2027-03 dates against the real clock, so CI doesn't start failing as those dates pass.
+- **Verify:** event + template tests per transition, hourly-view shading test with a11y check, the Calendar decision recorded in `docs/architecture.md`, the date-dependent tests pass with the system clock moved a year ahead.
+
 **Done when:** an owner can plan a week in Horario seeing who is available, with conflicts flagged and people suggested for each shift.
 
 
