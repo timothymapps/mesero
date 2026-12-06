@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { PositionDto, ShiftDto, StaffDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShiftEditor } from '../board/ShiftEditor';
 import { canPostAsGig, centsToDollarInput, isPostedGig, postAsGigHref, suggestedRateCents } from './post-as-gig';
 
@@ -82,7 +82,15 @@ describe('ShiftEditor "Publicar como gig" (T1505)', () => {
       />,
     );
 
-  afterEach(cleanup);
+  // Pin "now" (NOW, before the shift's 2030 start) so "postable" does not depend on the real clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('an open schedule shift links to the confirmation page; the Sugeridos gig link goes there too', () => {
     renderEditor(open);

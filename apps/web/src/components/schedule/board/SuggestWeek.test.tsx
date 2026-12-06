@@ -83,10 +83,16 @@ function renderBoard(initialShifts: ShiftDto[]) {
 
 describe('ScheduleBoard "Sugerir semana" (T1602)', () => {
   beforeEach(() => {
+    // Pin "now" before the fixture week (Mon 2026-12-07): the open shifts stay in the future, so they are postable.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T12:00:00.000Z'));
     window.localStorage.setItem('mesero.schedule.view', 'hours');
     vi.clearAllMocks();
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('is disabled when the week has no unassigned shift', () => {
     renderBoard(assigned);
