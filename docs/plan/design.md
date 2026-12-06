@@ -97,6 +97,32 @@ keep working.
 - No View Transitions support: instant. Reduced motion: the sheet skips the transition; `styles/view-transitions.css`
   sets every `::view-transition-*` animation to 0 s (the global rule does not match those pseudo-elements).
 
+## Motion and ornaments: do and don't (T1814)
+Examples are what the M18 cards built. The checks are in `apps/web/tests/e2e/polish-qa.spec.ts` (T1814).
+- **Photos get the frame, the sheet does not.** Do: wrap photos in `ArchFrame` (`PhotoCarousel`, `size` sm/md), with a
+  `HibiscusTile` on the frame's bottom-left. Don't: put an arch or a tile on the "Ver detalles" sheet
+  (`ProfileSheet`), a form, a table or a dialog. The sheet is full screen on mobile and holds the buttons.
+- **A tile never covers a control.** Do: keep the tile `aria-hidden`, `focusable="false"` and `pointer-events-none`;
+  start the carousel dots past it (`left-14`, `sm:left-16` in `PhotoCarousel`). Don't: let a tile or a field sit over
+  the arrows, the dots, Aplicar or any text.
+- **Tokens only.** Do: `duration-fast|base|slow`, `ease-standard`, the `transition-motion-*` presets and
+  `animate-fade-in|slide-up|scale-in`. Don't: `transition-colors`, `transition: all 300ms`, a raw hex colour or a new
+  easing in a component. Grep for `transition-` and `duration-` when you add motion.
+- **Reduced motion means static.** Do: keep motion behind `motion-reduce:` or `prefers-reduced-motion: no-preference`
+  (the carousel slide uses `motion-reduce:transition-none`; the sheet overlay uses `motion-reduce:animate-none`; the
+  view transitions are zeroed in `styles/view-transitions.css`). Content must be visible at its end state, never
+  hidden behind a start state. Don't: add an animation that a reduced-motion user cannot finish. The T1814 pass
+  asserts no running animation or transition on home, `/gigs` and the open sheet.
+- **No animation during a drag.** Do: scheduler motion (T1813) runs only after a drop (the moved shift glides to its
+  slot; new shifts and cues fade in). Don't: add a transition to a shift card, a lane or the grid while the pointer is
+  down. (The frame-time check with 40+ shifts from T1813 is not part of the T1814 suite.)
+- **No layout shift from motion.** Do: animate `transform` and `opacity` only. Don't: animate `width`, `height`,
+  `top`, `margin` or `padding` in a way that moves neighbours. CLS is measured on `/gigs` and on the dev board after a
+  week change (T1814, below 0.1).
+- **Decorative only.** Do: use ornaments on photos and the hero art. Don't: give them focus, a label, or a role. The
+  sheet's keyboard order is the body (the carousel sits inside it), then Aplicar, Anterior and Siguiente. The tile is
+  not in it.
+
 ## Navigation (T1206)
 Owner decision 2026-12-04: the signed-in sidebar is read from the table `core.nav_link`, filtered by the user's type.
 The nav grants nothing: every page keeps its own `requireUser` / `requireMembership` / `requireOwner` check.
@@ -141,3 +167,5 @@ The nav grants nothing: every page keeps its own `requireUser` / `requireMembers
 - E39 (reduced motion, no JS, anchors, CTAs, alt text, no horizontal overflow): `apps/web/tests/e2e/homepage.spec.ts`.
 - axe (WCAG 2 A/AA, serious and critical gated): `apps/web/tests/e2e/a11y.spec.ts`.
 - Screenshots for owner review: `apps/web/e2e-artifacts/m12/` (git-ignored, not committed).
+- M18 owner review (T1814, light): `apps/web/e2e-artifacts/m18/` (git-ignored), from `screenshots.spec.ts`.
+- M18 reduced motion, keyboard-only sheet, CLS (T1814): `apps/web/tests/e2e/polish-qa.spec.ts`.
