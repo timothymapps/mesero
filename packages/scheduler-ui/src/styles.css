@@ -202,3 +202,25 @@
   .msu-week-grid thead th, .msu-week-person { position: static; }
   .msu-week-add { display: none; }
 }
+
+/* Motion (T1813). Every value reads the T1810 tokens (apps/web src/styles/global.css); the fallbacks keep the widget
+   correct on its own. Nothing here uses Tailwind classes: apps/web's content globs do not scan this package.
+   - Week change: the week slides in the direction of travel (the track gets msu-week-enter-next|prev from WeekGrid).
+   - Cues and new shifts fade in when their class or element appears (conflict, availability, mounted cards).
+   - Moves glide via FLIP (ShiftBlock and WeekGrid, motion/flip.ts), so they need no CSS here.
+   - No animation while a drag is active (the wrapper carries data-dragging), and none under reduced motion. */
+@keyframes msu-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes msu-week-in-next { from { opacity: 0; transform: translate3d(12px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes msu-week-in-prev { from { opacity: 0; transform: translate3d(-12px, 0, 0); } to { opacity: 1; transform: none; } }
+.msu-week-track.msu-week-enter-next { animation: msu-week-in-next var(--motion-duration-base, 200ms) var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1)); }
+.msu-week-track.msu-week-enter-prev { animation: msu-week-in-prev var(--motion-duration-base, 200ms) var(--motion-ease-standard, cubic-bezier(0.2, 0, 0, 1)); }
+.msu-shift, .msu-wcard { animation: msu-fade-in var(--motion-duration-base, 200ms) var(--motion-ease-emphasized-in, cubic-bezier(0.05, 0.7, 0.1, 1)); }
+.msu-week-avail, .msu-avail-on, .msu-tone-conflict, .msu-wcard-conflict, .msu-wcard-flag, .msu-wcard-reason {
+  animation: msu-fade-in var(--motion-duration-base, 200ms) var(--motion-ease-emphasized-in, cubic-bezier(0.05, 0.7, 0.1, 1));
+}
+.msu-scheduler[data-dragging] .msu-shift, .msu-scheduler[data-dragging] .msu-avail, .msu-scheduler[data-dragging] .msu-handle { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .msu-week-track, .msu-week-track.msu-week-enter-next, .msu-week-track.msu-week-enter-prev,
+  .msu-shift, .msu-wcard, .msu-week-avail, .msu-avail-on, .msu-tone-conflict, .msu-wcard-conflict,
+  .msu-wcard-flag, .msu-wcard-reason { animation: none; }
+}

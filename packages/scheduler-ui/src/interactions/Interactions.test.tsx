@@ -237,3 +237,79 @@ describe('read-only and busy', () => {
     expect(props.onCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('motion (T1813)', () => {
+  let animate: ReturnType<typeof vi.fn>;
+
+  function stubMatchMedia(reduce: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: reduce && query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        onchange: null,
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+
+  beforeEach(() => {
+    stubMatchMedia(false);
+    animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, writable: true, value: animate });
+    // Shifts sit at their style.left (a percentage of the track), so a move shows up as a change of position.
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      const row = this.closest('[data-row]');
+      const index = row ? [...document.querySelectorAll('[data-row]')].indexOf(row) : -1;
+      const top = index >= 0 ? index * ROW_H : 0;
+      const pct = this.classList.contains('msu-shift') ? parseFloat((this as HTMLElement).style.left) : 0;
+      const left = (pct / 100) * TRACK_W;
+      const rect = { x: left, y: top, left, top, width: TRACK_W, height: ROW_H, right: left + TRACK_W, bottom: top + ROW_H };
+      return { ...rect, toJSON: () => rect } as DOMRect;
+    });
+  });
+
+  afterEach(() => {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  const scheduler = () => document.querySelector('.msu-scheduler') as HTMLElement;
+  const init = { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse' };
+
+  it('sets data-dragging while a drag is active and animates nothing during it', async () => {
+    const { props } = setup();
+    const el = shiftEl('s1');
+    fireEvent.pointerDown(el, { ...init, clientX: 100, clientY: Y.ana });
+    fireEvent.pointerMove(el, { ...init, clientX: 108, clientY: Y.ana });
+    fireEvent.pointerMove(el, { ...init, clientX: 150, clientY: Y.ana });
+    expect(scheduler()).toHaveAttribute('data-dragging');
+    expect(animate).not.toHaveBeenCalled();
+    fireEvent.pointerUp(el, { ...init, clientX: 150, clientY: Y.ana });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(scheduler()).not.toHaveAttribute('data-dragging');
+  });
+
+  it('glides a dropped shift from where it was dropped to its new slot (FLIP)', async () => {
+    setup();
+    gesture(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 150, y: Y.ana });
+    await waitFor(() => expect(animate).toHaveBeenCalledTimes(1));
+    const [frames] = animate.mock.calls[0] as [Keyframe[]];
+    const dx = parseFloat(/translate\((-?[\d.]+)px/.exec(String(frames[0]!.transform))![1]!);
+    // The shift moved 50 px later (600 min, snapped): it starts 50 px to the left of its new slot.
+    expect(dx).toBeCloseTo(-50, 0);
+  });
+
+  it('does not glide a dropped shift under reduced motion', async () => {
+    stubMatchMedia(true);
+    const { props } = setup();
+    gesture(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 150, y: Y.ana });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
