@@ -12,7 +12,7 @@
 //     which case nothing is inserted and calendar.occupancy.conflict is emitted.
 // core.restaurant.updated → restaurant_ref (the name shown in the worker's feed).
 import { consumeOnce, enqueue, prismaTx } from '@mesero/events';
-import { EVENT_PAYLOADS, type EventEnvelope } from '@mesero/contracts';
+import { EVENT_PAYLOADS, type EventEnvelope, type ShiftStatus } from '@mesero/contracts';
 import type { PrismaClient } from '../../generated/prisma/client';
 import { calendarEventsDb } from '../../lib/events';
 import type { CalendarTx } from '../../lib/tx';
@@ -47,13 +47,15 @@ export async function handleEvent(prisma: PrismaClient, event: EventEnvelope, no
       type === 'workforce.shift.cancelled' || !s.userId
         ? null
         : { userId: s.userId, startAt: new Date(s.startAt), endAt: new Date(s.endAt) };
-    await syncShift(tx, event, { shiftId: s.shiftId, restaurantId: s.restaurantId, desired }, now());
+    await syncShift(tx, event, { shiftId: s.shiftId, restaurantId: s.restaurantId, status: s.status, desired }, now());
   });
 }
 
 interface ShiftState {
   shiftId: string;
   restaurantId: string;
+  /** From the triggering event (T1504 onward). Calendar stores no shift status of its own. */
+  status?: ShiftStatus;
   desired: { userId: string; startAt: Date; endAt: Date } | null;
 }
 
@@ -115,6 +117,10 @@ async function syncShift(tx: CalendarTx, event: EventEnvelope, st: ShiftState, n
         userId: d.userId,
         range: { startAt: d.startAt.toISOString(), endAt: d.endAt.toISOString() },
         reservationId: null,
+        // T1606: which shift clashed and its status, so Notifications can word a draft clash clearly.
+        shiftId: st.shiftId,
+        restaurantId: st.restaurantId,
+        status: st.status,
       },
     });
     return;

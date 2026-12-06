@@ -239,12 +239,18 @@ Pinned by `apps/calendar/src/server/events/consumer.test.ts` ("a draft with a pe
 
 Problems found, reported and not changed (each needs a decision):
 
-1. **Draft clashes reach the person.** An overlap with another restaurant's shift emits
-   `calendar.occupancy.conflict` even for a draft. Notifications then tells the person "Conflicto de horario … Revisa
-   tu calendario" about a shift they cannot see. T1504 silenced draft notices for shift events, but not this one.
-   The conflict event carries no shift id or status, so Notifications cannot tell. Fix: add an optional `status`
-   (or `shiftId`) to `calendar.occupancy.conflict`, or skip the emit for drafts in Calendar. Pinned by the test
-   "a draft overlapping another restaurant shift still emits calendar.occupancy.conflict".
+1. **Draft clashes reach the person (resolved, T1606).** An overlap with another restaurant's shift still emits
+   `calendar.occupancy.conflict` for a draft: the owner decided the person should know. The event now carries the
+   optional `shiftId`, `restaurantId` and `status` of the shift that clashed (Calendar takes them from the triggering
+   `workforce.shift.*` event, since it stores no status). Events from before T1606 lack them and keep the generic
+   "Conflicto de horario" message. For a DRAFT, Notifications tells the person "Hay un turno pendiente de publicar el
+   … en tu restaurante que choca con otro compromiso tuyo. El restaurante lo revisará." (no restaurant name, since
+   Notifications keeps none; never the other commitment's place). It tells the restaurant's owners "Un miembro del
+   equipo tiene un choque con el turno pendiente del …", recipients from the `restaurant_owner` read model
+   (`ownersOf` in `apps/notifications/src/domain/notify.ts`, the one recipient helper, so T1605's managers flow
+   through), leaving out the clashing person. Published shifts keep the generic message. Pinned by the Calendar
+   consumer test "a draft overlapping another restaurant shift…" and the Notifications template tests
+   "a draft conflict…".
 2. **A reverted swap approval leaves its event.** `reassignShift` commits the shift move and the swap's
    `workforce.swap.approved` event in one transaction. If the Calendar commit then fails, the saga reverts the
    shift and the swap to PENDING, but the approved event is already in the outbox and Notifications would tell the

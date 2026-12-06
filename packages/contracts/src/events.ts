@@ -96,6 +96,16 @@ const SwapRequestEvent = z.object({
   status: RequestStatus,
 });
 const Occupancy = z.object({ userId: Id, range: TimeRange, reservationId: Id.nullable() });
+/**
+ * T1606, additive: the shift that clashed. `status` lets Notifications tell a DRAFT (planning; the person hears a
+ * "pendiente de publicar" message, the owner a short note) from a published shift. Events emitted before T1606
+ * carry none of these and keep the generic message.
+ */
+const OccupancyConflict = Occupancy.extend({
+  shiftId: Id.optional(),
+  restaurantId: Id.optional(),
+  status: ShiftStatus.optional(),
+});
 const Posting = z.object({
   postingId: Id,
   restaurantId: Id,
@@ -162,7 +172,7 @@ export const EVENT_PAYLOADS = {
   }),
   'calendar.occupancy.reserved': Occupancy,
   'calendar.occupancy.released': Occupancy,
-  'calendar.occupancy.conflict': Occupancy,
+  'calendar.occupancy.conflict': OccupancyConflict,
   'marketplace.posting.created': Posting,
   'marketplace.posting.filled': Posting,
   'marketplace.posting.cancelled': Posting,
