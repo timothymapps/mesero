@@ -80,9 +80,22 @@ keep working.
   opacity fade; `animate-spin` keeps spinning (loading indicator). Nothing may be hidden by a skipped animation.
 - Motion stays behind `prefers-reduced-motion: no-preference` for decorative movement (the homepage drift in
   `home.css`). Ornaments never take focus and never cover a control. No layout shift from an animation.
-- Tailwind's `tailwindcss-animate` overlays (dialog, popover, dropdown, tooltip, sheet) keep their library timing; only
-  `duration-base` and `ease-emphasized-in` are applied to the profile sheet's step change.
+- Tailwind's `tailwindcss-animate` overlays (dialog, popover, dropdown, tooltip, sheet) keep their library timing. The
+  profile sheet's open, close and step change are View Transitions (below).
 - Checked by `apps/web/src/styles/motion.test.ts` (tokens, generated utilities, reduced-motion rule).
+
+### View transitions (T1811)
+- Pages: `components/Layout/PageTransition.tsx` wraps `<main>` (signed-in `AppShell` and the public layout) in React's
+  `<ViewTransition key={pathname}>` per Next's `app/guides/view-transitions.md` (no config flag in this Next version).
+  Old page fades out (`fast`), new page fades in and rises 8 px. The sidebar, mobile top bar and public header have
+  their own `view-transition-name` and do not animate. Back/Forward, `router.refresh()` and query-only changes do not
+  animate.
+- "Ver detalles": `lib/view-transition.ts` calls `document.startViewTransition` (the sheet's state is in the URL, not a
+  React Transition) and sets `data-detail-vt="open|close|next|previous"` on `<html>` while it runs. Open/close: slide up
+  on mobile, scale + fade from `sm`. Siguiente / swipe left: the card leaves left, the next comes in from the right;
+  Anterior mirrors. A `?detalle=` link opens without animation. The photo carousel is not a participant.
+- No View Transitions support: instant. Reduced motion: the sheet skips the transition; `styles/view-transitions.css`
+  sets every `::view-transition-*` animation to 0 s (the global rule does not match those pseudo-elements).
 
 ## Navigation (T1206)
 Owner decision 2026-12-04: the signed-in sidebar is read from the table `core.nav_link`, filtered by the user's type.

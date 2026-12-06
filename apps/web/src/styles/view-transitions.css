@@ -1,0 +1,166 @@
+/* View Transitions (T1811). Follows node_modules/next/dist/docs/app/guides/view-transitions.md. Durations and
+   easings are the T1810 motion tokens from global.css. Browsers without the API ignore all of this: pages and the
+   sheet change instantly. The reduced-motion block at the end turns every animation off.
+
+   1. Pages: components/Layout/PageTransition.tsx wraps <main> in <ViewTransition enter="page-enter"
+      exit="page-exit">. The old page fades out quickly, the new one fades in and rises 8 px.
+   2. The shell stays still: the sidebar, the mobile top bar and the public header get their own names and no
+      animation (the guide's "anchoring the header"). They are named only outside sheet transitions, because a named
+      element is drawn above the page snapshot and would show above the sheet's dimmed overlay while it animates.
+   3. The "Ver detalles" sheet: lib/view-transition.ts sets data-detail-vt on <html> while its transition runs.
+      Open/close: scale + fade from `sm` up, slide up/down on mobile. Anterior/Siguiente and the card swipe: the
+      card leaves towards one side and the next one comes in from the other (Siguiente: in from the right). */
+
+/* Clicks during a transition reach the live page (the guide's "keeping the page interactive"). */
+::view-transition {
+  pointer-events: none;
+}
+
+/* 1. Pages */
+::view-transition-old(.page-exit) {
+  animation: var(--motion-duration-fast) var(--motion-ease-emphasized-out) both vt-fade-out;
+}
+::view-transition-new(.page-enter) {
+  animation:
+    var(--motion-duration-base) var(--motion-ease-emphasized-in) var(--motion-duration-fast) both vt-fade-in,
+    var(--motion-duration-slow) var(--motion-ease-emphasized-in) both vt-rise;
+}
+
+/* 2. The shell stays still */
+:root:not([data-detail-vt]) .vt-app-sidebar {
+  view-transition-name: app-sidebar;
+}
+:root:not([data-detail-vt]) .vt-app-topbar {
+  view-transition-name: app-topbar;
+}
+:root:not([data-detail-vt]) .vt-site-header {
+  view-transition-name: site-header;
+}
+::view-transition-group(app-sidebar),
+::view-transition-group(app-topbar),
+::view-transition-group(site-header),
+::view-transition-new(app-sidebar),
+::view-transition-new(app-topbar),
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(app-sidebar),
+::view-transition-old(app-topbar),
+::view-transition-old(site-header) {
+  display: none;
+}
+
+/* 3. The "Ver detalles" sheet */
+:root[data-detail-vt] [data-vt-sheet] {
+  view-transition-name: detail-sheet;
+}
+:root[data-detail-vt='next'] [data-vt-card],
+:root[data-detail-vt='previous'] [data-vt-card] {
+  view-transition-name: detail-card;
+}
+:root[data-detail-vt]::view-transition-group(*) {
+  animation-duration: var(--motion-duration-base);
+  animation-timing-function: var(--motion-ease-standard);
+}
+:root[data-detail-vt]::view-transition-old(root),
+:root[data-detail-vt]::view-transition-new(root) {
+  animation-duration: var(--motion-duration-base);
+}
+
+/* Open and close, mobile (full-screen sheet): slide up from the bottom edge, back down on close. */
+:root[data-detail-vt='open']::view-transition-new(detail-sheet) {
+  animation: var(--motion-duration-slow) var(--motion-ease-emphasized-in) both vt-sheet-up;
+}
+:root[data-detail-vt='close']::view-transition-old(detail-sheet) {
+  animation: var(--motion-duration-base) var(--motion-ease-emphasized-out) both vt-sheet-down;
+}
+/* Open and close from `sm` (640 px) up (centred dialog): scale and fade. */
+@media (min-width: 640px) {
+  :root[data-detail-vt='open']::view-transition-new(detail-sheet) {
+    animation: var(--motion-duration-base) var(--motion-ease-emphasized-in) both vt-scale-in;
+  }
+  :root[data-detail-vt='close']::view-transition-old(detail-sheet) {
+    animation: var(--motion-duration-fast) var(--motion-ease-emphasized-out) both vt-scale-out;
+  }
+}
+
+/* Anterior / Siguiente: Siguiente pushes the card left and the next one comes in from the right; Anterior mirrors. */
+:root[data-detail-vt='next']::view-transition-old(detail-card) {
+  --vt-card-offset: -32px;
+  animation: var(--motion-duration-fast) var(--motion-ease-emphasized-out) both vt-card-out;
+}
+:root[data-detail-vt='next']::view-transition-new(detail-card) {
+  --vt-card-offset: 32px;
+  animation: var(--motion-duration-base) var(--motion-ease-emphasized-in) both vt-card-in;
+}
+:root[data-detail-vt='previous']::view-transition-old(detail-card) {
+  --vt-card-offset: 32px;
+  animation: var(--motion-duration-fast) var(--motion-ease-emphasized-out) both vt-card-out;
+}
+:root[data-detail-vt='previous']::view-transition-new(detail-card) {
+  --vt-card-offset: -32px;
+  animation: var(--motion-duration-base) var(--motion-ease-emphasized-in) both vt-card-in;
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+@keyframes vt-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes vt-sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes vt-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes vt-scale-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes vt-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--vt-card-offset));
+  }
+}
+@keyframes vt-card-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--vt-card-offset));
+  }
+}
+
+/* Reduced motion. The global rule in global.css matches elements and ::before/::after, not the ::view-transition-*
+   pseudo-elements, so they need their own. The sheet helper already skips the transition under reduce; React's page
+   transitions still start one, and this makes it finish at once: the new state shows immediately. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-image-pair(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

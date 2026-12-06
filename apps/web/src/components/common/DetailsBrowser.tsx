@@ -6,10 +6,15 @@
 // the same item, and no server round trip happens on open, close or Anterior / Siguiente.
 // Opening pushes one history entry; moving through the list replaces it, so Back closes the sheet. Closing restores
 // the scroll position and returns focus to the "Ver detalles" button that opened it.
+// Motion (T1811): open, close and Anterior / Siguiente run inside a View Transition (lib/view-transition.ts), with the
+// state change flushed synchronously inside it. Browser Back/Forward and a `?detalle=` link (reload, shared URL) change
+// the URL outside it, so they open or close without animation. No support or reduced motion: instant.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { esPR } from '@mesero/ui/i18n';
 import { buttonVariants } from 'components/ui/button';
 import { cn } from 'lib/utils';
+import { runDetailTransition } from 'lib/view-transition';
 import { ProfileSheet } from './ProfileSheet';
 
 /** The query parameter that holds the open item. */
@@ -61,6 +66,27 @@ function writeUrl(mode: 'push' | 'replace', id: string | null) {
   window.dispatchEvent(new Event(URL_EVENT));
 }
 
+/** Longest wait for the popstate that follows history.back() before the close transition gives up waiting. */
+const BACK_TIMEOUT_MS = 500;
+
+/**
+ * history.back(), resolved once the popstate has been rendered (the sheet is gone), so a close transition captures
+ * the new state. popstate is asynchronous; the store's own listener schedules the render and flushSync applies it.
+ */
+function historyBack(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      window.removeEventListener('popstate', done);
+      window.clearTimeout(timer);
+      flushSync(() => undefined);
+      resolve();
+    };
+    const timer = window.setTimeout(done, BACK_TIMEOUT_MS);
+    window.addEventListener('popstate', done);
+    window.history.back();
+  });
+}
+
 export function DetailsBrowser({ entries, children }: { entries: readonly DetailEntry[]; children: ReactNode }) {
   // Server render: closed. After hydration the URL decides, so a reload with ?detalle= reopens the item.
   const openId = useSyncExternalStore(subscribe, readDetailParam, () => null);
@@ -77,23 +103,41 @@ export function DetailsBrowser({ entries, children }: { entries: readonly Detail
   const open = useCallback((id: string, trigger: HTMLElement | null) => {
     const pushed = readDetailParam() === null;
     opened.current = { trigger, scrollY: window.scrollY, pushed };
-    setDirection(null);
-    writeUrl(pushed ? 'push' : 'replace', id);
+    runDetailTransition('open', () =>
+      flushSync(() => {
+        setDirection(null);
+        writeUrl(pushed ? 'push' : 'replace', id);
+      }),
+    );
   }, []);
   const has = useCallback((id: string) => entries.some((e) => e.id === id), [entries]);
   const context = useMemo(() => ({ open, has }), [open, has]);
 
   const moveTo = (next: DetailEntry | undefined, dir: 'previous' | 'next') => {
     if (!next) return;
-    setDirection(dir);
-    writeUrl('replace', next.id);
+    runDetailTransition(dir, () =>
+      flushSync(() => {
+        setDirection(dir);
+        writeUrl('replace', next.id);
+      }),
+    );
   };
 
+  const closing = useRef(false);
   const close = () => {
+    // Esc pressed twice before the transition applies the first close must not go back two entries.
+    if (closing.current) return;
+    closing.current = true;
     const state = opened.current;
-    // Back to the entry before the sheet when this page opened it; otherwise (reload, shared link) drop the param.
-    if (state?.pushed) window.history.back();
-    else writeUrl('replace', null);
+    runDetailTransition('close', async () => {
+      try {
+        // Back to the entry before the sheet when this page opened it; otherwise (reload, shared link) drop the param.
+        if (state?.pushed) await historyBack();
+        else flushSync(() => writeUrl('replace', null));
+      } finally {
+        closing.current = false;
+      }
+    });
   };
 
   const onCloseAutoFocus = (event: Event) => {
