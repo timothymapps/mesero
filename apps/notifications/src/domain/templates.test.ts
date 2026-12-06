@@ -205,3 +205,79 @@ describe('payments.charge.failed (T1106)', () => {
     expect(text).not.toMatch(/\bcard\b|\bvisa\b|mastercard|\bpm_/i); // "tarjeta" is the word we use for the card in the copy
   });
 });
+
+describe('time off and swap requests (T1604)', () => {
+  const OWNER_A = '00000000-0000-4000-8000-0000000000f1';
+  const OWNER_B = '00000000-0000-4000-8000-0000000000f2';
+  const COLLEAGUE = '00000000-0000-4000-8000-0000000000e2';
+  const timeOff = (status: string) => ({
+    timeOffId: randomUUID(),
+    restaurantId: R,
+    staffId: randomUUID(),
+    userId: W,
+    startAt: START,
+    endAt: END,
+    status,
+  });
+  const swap = (status: string) => ({
+    swapId: randomUUID(),
+    restaurantId: R,
+    shiftId: randomUUID(),
+    fromStaffId: randomUUID(),
+    fromUserId: W,
+    toStaffId: randomUUID(),
+    toUserId: COLLEAGUE,
+    shiftStartAt: START,
+    shiftEndAt: END,
+    status,
+  });
+
+  it('a new time-off request tells every owner except the requester, with a link to the requests page', () => {
+    const out = notificationsFor(ev('workforce.time_off.requested', timeOff('PENDING')), [OWNER_A, W, OWNER_B]);
+    expect(out.map((n) => n.userId)).toEqual([OWNER_A, OWNER_B]);
+    expect(out[0]?.message).toMatchObject({ template: 'time_off.requested', url: `/schedule/${R}/requests`, urgent: false });
+    expect(out[0]?.message.body).toContain('Pidieron tiempo libre');
+  });
+
+  it('the decision on time off goes to the requester only', () => {
+    expect(notificationsFor(ev('workforce.time_off.approved', timeOff('APPROVED')), [OWNER_A]).map((n) => n.userId)).toEqual([W]);
+    const rejected = notificationsFor(ev('workforce.time_off.rejected', timeOff('DENIED')), [OWNER_A]);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({ userId: W, message: { template: 'time_off.rejected', url: '/me/time-off' } });
+  });
+
+  it('a withdrawn time-off request tells nobody', () => {
+    expect(notificationsFor(ev('workforce.time_off.cancelled', timeOff('CANCELLED')), [OWNER_A])).toEqual([]);
+  });
+
+  it('a new swap request tells the owners and the colleague offered the shift, not the requester', () => {
+    const out = notificationsFor(ev('workforce.swap.requested', swap('PENDING')), [OWNER_A, W]);
+    expect(out.map((n) => `${n.userId}:${n.message.template}`).sort()).toEqual(
+      [`${OWNER_A}:swap.requested`, `${COLLEAGUE}:swap.offered`].sort(),
+    );
+    expect(out.find((n) => n.userId === COLLEAGUE)?.message.body).toContain('El restaurante decide.');
+  });
+
+  it('swap decisions: approved and rejected go to the requester; a cancelled offer goes to the colleague', () => {
+    expect(notificationsFor(ev('workforce.swap.approved', swap('APPROVED')), [OWNER_A]).map((n) => n.userId)).toEqual([W]);
+    expect(notificationsFor(ev('workforce.swap.rejected', swap('DENIED')), [OWNER_A]).map((n) => n.message.template)).toEqual([
+      'swap.rejected',
+    ]);
+    expect(notificationsFor(ev('workforce.swap.cancelled', swap('CANCELLED')), [OWNER_A])).toEqual([
+      expect.objectContaining({ userId: COLLEAGUE, message: expect.objectContaining({ template: 'swap.cancelled' }) }),
+    ]);
+  });
+
+  it('the messages name no reason, phone or person', () => {
+    const all = [
+      ...notificationsFor(ev('workforce.time_off.requested', { ...timeOff('PENDING'), reason: 'cita medica' }), [OWNER_A]),
+      ...notificationsFor(ev('workforce.time_off.approved', timeOff('APPROVED')), []),
+      ...notificationsFor(ev('workforce.swap.requested', swap('PENDING')), [OWNER_A]),
+    ];
+    expect(all.length).toBeGreaterThan(0);
+    const text = JSON.stringify(all.map((n) => n.message));
+    expect(text).not.toContain('cita medica');
+    expect(text).not.toContain(W);
+    expect(text).not.toMatch(/\+1\d{10}/);
+  });
+});

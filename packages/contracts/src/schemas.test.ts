@@ -99,11 +99,39 @@ describe('events', () => {
     expect(() => c.parseEvent(envelope('constructor.x.y', {}))).toThrow();
   });
   it('covers every event in the catalog', () => {
-    expect(c.EVENT_TYPES).toHaveLength(31);
+    expect(c.EVENT_TYPES).toHaveLength(39);
     const phoneEvents = c.EVENT_TYPES.filter((t) =>
       Object.keys((c.EVENT_PAYLOADS[t] as z.ZodObject).shape).some((k) => /phone/i.test(k)),
     );
     expect(phoneEvents).toEqual(['core.user.phone_verified']);
+  });
+  it('workforce time-off and swap events carry ids, people and times, never a reason (T1604)', () => {
+    const timeOff = {
+      timeOffId: id,
+      restaurantId: id,
+      staffId: id,
+      userId: id,
+      startAt: T0,
+      endAt: T1,
+      status: 'PENDING',
+    };
+    expect(c.parseEvent(envelope('workforce.time_off.requested', timeOff)).data).toEqual(timeOff);
+    // Stripped, not stored: a reason in a payload never reaches the outbox.
+    expect(c.parseEvent(envelope('workforce.time_off.requested', { ...timeOff, reason: 'cita' })).data).not.toHaveProperty('reason');
+    expect(() => c.parseEvent(envelope('workforce.time_off.approved', { ...timeOff, status: 'MAYBE' }))).toThrow();
+    const swap = {
+      swapId: id,
+      restaurantId: id,
+      shiftId: id,
+      fromStaffId: id,
+      fromUserId: null,
+      toStaffId: id,
+      toUserId: id,
+      shiftStartAt: T0,
+      shiftEndAt: T1,
+      status: 'DENIED',
+    };
+    expect(c.parseEvent(envelope('workforce.swap.rejected', swap)).data).toEqual(swap);
   });
   it('calendar.availability.updated: ownWindows is optional and additive (T1400)', () => {
     const base = { userId: id, sharedWith: [], windows: [{ startAt: T0, endAt: T1 }] };

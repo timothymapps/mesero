@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { imageUrlListOut, MAX_PLACE_PHOTOS } from './image-url';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
-import { Engagement, GrantReason, OfferKind, PositionCode, Role, ShiftStatus, TipPolicy } from './enums';
+import { Engagement, GrantReason, OfferKind, PositionCode, RequestStatus, Role, ShiftStatus, TipPolicy } from './enums';
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
 export const EventEnvelope = z.object({
@@ -65,6 +65,36 @@ const Shift = z.object({
   /** T1504, additive: on a cancel, the status before it (a cancelled draft was never announced to anyone). */
   previousStatus: ShiftStatus.optional(),
 });
+/**
+ * T1604: a time-off request (one row, one aggregate). `userId` is the requester (null only if their staff row is
+ * missing). The reason is deliberately absent: no event carries it. `status` is the status after the change; a
+ * request moves PENDING → one final state, so aggregateVersion is 1 on requested and 2 after it.
+ */
+const TimeOffRequestEvent = z.object({
+  timeOffId: Id,
+  restaurantId: Id,
+  staffId: Id,
+  userId: Id.nullable(),
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+  status: RequestStatus,
+});
+/**
+ * T1604: a shift swap request. `fromUserId` asked, `toUserId` is the colleague offered the shift. The shift times
+ * are included so the people told can name the shift. Same versioning as time off (1 requested, 2 decided).
+ */
+const SwapRequestEvent = z.object({
+  swapId: Id,
+  restaurantId: Id,
+  shiftId: Id,
+  fromStaffId: Id,
+  fromUserId: Id.nullable(),
+  toStaffId: Id,
+  toUserId: Id.nullable(),
+  shiftStartAt: IsoDateTime,
+  shiftEndAt: IsoDateTime,
+  status: RequestStatus,
+});
 const Occupancy = z.object({ userId: Id, range: TimeRange, reservationId: Id.nullable() });
 const Posting = z.object({
   postingId: Id,
@@ -111,6 +141,14 @@ export const EVENT_PAYLOADS = {
   'workforce.shift.assigned': Shift,
   'workforce.shift.changed': Shift,
   'workforce.shift.cancelled': Shift,
+  'workforce.time_off.requested': TimeOffRequestEvent,
+  'workforce.time_off.approved': TimeOffRequestEvent,
+  'workforce.time_off.rejected': TimeOffRequestEvent,
+  'workforce.time_off.cancelled': TimeOffRequestEvent,
+  'workforce.swap.requested': SwapRequestEvent,
+  'workforce.swap.approved': SwapRequestEvent,
+  'workforce.swap.rejected': SwapRequestEvent,
+  'workforce.swap.cancelled': SwapRequestEvent,
   /**
    * Full availability state of one worker. `windows` is what the restaurants in `sharedWith` may see.
    * `ownWindows` (T1400, optional: older producers omit it) is the worker's own stated windows whether or not any

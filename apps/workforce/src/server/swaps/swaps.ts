@@ -6,6 +6,36 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { parseInput, WorkforceError } from '../shifts/errors';
 import { reassignShift, workforceTx, type Actor, type Result, type ShiftDeps, type WorkforceTx } from '../shifts/service';
 import { findActiveRequester, requireActiveRequester } from '../staff/requester';
+import { emitRequestEvent, type RequestEvent, type SwapEventType } from '../requests/events';
+
+interface SwapPeople {
+  fromUserId: string | null;
+  toUserId: string | null;
+  shiftStartAt: string;
+  shiftEndAt: string;
+}
+
+/** T1604: the swap's outbox event. Names the people and shift only; no reason, no phone. */
+function swapEvent(row: Row, type: SwapEventType, version: number, people: SwapPeople): RequestEvent<SwapEventType> {
+  return {
+    type,
+    aggregateId: row.id,
+    aggregateVersion: version,
+    tenantId: row.restaurantId,
+    data: {
+      swapId: row.id,
+      restaurantId: row.restaurantId,
+      shiftId: row.shiftId,
+      fromStaffId: row.fromStaffId,
+      fromUserId: people.fromUserId,
+      toStaffId: row.toStaffId,
+      toUserId: people.toUserId,
+      shiftStartAt: people.shiftStartAt,
+      shiftEndAt: people.shiftEndAt,
+      status: row.status,
+    },
+  };
+}
 
 type Row = {
   id: string;
@@ -51,12 +81,12 @@ export async function createSwap(
     if (toStaffId === requester.membershipId) throw new WorkforceError('UNPROCESSABLE', 'cannot swap with yourself');
     const target = await tx.staffRef.findFirst({
       where: { membershipId: toStaffId, restaurantId: tenant, status: 'ACTIVE' },
-      select: { membershipId: true },
+      select: { membershipId: true, userId: true },
     });
     if (!target) throw new WorkforceError('UNPROCESSABLE', 'target is not active staff in this restaurant');
     const pending = await tx.swapRequest.count({ where: { shiftId: body.shiftId, status: 'PENDING' } });
     if (pending > 0) throw new WorkforceError('CONFLICT', 'this shift already has a pending swap');
-    return tx.swapRequest.create({
+    const created = await tx.swapRequest.create({
       data: {
         restaurantId: tenant,
         shiftId: body.shiftId,
@@ -65,6 +95,16 @@ export async function createSwap(
         status: 'PENDING',
       },
     });
+    await emitRequestEvent(
+      tx,
+      swapEvent(created, 'workforce.swap.requested', 1, {
+        fromUserId: requester.userId,
+        toUserId: target.userId,
+        shiftStartAt: shift.startAt.toISOString(),
+        shiftEndAt: shift.endAt.toISOString(),
+      }),
+    );
+    return created;
   });
   return { status: 201, body: toDto(row) };
 }
@@ -104,22 +144,49 @@ export async function decideSwap(
   const from = await prisma.staffRef.findUnique({ where: { membershipId: swap.fromStaffId } });
   if (from?.userId === actor.userId) throw new WorkforceError('FORBIDDEN', 'you cannot decide your own swap');
 
+  const fromUserId = from?.userId ?? null;
   if (body.decision === 'DENIED') {
-    const { count } = await prisma.swapRequest.updateMany({
-      where: { id, restaurantId: tenant, status: 'PENDING' },
-      data: { status: 'DENIED', decidedBy: actor.userId, decidedAt: new Date() },
+    await workforceTx(prisma, async (tx) => {
+      const { count } = await tx.swapRequest.updateMany({
+        where: { id, restaurantId: tenant, status: 'PENDING' },
+        data: { status: 'DENIED', decidedBy: actor.userId, decidedAt: new Date() },
+      });
+      if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
+      const after = await tx.swapRequest.findUniqueOrThrow({ where: { id } });
+      const to = await tx.staffRef.findUnique({ where: { membershipId: after.toStaffId }, select: { userId: true } });
+      const shift = await tx.shift.findUniqueOrThrow({ where: { id: after.shiftId } });
+      await emitRequestEvent(
+        tx,
+        swapEvent(after, 'workforce.swap.rejected', 2, {
+          fromUserId,
+          toUserId: to?.userId ?? null,
+          shiftStartAt: shift.startAt.toISOString(),
+          shiftEndAt: shift.endAt.toISOString(),
+        }),
+      );
     });
-    if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
   } else {
     await reassignShift(deps, actor, swap.shiftId, {
       expectedFromStaffId: swap.fromStaffId,
       toStaffId: swap.toStaffId,
-      within: async (tx) => {
+      // The approval and its event commit with the shift move (same transaction). `dto` is the shift after the move,
+      // so its userId is the colleague who now holds it.
+      within: async (tx, dto) => {
         const { count } = await tx.swapRequest.updateMany({
           where: { id, status: 'PENDING' },
           data: { status: 'APPROVED', decidedBy: actor.userId, decidedAt: new Date() },
         });
         if (count === 0) throw new WorkforceError('CONFLICT', 'swap already decided');
+        const after = await tx.swapRequest.findUniqueOrThrow({ where: { id } });
+        await emitRequestEvent(
+          tx,
+          swapEvent(after, 'workforce.swap.approved', 2, {
+            fromUserId,
+            toUserId: dto.userId,
+            shiftStartAt: dto.startAt,
+            shiftEndAt: dto.endAt,
+          }),
+        );
       },
       onRevert: async (tx) => {
         await tx.swapRequest.updateMany({
@@ -141,10 +208,25 @@ export async function cancelSwap(prisma: PrismaClient, actor: Actor, id: string)
   const swap = await prisma.swapRequest.findUnique({ where: { id } });
   if (!swap || swap.restaurantId !== tenant || !me || swap.fromStaffId !== me.membershipId) throw new WorkforceError('NOT_FOUND');
   if (swap.status === 'CANCELLED') return { status: 200, body: toDto(swap) };
-  const { count } = await prisma.swapRequest.updateMany({
-    where: { id, restaurantId: tenant, fromStaffId: me.membershipId, status: 'PENDING' },
-    data: { status: 'CANCELLED' },
+  const updated = await workforceTx(prisma, async (tx) => {
+    const { count } = await tx.swapRequest.updateMany({
+      where: { id, restaurantId: tenant, fromStaffId: me.membershipId, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
+    const after = await tx.swapRequest.findUniqueOrThrow({ where: { id } });
+    const to = await tx.staffRef.findUnique({ where: { membershipId: after.toStaffId }, select: { userId: true } });
+    const shift = await tx.shift.findUniqueOrThrow({ where: { id: after.shiftId } });
+    await emitRequestEvent(
+      tx,
+      swapEvent(after, 'workforce.swap.cancelled', 2, {
+        fromUserId: me.userId,
+        toUserId: to?.userId ?? null,
+        shiftStartAt: shift.startAt.toISOString(),
+        shiftEndAt: shift.endAt.toISOString(),
+      }),
+    );
+    return after;
   });
-  if (count === 0) throw new WorkforceError('CONFLICT', 'swap is no longer pending');
-  return { status: 200, body: toDto(await prisma.swapRequest.findUniqueOrThrow({ where: { id } })) };
+  return { status: 200, body: toDto(updated) };
 }

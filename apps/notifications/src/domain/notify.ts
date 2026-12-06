@@ -124,12 +124,28 @@ export async function handleEvent(deps: NotifyDeps, event: EventEnvelope): Promi
   });
 }
 
-/** The restaurant's active owners, read only for `payments.charge.failed` (the one event that goes to owners). */
+/**
+ * The restaurant's active owners, read only for the events that go to owners: `payments.charge.failed` and,
+ * T1604, time-off and swap requests (the owner read model is the only owner/manager list Notifications keeps).
+ */
+const OWNER_EVENTS: ReadonlySet<string> = new Set([
+  'payments.charge.failed',
+  'workforce.time_off.requested',
+  'workforce.swap.requested',
+]);
+
 async function ownersOf(deps: NotifyDeps, event: EventEnvelope): Promise<string[]> {
-  if (event.type !== 'payments.charge.failed') return [];
-  const { restaurantId } = EVENT_PAYLOADS['payments.charge.failed'].parse(event.data);
+  if (!OWNER_EVENTS.has(event.type)) return [];
+  const { restaurantId } = parseRestaurantOf(event);
   const rows = await deps.prisma.restaurantOwner.findMany({ where: { restaurantId, active: true }, select: { userId: true } });
   return [...new Set(rows.map((r) => r.userId))];
+}
+
+/** The restaurant an owner-facing event is about (each payload validated against its contract). */
+function parseRestaurantOf(event: EventEnvelope): { restaurantId: string } {
+  if (event.type === 'payments.charge.failed') return EVENT_PAYLOADS['payments.charge.failed'].parse(event.data);
+  if (event.type === 'workforce.swap.requested') return EVENT_PAYLOADS['workforce.swap.requested'].parse(event.data);
+  return EVENT_PAYLOADS['workforce.time_off.requested'].parse(event.data);
 }
 
 interface Choice {
