@@ -25,6 +25,16 @@ export interface SchedulerShift {
   meta?: Record<string, unknown>;
 }
 
+/**
+ * Availability cue for one person on one day (T1600 week grid; T1604 hourly view and agenda, added as optional props
+ * only). `available` shades the day; `text` (e.g. "Disponible 4:00–12:00 a. m.") is always shown in the view, so the
+ * shading is never the only signal.
+ */
+export interface SchedulerCellNote {
+  available: boolean;
+  text: string;
+}
+
 export interface SchedulerProps {
   /** Restaurant IANA zone, e.g. "America/Puerto_Rico". All layout uses this zone, never the browser's. */
   timezone: string;
@@ -49,4 +59,12 @@ export interface SchedulerProps {
   /** Host-supplied header values (acceptance item 7): totals per day (YYYY-MM-DD) and per resource. */
   dayTotals?: Record<string, string>;
   resourceTotals?: Record<string, string>;
+  /**
+   * Availability cues (T1604, optional, additive): resource id → day (YYYY-MM-DD) → cue. The hourly view shades the
+   * day column of that person's row and prints the text; the agenda marks that person's cards and lists the people
+   * available each day. Days or people without a note are not shaded.
+   */
+  cellNotes?: Readonly<Record<string, Readonly<Record<string, SchedulerCellNote>>>>;
+  /** A short line under a person's name (T1604, optional), e.g. "Sin disponibilidad compartida". */
+  rowNotes?: Readonly<Record<string, string>>;
 }

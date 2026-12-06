@@ -50,6 +50,8 @@ export type SchedulerStrings = typeof ES_PR;
 // Agenda view (below 768 px). Kept apart from ES_PR so the grid's dictionary is unchanged.
 export const AGENDA_STRINGS = {
   noShifts: 'Sin turnos',
+  // T1604: who is available that day (from the host's availability cues).
+  availability: 'Disponibles',
   timeRange: (from: string, to: string) => `${from}–${to}`,
   dayHeading: (weekday: string, day: number) => `${weekday} ${day}`,
 } as const;

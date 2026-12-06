@@ -613,6 +613,8 @@ export function ScheduleBoard({
             dayTotals={totalsByDay}
             statusOf={statusOf}
             selectedId={selectedId}
+            cellNotes={notes}
+            rowNotes={rowNotes}
             onCreate={handleCreate}
             onMove={handleMove}
             onResize={handleResize}
@@ -650,6 +652,8 @@ export function ScheduleBoard({
             busy={busy}
             dayTotals={totalsByDay}
             resourceTotals={totalsByPerson}
+            cellNotes={notes}
+            rowNotes={rowNotes}
             onCreate={handleCreate}
             onMove={handleMove}
             onResize={handleResize}

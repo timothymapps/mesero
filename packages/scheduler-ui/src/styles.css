@@ -101,6 +101,16 @@
 .msu-agenda-label { font-weight: 600; }
 .msu-agenda-who { flex: 1 1 auto; min-width: 0; }
 .msu-agenda-reason { flex-basis: 100%; font-size: 12px; }
+/* T1604: availability in the agenda. The shaded card is marked by its text line, never by colour alone. */
+.msu-agenda-note { flex-basis: 100%; font-size: 12px; font-style: italic; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-agenda-item.msu-agenda-avail { border-style: dashed; background: rgb(var(--status-confirmed, 231 244 236) / .55); }
+.msu-agenda-avail-list { margin: 0 .5rem .375rem; font-size: 13px; }
+.msu-agenda-avail-list ul { margin: 0; padding: 0 0 0 1rem; }
+.msu-agenda-avail-title { margin: .25rem 0 0; font-weight: 600; }
+.msu-avail { position: absolute; top: 0; bottom: 0; z-index: 0; box-sizing: border-box; overflow: hidden; pointer-events: none; border-left: 1px dashed rgb(var(--border, 229 217 202)); }
+.msu-avail.msu-avail-on { background: rgb(var(--status-confirmed, 231 244 236) / .55); box-shadow: inset 3px 0 0 rgb(var(--status-confirmed-foreground, 33 96 68) / .45); }
+.msu-avail-note { display: block; padding: .125rem .25rem; font-size: 11px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--muted-foreground, 82 94 112)); }
+.msu-rownote { display: block; font-size: 12px; font-style: italic; font-weight: 400; color: rgb(var(--muted-foreground, 82 94 112)); }
 .msu-agenda .msu-tone-cancelled .msu-agenda-label, .msu-agenda .msu-wcard-cancelled .msu-agenda-time { text-decoration: line-through; }
 @media print {
   .msu-agenda { font-size: 11px; color: #000; background: #fff; }
