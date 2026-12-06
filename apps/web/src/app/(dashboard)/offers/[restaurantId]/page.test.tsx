@@ -80,7 +80,7 @@ describe('offers page ?shift= (T1505)', () => {
     await renderPage(S);
     expect(wf.getShift).toHaveBeenCalledWith(expect.objectContaining({ restaurantId: R }), S);
     expect(screen.getByRole('heading', { name: esPR.gigFromShift.title })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: esPR.gigFromShift.title })).getByText('Ayudante de mesero')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: esPR.gigFromShift.title })).getByText('Ayudante de mesa')).toBeInTheDocument();
     const form = within(screen.getByRole('region', { name: esPR.gigFromShift.title }));
     expect(form.getByRole('textbox', { name: /Tarifa por hora/ })).toHaveValue('15.00');
   });
