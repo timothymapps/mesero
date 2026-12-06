@@ -3,9 +3,11 @@
 // Photo carousel for "Ver detalles" and the public restaurant page (T1702): swipe, arrows, dots and ←/→, with alt text
 // on every photo and a polite live region that says "Foto 2 de 3". Its gestures stay inside it: the root carries
 // `data-swipe-ignore` (ProfileSheet does not treat a photo swipe as a list swipe) and arrow keys stop here.
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { esPR } from '@mesero/ui/i18n';
+import { ArchFrame } from 'components/brand/ArchFrame';
+import { HibiscusTile } from 'components/brand/HibiscusTile';
 import { cn } from 'lib/utils';
 import { Avatar } from './Avatar';
 import { useSwipe } from './swipe';
@@ -13,6 +15,27 @@ import { useSwipe } from './swipe';
 export type CarouselPhoto = { src: string; alt: string };
 
 const C = esPR.common.details.carousel;
+
+// T1808: every carousel (photos, initials fallback) sits in the brand frame, so every card looks alike. The arch is
+// `sm` on mobile and `md` from the sm breakpoint up, where the sheet becomes a dialog. The hibiscus overlaps the frame's
+// bottom-left corner from outside the clipping box: it is pointer-events-none and sits clear of the arrows and dots.
+const FRAME_ARCH = 'sm:rounded-tl-[4rem]';
+
+function CarouselFrame({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn('relative w-full', className)}>
+      <ArchFrame size="sm" className={cn('w-full', FRAME_ARCH)}>
+        {children}
+      </ArchFrame>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-2 -left-2 h-14 w-14 drop-shadow-sm sm:-bottom-3 sm:-left-3 sm:h-[4.5rem] sm:w-[4.5rem]"
+      >
+        <HibiscusTile className="h-full w-full" />
+      </div>
+    </div>
+  );
+}
 
 type PhotoCarouselProps = {
   photos: readonly CarouselPhoto[];
@@ -32,9 +55,11 @@ export function PhotoCarousel({ photos, name, fallbackShape = 'circle', classNam
 
   if (total === 0) {
     return (
-      <div className={cn('flex aspect-[4/3] w-full items-center justify-center rounded-panel bg-muted', className)}>
-        <Avatar src={null} name={name} size={96} shape={fallbackShape} />
-      </div>
+      <CarouselFrame className={className}>
+        <div className="flex aspect-[4/3] w-full items-center justify-center">
+          <Avatar src={null} name={name} size={96} shape={fallbackShape} />
+        </div>
+      </CarouselFrame>
     );
   }
 
@@ -49,84 +74,96 @@ export function PhotoCarousel({ photos, name, fallbackShape = 'circle', classNam
   const multiple = total > 1;
   const status = C.status.replace('{index}', String(current + 1)).replace('{total}', String(total));
 
+  // Focus rings are inset: the frame clips anything drawn outside its edge, so an outline there would be cut off.
+  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+
   return (
-    <section
-      data-swipe-ignore=""
-      aria-roledescription={C.roleDescription}
-      aria-label={C.label.replace('{name}', name)}
-      tabIndex={multiple ? 0 : undefined}
-      onKeyDown={multiple ? onKeyDown : undefined}
-      className={cn('relative w-full select-none overflow-hidden rounded-panel bg-muted', className)}
-      style={{ touchAction: 'pan-y' }}
-      {...(multiple ? swipe : {})}
-    >
-      <ul
-        className="flex aspect-[4/3] w-full transition-motion-transform motion-reduce:transition-none"
-        style={{ transform: `translateX(-${current * 100}%)` }}
+    <CarouselFrame className={className}>
+      <section
+        data-swipe-ignore=""
+        aria-roledescription={C.roleDescription}
+        aria-label={C.label.replace('{name}', name)}
+        tabIndex={multiple ? 0 : undefined}
+        onKeyDown={multiple ? onKeyDown : undefined}
+        className={cn('relative w-full select-none', multiple && focusRing)}
+        style={{ touchAction: 'pan-y' }}
+        {...(multiple ? swipe : {})}
       >
-        {photos.map((photo, i) => (
-          <li
-            key={`${photo.src}-${i}`}
-            className="h-full w-full shrink-0"
-            aria-roledescription={C.slideRoleDescription}
-            aria-hidden={i === current ? undefined : true}
-          >
-            {/* Upload route or allow-listed host: next.config has no image remotePatterns, so a plain img is used. */}
-            <img
-              src={photo.src}
-              alt={photo.alt}
-              draggable={false}
-              loading={i === 0 ? 'eager' : 'lazy'}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
-          </li>
-        ))}
-      </ul>
+        <ul
+          className="flex aspect-[4/3] w-full transition-motion-transform motion-reduce:transition-none"
+          style={{ transform: `translateX(-${current * 100}%)` }}
+        >
+          {photos.map((photo, i) => (
+            <li
+              key={`${photo.src}-${i}`}
+              className="h-full w-full shrink-0"
+              aria-roledescription={C.slideRoleDescription}
+              aria-hidden={i === current ? undefined : true}
+            >
+              {/* Upload route or allow-listed host: next.config has no image remotePatterns, so a plain img is used. */}
+              <img
+                src={photo.src}
+                alt={photo.alt}
+                draggable={false}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </li>
+          ))}
+        </ul>
 
-      {multiple ? (
-        <>
-          <button
-            type="button"
-            onClick={() => go(current - 1)}
-            disabled={current === 0}
-            className="absolute left-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 text-ink shadow-soft disabled:opacity-40"
-          >
-            <ChevronLeft className="size-5" aria-hidden />
-            <span className="sr-only">{C.previous}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => go(current + 1)}
-            disabled={current === total - 1}
-            className="absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 text-ink shadow-soft disabled:opacity-40"
-          >
-            <ChevronRight className="size-5" aria-hidden />
-            <span className="sr-only">{C.next}</span>
-          </button>
-          <div className="absolute inset-x-0 bottom-1 flex justify-center gap-1">
-            {photos.map((photo, i) => (
-              <button
-                key={`dot-${photo.src}-${i}`}
-                type="button"
-                onClick={() => go(i)}
-                aria-current={i === current ? 'true' : undefined}
-                className="inline-flex size-8 items-center justify-center"
-              >
-                <span
-                  aria-hidden
-                  className={cn('block size-2.5 rounded-full ring-1 ring-ink/40', i === current ? 'bg-ink' : 'bg-card/90')}
-                />
-                <span className="sr-only">{C.goTo.replace('{n}', String(i + 1))}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
+        {multiple ? (
+          <>
+            <button
+              type="button"
+              onClick={() => go(current - 1)}
+              disabled={current === 0}
+              className={cn(
+                'absolute left-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 text-ink shadow-soft disabled:opacity-40',
+                focusRing,
+              )}
+            >
+              <ChevronLeft className="size-5" aria-hidden />
+              <span className="sr-only">{C.previous}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => go(current + 1)}
+              disabled={current === total - 1}
+              className={cn(
+                'absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 text-ink shadow-soft disabled:opacity-40',
+                focusRing,
+              )}
+            >
+              <ChevronRight className="size-5" aria-hidden />
+              <span className="sr-only">{C.next}</span>
+            </button>
+            {/* Starts clear of the hibiscus (ends at 48 px on mobile, 60 px from sm), so the tile never covers a dot. */}
+            <div className="absolute bottom-1 left-14 right-2 flex justify-center gap-1 sm:left-16">
+              {photos.map((photo, i) => (
+                <button
+                  key={`dot-${photo.src}-${i}`}
+                  type="button"
+                  onClick={() => go(i)}
+                  aria-current={i === current ? 'true' : undefined}
+                  className={cn('inline-flex size-8 items-center justify-center rounded-full', focusRing)}
+                >
+                  <span
+                    aria-hidden
+                    className={cn('block size-2.5 rounded-full ring-1 ring-ink/40', i === current ? 'bg-ink' : 'bg-card/90')}
+                  />
+                  <span className="sr-only">{C.goTo.replace('{n}', String(i + 1))}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
 
-      <p aria-live="polite" aria-atomic="true" className="sr-only">
-        {status}
-      </p>
-    </section>
+        <p aria-live="polite" aria-atomic="true" className="sr-only">
+          {status}
+        </p>
+      </section>
+    </CarouselFrame>
   );
 }
