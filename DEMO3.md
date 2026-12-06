@@ -12,6 +12,19 @@ Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (
 la app hace hoy. Graba el **lunes o el martes**: así "Copiar semana anterior" no omite días y las cifras de §2 B1,
 B4, B5, C2 y D salen como están escritas (§1). Todo lo que pide la Parte 2 también está construido (M17: T1700–T1705).
 
+**Pulido visual (M18, T1807–T1814).** No hay pasos nuevos: se ve solo al navegar. Lo que sale en cámara:
+- El **hibisco** junto a "MeseroPR" en la barra lateral y en la barra del teléfono (todas las páginas con sesión).
+- Las **fotos de "Ver detalles"** con el arco arriba a la izquierda, como el hero de la portada, y el hibisco en la
+  esquina de abajo; también en las iniciales de quien no tiene fotos (§3 C, D).
+- **Transiciones:** las páginas se funden al cambiar (la barra lateral no se mueve); la hoja "Ver detalles" sube en el
+  teléfono y crece en la computadora; Siguiente / Anterior o deslizar mueven la tarjeta hacia ese lado.
+- Botones que se hunden al tocarlos, tarjetas que se levantan un poco al pasar el ratón, la barra del menú en la
+  página actual y esqueletos de carga con la forma de la página.
+- **Horario:** al cambiar de semana la tabla se desliza hacia ese lado; un turno movido se desliza a su nuevo lugar;
+  los avisos de disponibilidad y conflicto aparecen suavemente (§2 B, D, E).
+- *Antes de grabar:* si Windows tiene apagados los **efectos de animación** (Configuración → Accesibilidad → Efectos
+  visuales), la app respeta esa opción y no anima nada; enciéndelos para que se vea el movimiento.
+
 ---
 
 ## 1. Antes de grabar
@@ -297,7 +310,8 @@ Sofía empieza con dos tipos de cocina y su foto principal, sin fotos adicionale
 3. ⬜ Carmen abre las solicitudes del anuncio y toca **Ver detalles** en la primera: el carrusel de fotos (deslizar,
    flechas, puntos; "Foto 2 de 3"), todas sus etiquetas de cocina y **Sobre mí** (T1705: "Mesera y bartender. Rápida
    en servicio de barra los fines de semana." si es Ana; el de Sofía, el que guardó en B3, sin teléfono).
-4. ⬜ **Siguiente** y **Anterior** recorren las solicitudes, y la URL guarda la abierta (`?detalle=<id>`). Deslizar
+4. ⬜ **Siguiente** y **Anterior** recorren las solicitudes (la tarjeta se desliza hacia ese lado), y la URL guarda la
+   abierta (`?detalle=<id>`). Deslizar
    solo navega; nada se decide deslizando.
 5. ⬜ Decide con los botones: **Aceptar** en una solicitud. Esc cierra la hoja y vuelve a la misma posición.
 6. ⬜ **Equipo** (`/team/<id>`) → **Ver detalles** en Ana: su perfil de trabajadora (fotos, puestos, cocinas, Sobre mí)
@@ -307,7 +321,8 @@ Sofía empieza con dos tipos de cocina y su foto principal, sin fotos adicionale
 
 ### D. Trabajador: "Ver detalles" de un gig, las fotos y el menú
 1. ⬜ Ana, con sesión, en `/gigs`: el gig de La Placita de Carmen → **Ver detalles**. Desliza el carrusel "Fotos del
-   lugar" (dos fotos), o usa las flechas y los puntos.
+   lugar" (dos fotos), o usa las flechas y los puntos. *Qué mirar:* el marco con el arco arriba a la izquierda y el
+   hibisco en la esquina (M18).
 2. ⬜ **Ver menú** abre la foto del menú a tamaño completo. **Acercar** / **Alejar** (dos dedos en el teléfono).
 3. ⬜ De vuelta en la hoja: la política de propinas y la **descripción del restaurante** (T1705; antes solo salía en
    `/r/<slug>`). También sin sesión: la descripción es pública, las fotos no.
