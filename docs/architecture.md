@@ -216,7 +216,8 @@ service's README.
 Time-off and swap requests (T1604) emit `workforce.time_off.{requested,approved,rejected,cancelled}` and
 `workforce.swap.{requested,approved,rejected,cancelled}`, one event per transition, in the same transaction as the
 change. Only Notifications consumes them. Their payloads carry ids, people and shift or request times, never the
-time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled.
+time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled. Exception (T1607):
+`workforce.swap.approved` is written in its own transaction after the reassign saga's Calendar commit succeeds.
 
 ## Calendar holds for draft shifts (T1604 decision)
 
@@ -245,12 +246,21 @@ Problems found, reported and not changed (each needs a decision):
    The conflict event carries no shift id or status, so Notifications cannot tell. Fix: add an optional `status`
    (or `shiftId`) to `calendar.occupancy.conflict`, or skip the emit for drafts in Calendar. Pinned by the test
    "a draft overlapping another restaurant shift still emits calendar.occupancy.conflict".
-2. **A reverted swap approval leaves its event.** `reassignShift` commits the shift move and the swap's
-   `workforce.swap.approved` event in one transaction. If the Calendar commit then fails, the saga reverts the
-   shift and the swap to PENDING, but the approved event is already in the outbox and Notifications would tell the
-   requester that the change was approved. The revert is rare (Calendar unavailable after reserve). Fix options:
-   publish the swap decision events only after the saga succeeds, or make Notifications check the swap's current
-   status. Not changed here.
+2. **A reverted swap approval leaves its event.** Resolved in T1607. The approve path now writes
+   `workforce.swap.approved` only after the saga succeeded: the shift move transaction marks the swap APPROVED with
+   `decided_at` still empty (a claim that blocks a second decision or a cancel), and a second transaction, run by
+   `reassignShift`'s `afterCommit` hook only once the Calendar commit returned, sets `decided_at` and enqueues the
+   approved event together. If the commit fails, the revert puts the swap back to PENDING and no decision event exists,
+   so the requester hears nothing until a later decision (still version 2). Pinned by
+   `apps/workforce/src/server/requests/requests.test.ts` ("T1607: …"). Residual: a crash between the Calendar commit
+   and that second transaction leaves the swap APPROVED with an empty `decided_at` and no announcement (a missed
+   message, never a false one).
+
+   The shift events of the same saga are not changed. On a revert, the colleague has already been queued
+   `workforce.shift.assigned` ("Tienes un turno nuevo") and the requester then gets `workforce.shift.changed` ("Tu
+   turno cambió"). Deferring those events is not safe: Calendar rebuilds occupancy from them if the reservation
+   commit is lost, and the same revert path serves create, update, assign and gig booking. Needs a decision (for
+   example a `previousUserId` on the revert's `.changed` so Notifications can tell the colleague the shift is gone).
 
 ## Data ownership
 

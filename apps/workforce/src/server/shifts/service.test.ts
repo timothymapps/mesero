@@ -431,15 +431,21 @@ run('shift service (real Postgres)', () => {
     const s = await open('2027-03-01T14:00:00Z', '2027-03-01T22:00:00Z', { staffId: ANA.staffId });
     const oldBlocks = [...calendar.blocks.keys()];
     let seen = 0;
+    let committedWhenFinalized: string[] = [];
     const dto = await reassignShift(deps, OWNER, s.id, {
       expectedFromStaffId: ANA.staffId,
       toStaffId: BEN.staffId,
       within: async (tx) => {
         seen = await tx.outboxEvent.count({ where: { aggregateId: s.id } });
       },
+      // T1607: runs only after Calendar confirmed the new person's time.
+      afterCommit: async (_tx, moved) => {
+        committedWhenFinalized = calendar.committedFor(moved.id).map((b) => b.userId);
+      },
     });
     expect(dto).toMatchObject({ staffId: BEN.staffId, userId: BEN.userId, version: 2 });
     expect(seen).toBe(2); // the create event + this .assigned, visible inside the same transaction
+    expect(committedWhenFinalized).toContain(BEN.userId);
     expect(calendar.committedFor(s.id)).toHaveLength(1);
     for (const id of oldBlocks) expect(calendar.blocks.has(id)).toBe(false);
     expect((await events('workforce.shift.assigned')).map((e) => e.payload.staffId)).toEqual([ANA.staffId, BEN.staffId]);
@@ -454,11 +460,12 @@ run('shift service (real Postgres)', () => {
     expect((await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } })).staffId).toBe(ANA.staffId);
   });
 
-  it('reassign: Calendar commit fails twice → previous person restored, onRevert runs, UNAVAILABLE', async () => {
+  it('reassign: Calendar commit fails twice → previous person restored, onRevert runs, afterCommit does not, UNAVAILABLE', async () => {
     const s = await open('2027-03-03T14:00:00Z', '2027-03-03T22:00:00Z', { staffId: ANA.staffId });
     const before = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
     calendar.failNextCommit = 2;
     let reverted = false;
+    let finalized = false;
     const err = await code(
       reassignShift(deps, OWNER, s.id, {
         expectedFromStaffId: ANA.staffId,
@@ -466,10 +473,14 @@ run('shift service (real Postgres)', () => {
         onRevert: async () => {
           reverted = true;
         },
+        afterCommit: async () => {
+          finalized = true;
+        },
       }),
     );
     expect(err).toBe('UNAVAILABLE');
     expect(reverted).toBe(true);
+    expect(finalized).toBe(false); // T1607: nothing that announces the move runs on a rollback
     const after = await t.prisma.shift.findUniqueOrThrow({ where: { id: s.id } });
     expect(after).toMatchObject({ staffId: ANA.staffId, reservationId: before.reservationId, version: 3 });
     expect(calendar.blocks.has(before.reservationId!)).toBe(true); // ANA keeps her time

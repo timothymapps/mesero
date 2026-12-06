@@ -581,9 +581,11 @@ export async function bookGigShift(
 /**
  * Moves a staffed shift from its current person to another ACTIVE staff member in one step (used by an
  * approved swap; not exposed as its own route). Saga as assign: reserve the new person's time → local update
- * (+ `within`, e.g. marking the swap APPROVED, in the SAME transaction) → commit → release the old person's
- * reservation. If the commit fails, the previous person is restored (with `onRevert` in that transaction) and
- * UNAVAILABLE is thrown. `expectedFromStaffId` guards against the shift having changed hands since the request.
+ * (+ `within`, e.g. claiming the swap as APPROVED, in the SAME transaction) → commit → `afterCommit` (its own
+ * transaction, only once Calendar confirmed) → release the old person's reservation. If the commit fails, the
+ * previous person is restored (with `onRevert` in that transaction) and UNAVAILABLE is thrown; `afterCommit` never
+ * runs. Events that announce the outcome to people (T1607: `workforce.swap.approved`) belong in `afterCommit`, so a
+ * rolled-back move is never announced. `expectedFromStaffId` guards against the shift having changed hands.
  */
 export async function reassignShift(
   deps: ShiftDeps,
@@ -594,6 +596,7 @@ export async function reassignShift(
     toStaffId: string;
     within?: (tx: Tx, dto: ShiftDto) => Promise<void>;
     onRevert?: (tx: Tx) => Promise<void>;
+    afterCommit?: (tx: Tx, dto: ShiftDto) => Promise<void>;
   },
 ): Promise<ShiftDto> {
   const before = await loadShift(deps.prisma, actor, shiftId);
@@ -639,7 +642,14 @@ export async function reassignShift(
     }
     throw new WorkforceError('UNAVAILABLE', 'calendar unavailable; change reverted');
   }
-  await safeRelease(deps, before.reservationId);
+  try {
+    if (args.afterCommit) {
+      const afterCommit = args.afterCommit;
+      await inTx(deps.prisma, (tx) => afterCommit(tx, moved.dto));
+    }
+  } finally {
+    await safeRelease(deps, before.reservationId);
+  }
   return moved.dto;
 }
 
