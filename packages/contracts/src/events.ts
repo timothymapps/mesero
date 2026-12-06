@@ -52,6 +52,11 @@ const Shift = z.object({
   endAt: IsoDateTime,
   positionId: Id,
   version: Version,
+  /**
+   * T1504, additive: on an unassign `userId` is already empty, so this is the person who was removed. Absent in
+   * events emitted before T1504 (no one is named as removed).
+   */
+  previousUserId: Id.nullable().optional(),
 });
 const Occupancy = z.object({ userId: Id, range: TimeRange, reservationId: Id.nullable() });
 const Posting = z.object({

@@ -130,10 +130,20 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
     }
     case 'workforce.shift.changed': {
       const s = parse(event.type, event.data);
-      return one(s.userId, {
-        template: 'shift.changed',
-        title: 'Tu turno cambió',
-        body: `Nuevo horario: ${whenOf(s.startAt)}.`,
+      if (s.userId) {
+        return one(s.userId, {
+          template: 'shift.changed',
+          title: 'Tu turno cambió',
+          body: `Nuevo horario: ${whenOf(s.startAt)}.`,
+          url: '/me/shifts',
+          urgent: true,
+        });
+      }
+      // Unassigned (T1504): the event's userId is empty, so the person removed is named as previousUserId.
+      return one(s.previousUserId, {
+        template: 'shift.unassigned',
+        title: 'Ya no estás asignado a un turno',
+        body: `Ya no estás asignado al turno del ${whenOf(s.startAt)}.`,
         url: '/me/shifts',
         urgent: true,
       });

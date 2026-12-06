@@ -149,7 +149,11 @@ export async function toDto(db: PrismaClient | Tx, s: ShiftRow): Promise<ShiftDt
   };
 }
 
-async function emit(tx: Tx, type: EventType, dto: ShiftDto): Promise<void> {
+/**
+ * Writes the outbox row for a shift change. `previousUserId` (T1504) names the person an unassign removed, since
+ * `userId` is already empty in the payload.
+ */
+async function emit(tx: Tx, type: EventType, dto: ShiftDto, previousUserId?: string | null): Promise<void> {
   await enqueue(prismaTx(tx), {
     type,
     aggregateId: dto.id,
@@ -164,6 +168,7 @@ async function emit(tx: Tx, type: EventType, dto: ShiftDto): Promise<void> {
       endAt: dto.endAt,
       positionId: dto.positionId,
       version: dto.version,
+      ...(previousUserId ? { previousUserId } : {}),
     },
   } as Parameters<typeof enqueue>[1]);
 }
@@ -654,6 +659,7 @@ export async function unassignShift(
     if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
     if (before.version !== body.version) throw new WorkforceError('CONFLICT');
     if (!before.staffId) throw new WorkforceError('CONFLICT', 'shift has no person');
+    const removed = (await toDto(deps.prisma, before)).userId;
     const dto = await inTx(deps.prisma, async (tx) => {
       const row = await guardedUpdate(tx, shiftId, body.version, {
         staffId: null,
@@ -661,7 +667,7 @@ export async function unassignShift(
         status: before.status === 'ASSIGNED' ? 'PUBLISHED' : before.status,
       });
       const d = await toDto(tx, row);
-      await emit(tx, 'workforce.shift.changed', d);
+      await emit(tx, 'workforce.shift.changed', d, removed);
       await remember(tx, { status: 200, body: d });
       return d;
     });

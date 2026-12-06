@@ -45,6 +45,16 @@ describe('notificationsFor', () => {
     }
   });
 
+  it('an unassigned shift tells the person removed (previousUserId), not the open shift (T1504)', () => {
+    const [n, ...rest] = notificationsFor(ev('workforce.shift.changed', { ...shift(null), previousUserId: W }));
+    expect(rest).toEqual([]);
+    expect(n!.userId).toBe(W);
+    expect(n!.message.template).toBe('shift.unassigned');
+    expect(n!.message.title).toBe('Ya no estás asignado a un turno');
+    expect(n!.message.body).toContain(whenOf(START));
+    expect(n!.message.urgent).toBe(true);
+  });
+
   it('changes, cancellations, conflicts and failed matches are urgent; the rest wait for quiet hours', () => {
     const urgent = (type: string, data: unknown) => notificationsFor(ev(type, data))[0]!.message.urgent;
     expect(urgent('workforce.shift.cancelled', shift(W))).toBe(true);

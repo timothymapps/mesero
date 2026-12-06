@@ -368,6 +368,9 @@ run('shift service (real Postgres)', () => {
     await assignShift(deps, OWNER, s.id, { version: 2, staffId: ANA.staffId });
     const res = await unassignShift(deps, OWNER, s.id, { version: 3 });
     expect(res.body).toMatchObject({ status: 'PUBLISHED', staffId: null, version: 4 });
+    // The payload has no person left, so the removed one is named (T1504) for Notifications.
+    const changed = (await events('workforce.shift.changed')).at(-1)!;
+    expect(changed.payload).toMatchObject({ userId: null, previousUserId: ANA.userId, version: 4 });
     expect(calendar.blocks.size).toBe(0);
     expect(await code(unassignShift(deps, OWNER, s.id, { version: 4 }))).toBe('CONFLICT');
   });
