@@ -128,24 +128,25 @@ export function reasonText(reason: StaffReason, availabilityKnown = true): { tex
   }
 }
 
+/** The week's bounds as the matching engine takes them: [Monday 00:00, next Monday 00:00) in the restaurant zone. */
+export function boardWeek(weekStart: string): { startAt: string; endAt: string } {
+  const { from, to } = weekBounds(weekStart);
+  return { startAt: from, endAt: to };
+}
+
 /**
- * Active staff ranked for the slot in the form (rankStaff): people without the position, on an approved day off or
- * busy at that time are left out. `shiftId` is the shift being edited: it is not counted against anyone. Only this
- * restaurant's shifts, the availability shared with it and anonymous busy time are used, so no reason can name or
- * time another restaurant. Returns [] when the form has no valid range or no position.
+ * What rankStaff takes for each active staff member, from the board's data only: this restaurant's live shifts (minus
+ * `excludeShiftId`, the shift being edited), the availability shared with it, its approved days off, anonymous busy
+ * time and the worker profile. Shared by "Sugeridos" (one slot) and "Sugerir semana" (the whole week).
  */
-export function suggestStaff(
-  slot: { positionId: string; range: { start: string; end: string } | null; shiftId?: string; positionCode?: PositionCode },
+export function staffCandidates(
   staff: readonly StaffDto[],
-  positions: readonly PositionDto[],
   data: SuggestionData,
-): Suggestion[] {
-  const positionCode = positions.find((p) => p.id === slot.positionId)?.code ?? slot.positionCode;
-  if (!slot.range || !slot.positionId || !positionCode) return [];
-  const { from, to } = weekBounds(data.weekStart);
-  const live = data.shifts.filter((s) => s.status !== 'CANCELLED' && s.id !== slot.shiftId);
+  excludeShiftId?: string,
+): (StaffCandidate & { name: string })[] {
+  const live = data.shifts.filter((s) => s.status !== 'CANCELLED' && s.id !== excludeShiftId);
   const people = data.availability.people;
-  const candidates = staff
+  return staff
     .filter((s) => s.status === 'ACTIVE')
     .map((s): StaffCandidate & { name: string } => {
       const own = live.filter((x) => x.staffId === s.staffId);
@@ -163,9 +164,32 @@ export function suggestStaff(
         prefs: profile?.schedule ?? null,
       };
     });
+}
+
+/**
+ * Active staff ranked for the slot in the form (rankStaff): people without the position, on an approved day off or
+ * busy at that time are left out. `shiftId` is the shift being edited: it is not counted against anyone. Only this
+ * restaurant's shifts, the availability shared with it and anonymous busy time are used, so no reason can name or
+ * time another restaurant. Returns [] when the form has no valid range or no position.
+ */
+export function suggestStaff(
+  slot: { positionId: string; range: { start: string; end: string } | null; shiftId?: string; positionCode?: PositionCode },
+  staff: readonly StaffDto[],
+  positions: readonly PositionDto[],
+  data: SuggestionData,
+): Suggestion[] {
+  const positionCode = positions.find((p) => p.id === slot.positionId)?.code ?? slot.positionCode;
+  if (!slot.range || !slot.positionId || !positionCode) return [];
+  const people = data.availability.people;
   const { ranked } = rankStaff(
-    { positionId: slot.positionId, positionCode, startAt: slot.range.start, endAt: slot.range.end, week: { startAt: from, endAt: to } },
-    candidates,
+    {
+      positionId: slot.positionId,
+      positionCode,
+      startAt: slot.range.start,
+      endAt: slot.range.end,
+      week: boardWeek(data.weekStart),
+    },
+    staffCandidates(staff, data, slot.shiftId),
   );
   return ranked.map((r) => ({
     staffId: r.candidate.id,

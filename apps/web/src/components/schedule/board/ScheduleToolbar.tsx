@@ -34,6 +34,9 @@ export interface ScheduleToolbarProps {
   onNew(): void;
   onPublish(): void;
   onCopy(): void;
+  /** "Sugerir semana" (T1602): disabled when the week has no unassigned shift. */
+  suggestDisabled: boolean;
+  onSuggest(): void;
 }
 
 export function ScheduleToolbar(props: ScheduleToolbarProps) {
@@ -119,6 +122,16 @@ export function ScheduleToolbar(props: ScheduleToolbarProps) {
         ) : null}
       </div>
       <div role="group" aria-label={copy.weekActionsLabel} data-toolbar-group="actions" className={cn(groupClass, 'sm:ml-auto')}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="whitespace-nowrap"
+          disabled={busy || props.suggestDisabled}
+          title={props.suggestDisabled ? esPR.owner.schedule.suggestWeek.noOpenShifts : undefined}
+          onClick={props.onSuggest}
+        >
+          {esPR.owner.schedule.suggestWeek.button}
+        </Button>
         <Button variant="outline" size="sm" className="whitespace-nowrap" disabled={busy} onClick={props.onCopy}>
           {busy ? copy.copying : copy.copyPreviousWeek}
         </Button>

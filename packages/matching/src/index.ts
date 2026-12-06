@@ -19,4 +19,6 @@ export {
 export type { MatchingConfig, MismatchKey, ReasonKey } from './engine';
 export { DEFAULT_STAFF_CONFIG, STAFF_WEIGHTS, rankStaff, staffHardCheck, staffScore } from './staff';
 export type { RankedStaff, StaffCandidate, StaffHardKey, StaffRankConfig, StaffRanking, StaffReason, StaffSchedulePrefs, StaffSlot } from './staff';
+export { planWeek } from './week';
+export type { WeekPlan, WeekPlanInput, WeekProposal, WeekShift } from './week';
 export type * from './types';
