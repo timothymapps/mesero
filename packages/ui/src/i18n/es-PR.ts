@@ -488,16 +488,6 @@ export const esPR = {
         generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
         beyondHorizon: 'Solo puedes programar hasta 3 meses por adelantado.',
       },
-      positionCodes: {
-        SERVER: 'Mesero',
-        BUSSER: 'Ayudante de mesa',
-        HOST: 'Anfitrión',
-        BARTENDER: 'Bartender',
-        COOK: 'Cocinero',
-        DISHWASHER: 'Lavaplatos',
-        MANAGER: 'Gerente',
-        OTHER: 'Otro',
-      },
       errors: {
         unavailable: 'El servicio de horarios no está disponible en este momento. Intenta de nuevo.',
         FORBIDDEN: 'No tienes permiso para ver esta información.',

@@ -1,7 +1,6 @@
 // Open-shift grouping for the gaps view (T503). Pure. A shift belongs to the restaurant-local day it starts on,
 // so an overnight 22:00–02:00 gap groups under its start day.
-import type { ShiftDto } from '@mesero/contracts';
-import { esPR } from '@mesero/ui/i18n';
+import { POSITION_LABELS, type ShiftDto } from '@mesero/contracts';
 import { localDayKey, weekBounds } from './zone';
 
 export type GapShift = Pick<ShiftDto, 'id' | 'startAt' | 'endAt' | 'staffId' | 'status' | 'positionId' | 'positionCode'>;
@@ -21,8 +20,8 @@ export interface GapDay {
   items: GapItem[];
 }
 
-const codeLabel = (code: string): string =>
-  (esPR.owner.schedule.positionCodes as Record<string, string>)[code] ?? code;
+/** The shared position label for a code (contracts' POSITION_LABELS is the one set of names, T1504). */
+const codeLabel = (code: string): string => (POSITION_LABELS as Record<string, string>)[code] ?? code;
 
 /**
  * Open shifts (no staff, not cancelled) that start on a day of the given week, grouped by local day.

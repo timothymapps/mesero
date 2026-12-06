@@ -14,7 +14,7 @@ import type {
 
 export const POSITION_LABELS: Readonly<Record<PositionCode, string>> = {
   SERVER: 'Mesero/a',
-  BUSSER: 'Ayudante de mesero',
+  BUSSER: 'Ayudante de mesa',
   HOST: 'Anfitrión/a',
   BARTENDER: 'Bartender',
   COOK: 'Cocinero/a',

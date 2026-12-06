@@ -29,7 +29,7 @@ describe('WorkerCard', () => {
   it('shows the name with the last initial, positions, towns, rating and the verified badge', () => {
     render(<WorkerCard worker={base} />);
     expect(screen.getByRole('heading', { name: 'Ana R.' })).toBeInTheDocument();
-    expect(screen.getByText('Mesero/a, Ayudante de mesero')).toBeInTheDocument();
+    expect(screen.getByText('Mesero/a, Ayudante de mesa')).toBeInTheDocument();
     expect(screen.getByText('San Juan, Bayamón')).toBeInTheDocument();
     expect(screen.getByText('4.3 (8)')).toBeInTheDocument();
     expect(screen.getByText('Teléfono verificado')).toBeInTheDocument();
