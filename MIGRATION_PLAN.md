@@ -1059,6 +1059,12 @@ placing shifts from employees' (and gig workers') availability and preferences.
 - **Steps:** (1) time-off and swap events (requested, approved, rejected, cancelled) through the outbox, and Notifications templates for the requester and the owners/managers (no reason text in the notification); (2) availability shading in "Vista por horas" (and the mobile agenda) like the Semana grid, with the same text cues; (3) decide and document whether Calendar should hold time for draft shifts (today it does; T1504 only silenced notifications and Mis turnos): if not, reserve at publish and release on unpublish, additive event fields only; (4) `docs/plan/api.md`: add `BEYOND_HORIZON` and `WORKER_BUSY`; (5) pin the clock (`vi.setSystemTime`) in web tests that use fixed 2026-12/2027-03 dates against the real clock, so CI doesn't start failing as those dates pass.
 - **Verify:** event + template tests per transition, hourly-view shading test with a11y check, the Calendar decision recorded in `docs/architecture.md`, the date-dependent tests pass with the system clock moved a year ahead.
 
+### T1605 · HAIKU · Notification edge cases found in T1604
+- **Depends on:** —
+- **Files:** `packages/contracts/src/events.ts`, `apps/calendar/src/**` (conflict event), `apps/notifications/src/**` (owners read model, templates), `apps/workforce/src/server/{swaps,shifts}/**`
+- **Steps:** (1) managers: a restaurant-managers read model in Notifications (from `core.membership.*`) so MANAGER members also get time-off and swap requests; (2) `calendar.occupancy.conflict` for a DRAFT shift must not notify the person (add optional shift id/status to the event, additive; Notifications skips drafts); (3) swap approval when the Calendar commit then fails: `workforce.swap.approved` must not stay in the outbox after the saga reverts (emit after the saga succeeds, or emit a compensating event). Options are in `docs/architecture.md` (T1604 section).
+- **Verify:** managers notified test; draft conflict silent test; swap approve + Calendar failure → requester not told "aprobado".
+
 **Done when:** an owner can plan a week in Horario seeing who is available, with conflicts flagged and people suggested for each shift.
 
 

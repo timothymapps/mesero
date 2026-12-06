@@ -8,7 +8,7 @@ prueba son los de `DEMO.md` §1, §2 y §5; este archivo es solo el guion y su r
 
 Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (reason given) · ⬜ not demoed yet
 
-**Cuándo grabar.** Todo lo que pide la Parte 1 está construido: T1500–T1505 y M16 (T1600–T1602). Cada paso dice lo que
+**Cuándo grabar.** Todo lo que pide la Parte 1 está construido: T1500–T1505 y M16 (T1600–T1604). Cada paso dice lo que
 la app hace hoy. Graba el **lunes o el martes**: así "Copiar semana anterior" no omite días y las cifras de §2 B1,
 B4, B5, C2 y D salen como están escritas (§1). Todo lo que pide la Parte 2 también está construido (M17: T1700–T1705).
 
@@ -151,6 +151,10 @@ Si ya hiciste B4 y B5, estos dos pasos ya no hacen falta; úsalos para ver el ar
 
 ### E. Vista por horas
 1. ⬜ **Vista por horas** (la elección se recuerda en este navegador). Línea de 24 horas por persona, de 6:00 a 2:00.
+   *Qué mirar:* el día de cada persona disponible sale sombreado con el texto de sus horas ("Disponible 4:00 p. m.–12:00
+   a. m.", o "No disponible"), como en la vista Semana (T1604). El sombreado marca el día, no la franja exacta de
+   horas. En el teléfono, la agenda marca las tarjetas de quien está disponible y lista **Disponibles** por día. La
+   fila **Gigs** no se sombrea.
 2. ⬜ **Arrastrar para crear:** en la fila "Sin asignar", el viernes de 18:00 a 22:00 → el editor se abre con esas
    horas → puesto **Mesero/a** → Crear turno. *Qué mirar:* "Turno creado.", tarjeta "Pendiente" sin persona.
 3. ⬜ **Mover y estirar:** arrastra el miércoles de Yesenia una hora más tarde (11:00–17:00, dentro de su
@@ -188,8 +192,11 @@ Si ya hiciste B4 y B5, estos dos pasos ya no hacen falta; úsalos para ver el ar
 ### H. Alguien no puede ir → Publicar como gig → Diego
 1. ⬜ **Andrés pide el sábado libre.** Andrés (+1 787-555-0134) → **Mis turnos** → pestaña **Días libres y cambios**
    (`/me/time-off`) → bajo La Placita, **Pedir días libres**: Desde = Hasta = el sábado, Motivo "Boda familiar" →
-   **Pedir días libres**. *Qué mirar:* "Solicitud enviada. Tu encargado la revisará." Carmen, en **Solicitudes del
-   personal** (`/schedule/<id>/requests`): **Aprobar** ("Aprobada."). Aprobar no cambia turnos: la tarjeta del sábado
+   **Pedir días libres**. *Qué mirar:* "Solicitud enviada. Tu encargado la revisará." Carmen recibe **"Nueva solicitud
+   de tiempo libre"** ("Pidieron tiempo libre del … al …. Revísalo en Solicitudes."; en `notifications.log`, sin el
+   motivo: el motivo solo lo ven Andrés y la dueña en la app). Carmen, en **Solicitudes del personal**
+   (`/schedule/<id>/requests`): **Aprobar** ("Aprobada."). Andrés recibe **"Tiempo libre aprobado"** ("Aprobaron tu
+   tiempo libre del … al …."); si Carmen rechaza, **"Tiempo libre no aprobado"** (T1604). Aprobar no cambia turnos: la tarjeta del sábado
    17:00–23:00 de Andrés sigue puesta. Carmen la pasa a **Empleado: Sin asignar** → Guardar cambios. *Qué mirar:* la
    tarjeta sube a "Sin asignar", estado "Abierto", y en Horario la fila de Andrés dice "Tiene el día libre aprobado"
    (T1600). Andrés recibe "Ya no estás asignado a un turno" solo si el turno ya estaba publicado: en un borrador no le
@@ -235,7 +242,9 @@ Si ya hiciste B4 y B5, estos dos pasos ya no hacen falta; úsalos para ver el ar
 - `node scripts/demo/setup.mjs --demo3 --dry-run` antes de la toma: el plan con las fechas del día.
 - `relay.log`: `core.membership.activated` (las 6 personas nuevas), `calendar.availability.updated`,
   `workforce.shift.assigned` / `.published`, `marketplace.match.confirmed`.
-- `notifications.log`: "Tienes un turno nuevo", "Tu turno cambió", "Ya no estás asignado a un turno".
+- `relay.log` también: `workforce.time_off.requested` / `.approved` (§2 H1), sin el motivo en el evento.
+- `notifications.log`: "Tienes un turno nuevo", "Tu turno cambió", "Ya no estás asignado a un turno", "Nueva solicitud
+  de tiempo libre", "Tiempo libre aprobado".
 
 ## 3. Parte 2 — Perfiles: fotos, tipos de cocina y Ver detalles
 
@@ -331,15 +340,20 @@ Lo resuelto va tachado con la tarjeta que lo cerró; lo que sigue abierto está 
 1. ~~**Publicar como gig desde un turno abierto.**~~ **Resuelto (T1505):** el editor y Cubrir turnos ("Turnos abiertos
    del horario") publican el mismo turno como gig, `/offers/<id>?shift=<id>`; no se crea otro (§2 B5, H3, H8).
 2. ~~**Días libres y cambios de turno sin pantalla.**~~ **Resuelto (T1505):** `/me/time-off` y Solicitudes del personal
-   en Horario (§2 H1, `DEMO.md` §3 D2–D3). Los avisos de días libres y cambios siguen pendientes: T1505 no emite eventos
-   para ellos.
-3. **El dueño no ve la disponibilidad del personal fuera de la tabla** (§2 B3). **Parcial (T1600):** la vista "Semana"
-   la sombrea y marca conflictos; la "Vista por horas" marca los conflictos pero no sombrea horas.
+   en Horario (§2 H1, `DEMO.md` §3 D2–D3). **Avisos resueltos (T1604):** la dueña recibe cada solicitud; quien pide,
+   la decisión; en un cambio, el compañero al que se lo piden. **Sigue abierto:** los encargados (MANAGER) no reciben
+   las solicitudes, solo la dueña.
+3. ~~**El dueño no ve la disponibilidad del personal fuera de la tabla.**~~ **Resuelto (T1600 + T1604):** la vista
+   "Semana", la "Vista por horas" y la agenda del teléfono sombrean la disponibilidad y marcan conflictos (§2 B3, E1).
+   En la "Vista por horas" el sombreado es por día, no por franja de horas.
 4. ~~**A quien se le quita un turno no se le avisa.**~~ **Resuelto (T1504):** a la persona que sale de un turno publicado
    le llega "Ya no estás asignado a un turno". Un borrador no avisa, porque nunca se le avisó (§2 H1, D2).
 5. ~~**Los borradores llegan al personal antes de publicar.**~~ **Resuelto (T1504):** los borradores no avisan; un aviso
-   por turno sale en "Publicar semana" (§2 F2), y Mis turnos no lista borradores. **Por verificar:** T1504 no cambió el
-   Calendario, así que un borrador puede seguir reservando el tiempo en el feed (§2 B1, F2).
+   por turno sale en "Publicar semana" (§2 F2), y Mis turnos no lista borradores. **Decidido (T1604,
+   `docs/architecture.md`):** un borrador con persona sigue reservando su tiempo en el Calendario, para que nadie la
+   reserve dos veces mientras Carmen planifica; nadie más lo ve (otros restaurantes solo ven "ocupado"). **Sigue
+   abierto:** si un borrador choca en el Calendario, la persona recibe "Conflicto de horario" de un turno que aún no
+   ve. En este guion no pasa (la copia deja abierto el sábado de Héctor en vez de chocar).
 6. ~~**Los gigs no salen en Mis turnos.**~~ **Resuelto (T1505):** los gigs confirmados salen con el badge Gig y "Cómo
    llegar" (§2 H9, G4). El gig de El Fogón de Héctor no tiene match, así que sigue fuera.
 7. ~~**Copia y días pasados.**~~ **Resuelto (T1504):** la copia omite los días que ya pasaron y lo cuenta (§1, §2 B1).
