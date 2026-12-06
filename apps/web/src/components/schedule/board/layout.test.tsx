@@ -67,6 +67,7 @@ describe('schedule layout pass (T1307)', () => {
     expect(within(filters).getByRole('group', { name: copy.viewLabel })).toBeInTheDocument();
     const actions = screen.getByRole('group', { name: copy.weekActionsLabel });
     expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      esPR.owner.schedule.suggestWeek.button,
       copy.copyPreviousWeek,
       copy.publishWeek,
       copy.newShift,

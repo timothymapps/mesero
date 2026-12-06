@@ -462,6 +462,29 @@ export const esPR = {
         gigPrompt: '¿Nadie del equipo puede?',
         gigLink: 'Buscar personal de gigs en Cubrir turnos',
       },
+      // "Sugerir semana" (T1602): a preview of one person per open shift; nothing is assigned until "Aplicar".
+      suggestWeek: {
+        button: 'Sugerir semana',
+        noOpenShifts: 'No hay turnos sin asignar esta semana.',
+        title: 'Sugerir semana',
+        intro:
+          'Propuesta para los turnos sin asignar de esta semana, con el personal más adecuado. Nada se asigna hasta que pulses Aplicar, y los turnos quedan como Pendiente hasta que publiques la semana.',
+        rowsLabel: 'Propuestas',
+        none: 'Ningún turno sin asignar tiene una persona disponible.',
+        unfilledTitle: 'Nadie disponible: publícalo como gig',
+        gigLink: 'Cubrir turnos',
+        apply: (count: number) => (count === 1 ? 'Aplicar 1 turno' : `Aplicar ${count} turnos`),
+        back: 'Volver al horario',
+        applied: (count: number) =>
+          count === 1
+            ? 'Turno asignado. Sigue como borrador hasta que publiques la semana.'
+            : `${count} turnos asignados. Siguen como borrador hasta que publiques la semana.`,
+        failed: (count: number) => (count === 1 ? 'No se pudo asignar 1 turno.' : `No se pudieron asignar ${count} turnos.`),
+        beyondHorizon: (count: number) =>
+          count === 1
+            ? '1 turno empieza después de 3 meses y no se sugiere.'
+            : `${count} turnos empiezan después de 3 meses y no se sugieren.`,
+      },
       noPosition: 'Sin puesto',
       noPositions: 'Esta cuenta no tiene puestos. Crea uno antes de programar turnos.',
       noPositionsBanner: 'Antes de programar, crea los puestos de tu restaurante.',

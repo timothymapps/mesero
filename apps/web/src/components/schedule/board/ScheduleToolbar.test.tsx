@@ -34,6 +34,8 @@ function renderToolbar(overrides: Partial<ScheduleToolbarProps> = {}) {
     onNew: vi.fn(),
     onPublish: vi.fn(),
     onCopy: vi.fn(),
+    suggestDisabled: false,
+    onSuggest: vi.fn(),
     ...overrides,
   };
   return render(<ScheduleToolbar {...props} />);

@@ -9,7 +9,7 @@ prueba son los de `DEMO.md` §1, §2 y §5; este archivo es solo el guion y su r
 Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (reason given) · ⬜ not demoed yet
 
 **Cuándo grabar.** La Parte 1 necesita T1501 para un paso (§2 H5); "Cómo llegar" (§2 H9) usa T1500. Los pasos marcados
-"(requiere T1501/M16)" dicen qué hace la app hoy. T1503 (máximo 3 meses) aparece solo como "si se fusionó". La
+"(requiere T1501/M16)" dicen qué hace la app hoy. "Sugerir semana" (§1 B4) necesita T1602. T1503 (máximo 3 meses) aparece solo como "si se fusionó". La
 Parte 2 necesita M17 (T1700–T1702); su sección F necesita T1703.
 
 ---
@@ -97,6 +97,22 @@ Los lunes La Placita cierra. La semana pasada tiene 32 turnos, todos con persona
    *Qué mirar:* la celda del sábado de Héctor dice "· ocupado", sin hora ni restaurante. El turno abierto del sábado
    no se marca: no tiene persona. Quien nunca compartió su disponibilidad diría "Sin disponibilidad compartida" bajo
    su nombre (aquí las 8 la compartieron).
+
+4. ⬜ (requiere T1602) **Sugerir semana**, antes de arreglar a mano lo que quedó sin asignar. El botón está activo
+   porque queda un turno abierto: el sábado de Bartender, 5:00–11:00 p. m., el que Héctor no puede cubrir (su gig en
+   El Fogón). *Qué mirar:* la ventana **Sugerir semana** con una sola fila, **Bartender → Ana Rodríguez**, con los
+   motivos **Disponible · 18 h esta semana · En su horario preferido**. Ana trabaja martes, miércoles y jueves de
+   5:00 a 11:00 p. m. (18 h), su disponibilidad cubre el sábado y su perfil prefiere sábados. Nadie más sale: José
+   tiene cocina el sábado de 4:00 a 11:00 p. m., Héctor está en el gig, y el resto no tiene bartender en su perfil.
+   Sin "Nadie disponible". La casilla de Ana sale marcada: **Aplicar 1 turno** → "Turno asignado. Sigue como borrador
+   hasta que publiques la semana." La tarjeta del sábado pasa a Ana y sigue **Pendiente**. Con este paso, D1 y E4
+   (el turno abierto del sábado) ya no tienen nada que arreglar: sáltalos.
+   *Opcional, para ver el aviso de gigs:* antes de Sugerir, crea un turno abierto de **Ayudante de mesero** el jueves
+   6:00–10:00 p. m. (**Nuevo turno**, sin persona). Andrés y Héctor trabajan a esa hora (la copia del jueves) y nadie
+   más tiene ese puesto: la ventana lo lista en **Nadie disponible: publícalo como gig**, con **Cubrir turnos**, que
+   lleva a `/fill-gaps/<id>`. Esa tarjeta queda en "Sin asignar" para Cubrir turnos (§2 H); E4 no la usa.
+   Las cifras se calcularon a mano desde `scripts/demo/demo3.mjs` y `scripts/demo/workers.mjs` (el perfil de Ana
+   tiene Bartender y prefiere sábado y domingo): comprobarlas el día de la grabación.
 
 ### C. Revisar por puesto
 1. ⬜ Filtro de puesto → **Bartender**: Héctor (jueves y viernes) y el sábado abierto. **Cocinero/a**: José y

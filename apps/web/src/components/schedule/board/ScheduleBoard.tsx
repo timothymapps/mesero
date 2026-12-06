@@ -15,7 +15,8 @@
 // availability, an approved day off or another commitment. Conflicts warn and never block; "Publicar semana" lists the
 // draft shifts with conflicts first.
 // Suggestions (T1601): the shift editor's "Sugeridos" ranks the active staff for the slot from the same week data plus
-// the staff's worker profiles; one click assigns through the editor's save.
+// the staff's worker profiles; one click assigns through the editor's save. "Sugerir semana" (T1602) plans the week's
+// open shifts the same way, shows the preview (SuggestWeekDialog) and saves only the ticked rows as drafts.
 import '@mesero/scheduler-ui/styles.css';
 import {
   Agenda,
@@ -71,6 +72,8 @@ import { PublishConflictsDialog, type PublishConflict } from './PublishConflicts
 import type { ActionFailure, ActionResult } from './result';
 import { ShiftEditor } from './ShiftEditor';
 import { ScheduleToolbar, type ScheduleView } from './ScheduleToolbar';
+import { SuggestWeekDialog } from './SuggestWeekDialog';
+import { openWeekShifts, suggestWeek, type WeekSuggestionPlan, type WeekSuggestionRow } from './week-suggestions';
 
 const copy = esPR.owner.schedule;
 const availabilityCopy = copy.availability;
@@ -168,6 +171,7 @@ export function ScheduleBoard({
   const [view, setView] = useState<ScheduleView>('week');
   const [role, setRole] = useState<string | null>(null);
   const [publishReview, setPublishReview] = useState<PublishConflict[] | null>(null);
+  const [weekPlan, setWeekPlan] = useState<WeekSuggestionPlan | null>(null);
   const mobile = useMediaQuery(MOBILE_QUERY);
 
   // The remembered view is read after mount, so the server markup (always "Semana") never depends on the browser.
@@ -252,6 +256,8 @@ export function ScheduleBoard({
   );
   const totalsByDay = useMemo(() => dayTotals(shifts, days), [shifts, days]);
   const totalsByPerson = useMemo(() => resourceTotals(shifts), [shifts]);
+  // "Sugerir semana" is offered when the week has an open shift (T1602).
+  const openShifts = useMemo(() => openWeekShifts(shifts, days), [shifts, days]);
 
   const statusOf = (s: SchedulerShift): WeekStatus | null => {
     const dto = byId.get(s.id);
@@ -487,6 +493,43 @@ export function ScheduleBoard({
       },
     );
 
+  // ---- "Sugerir semana" (T1602) ----
+  // The preview is planned from the board's data on click. Nothing is saved until "Aplicar", which saves only the rows
+  // the owner ticked, one moveShift each (the editor's save path: a person is assigned, the shift stays a draft).
+
+  const handleSuggest = () => {
+    clearMessages();
+    setWeekPlan(suggestWeek({ shifts, staff, positions, data: suggestionData, days, horizonDate }));
+  };
+
+  const applySuggestions = async (rows: readonly WeekSuggestionRow[]) => {
+    setWeekPlan(null);
+    clearMessages();
+    setBusy(true);
+    let applied = 0;
+    const failures: string[] = [];
+    for (const row of rows) {
+      const result = await moveShift({
+        restaurantId,
+        id: row.shiftId,
+        version: row.version,
+        resourceId: row.staffId,
+        start: row.startAt,
+        end: row.endAt,
+      });
+      if (result.ok) {
+        applyShift(result.data);
+        applied++;
+      } else {
+        if (result.shift) applyShift(result.shift);
+        failures.push(result.message);
+      }
+    }
+    setBusy(false);
+    if (applied > 0) setStatus(copy.suggestWeek.applied(applied));
+    if (failures.length > 0) setAlert(`${copy.suggestWeek.failed(failures.length)} ${failures[0]}`);
+  };
+
   const editing = editor?.mode === 'edit' ? byId.get(editor.id) : undefined;
   const editorInitial: EditorValues | null =
     editor?.mode === 'create' ? editor.values : editing ? valuesFromShift(editing) : null;
@@ -510,6 +553,8 @@ export function ScheduleBoard({
         onNew={() => openCreate({ resourceId: null, date: newShiftDate })}
         onPublish={handlePublish}
         onCopy={() => void handleCopy()}
+        suggestDisabled={openShifts.length === 0}
+        onSuggest={handleSuggest}
       />
 
       {alert ? (
@@ -616,6 +661,18 @@ export function ScheduleBoard({
           busy={busy}
           onPublish={() => void publishNow()}
           onClose={() => setPublishReview(null)}
+        />
+      ) : null}
+
+      {weekPlan ? (
+        <SuggestWeekDialog
+          rows={weekPlan.rows}
+          unfilled={weekPlan.unfilled}
+          beyondHorizon={weekPlan.beyondHorizon}
+          busy={busy}
+          gigHref={gigHref ?? `/fill-gaps/${restaurantId}`}
+          onApply={(rows) => void applySuggestions(rows)}
+          onClose={() => setWeekPlan(null)}
         />
       ) : null}
 
