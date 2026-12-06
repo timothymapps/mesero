@@ -341,8 +341,9 @@ Lo resuelto va tachado con la tarjeta que lo cerró; lo que sigue abierto está 
    del horario") publican el mismo turno como gig, `/offers/<id>?shift=<id>`; no se crea otro (§2 B5, H3, H8).
 2. ~~**Días libres y cambios de turno sin pantalla.**~~ **Resuelto (T1505):** `/me/time-off` y Solicitudes del personal
    en Horario (§2 H1, `DEMO.md` §3 D2–D3). **Avisos resueltos (T1604):** la dueña recibe cada solicitud; quien pide,
-   la decisión; en un cambio, el compañero al que se lo piden. **Sigue abierto:** los encargados (MANAGER) no reciben
-   las solicitudes, solo la dueña.
+   la decisión; en un cambio, el compañero al que se lo piden. **Encargados (T1605):** los MANAGER también reciben
+   las solicitudes y pueden Aprobar/Rechazar; su propia solicitud la decide otra persona ("Otra persona del equipo
+   debe decidir tu solicitud.").
 3. ~~**El dueño no ve la disponibilidad del personal fuera de la tabla.**~~ **Resuelto (T1600 + T1604):** la vista
    "Semana", la "Vista por horas" y la agenda del teléfono sombrean la disponibilidad y marcan conflictos (§2 B3, E1).
    En la "Vista por horas" el sombreado es por día, no por franja de horas.
@@ -351,9 +352,10 @@ Lo resuelto va tachado con la tarjeta que lo cerró; lo que sigue abierto está 
 5. ~~**Los borradores llegan al personal antes de publicar.**~~ **Resuelto (T1504):** los borradores no avisan; un aviso
    por turno sale en "Publicar semana" (§2 F2), y Mis turnos no lista borradores. **Decidido (T1604,
    `docs/architecture.md`):** un borrador con persona sigue reservando su tiempo en el Calendario, para que nadie la
-   reserve dos veces mientras Carmen planifica; nadie más lo ve (otros restaurantes solo ven "ocupado"). **Sigue
-   abierto:** si un borrador choca en el Calendario, la persona recibe "Conflicto de horario" de un turno que aún no
-   ve. En este guion no pasa (la copia deja abierto el sábado de Héctor en vez de chocar).
+   reserve dos veces mientras Carmen planifica; nadie más lo ve (otros restaurantes solo ven "ocupado"). **Choque
+   de un borrador (T1606):** la persona recibe "Turno pendiente con un choque" ("Hay un turno pendiente de publicar
+   el … en tu restaurante que choca con otro compromiso tuyo."), y la dueña y los encargados "Choque con un turno
+   pendiente". En este guion no pasa (la copia deja abierto el sábado de Héctor en vez de chocar).
 6. ~~**Los gigs no salen en Mis turnos.**~~ **Resuelto (T1505):** los gigs confirmados salen con el badge Gig y "Cómo
    llegar" (§2 H9, G4). El gig de El Fogón de Héctor no tiene match, así que sigue fuera.
 7. ~~**Copia y días pasados.**~~ **Resuelto (T1504):** la copia omite los días que ya pasaron y lo cuenta (§1, §2 B1).
