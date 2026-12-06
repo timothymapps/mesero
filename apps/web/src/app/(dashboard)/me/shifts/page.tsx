@@ -6,6 +6,8 @@ import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionCode, type ShiftStat
 import { requireUser } from 'lib/session';
 import { restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
 import { HowToGetThere } from 'components/location/HowToGetThere';
+import { GigShiftList } from 'components/me/GigShiftList';
+import { loadMyGigShifts, type GigShiftRow } from '../../../../server/me/gig-shifts';
 import { revealLocation, type RestaurantLocation } from '../../../../server/authz';
 
 type RestaurantRole = Parameters<typeof restaurantContext>[0]['role'];
@@ -54,10 +56,21 @@ export default async function MyShiftsPage() {
     }),
   );
 
+  // Booked gigs (T1505), next to the membership shifts. A Marketplace failure only hides them behind a notice.
+  let gigs: GigShiftRow[] = [];
+  let gigsFailed = false;
+  try {
+    gigs = await loadMyGigShifts(user.id, now, WINDOW_DAYS);
+  } catch (e) {
+    if (!(e instanceof ServiceError) && !(e instanceof ServiceUnavailableError)) throw e;
+    gigsFailed = true;
+  }
+
   return (
     <section className="flex flex-col gap-6">
       <PageHeader title={esPR.me.shifts.title} subtitle={esPR.me.shifts.subtitle} />
-      {restaurantsResult.ok && restaurants.length === 0 ? (
+      <GigShiftList gigs={gigs} failed={gigsFailed} />
+      {restaurantsResult.ok && restaurants.length === 0 && gigs.length === 0 ? (
         <p className="text-sm text-gray-600">{esPR.me.shifts.noRestaurants}</p>
       ) : null}
       {groups.map((g) => (
