@@ -10,7 +10,7 @@ Status key: ✅ shown and working · ⚠️ works with a caveat · ⛔ blocked (
 
 **Cuándo grabar.** Todo lo que pide la Parte 1 está construido: T1500–T1505 y M16 (T1600–T1602). Cada paso dice lo que
 la app hace hoy. Graba el **lunes o el martes**: así "Copiar semana anterior" no omite días y las cifras de §2 B1,
-B4, B5, C2 y D salen como están escritas (§1). La Parte 2 necesita M17 (T1700–T1702); su sección F necesita T1703.
+B4, B5, C2 y D salen como están escritas (§1). Todo lo que pide la Parte 2 también está construido (M17: T1700–T1705).
 
 ---
 
@@ -243,7 +243,9 @@ Antes `DEMO4.md`. Los perfiles nuevos (M17): tipos de cocina, más fotos, el men
 trabajadores. Las imágenes son placeholders dibujados en local (sin descargas ni token de Blob): la demo las guarda, y
 las fotos que se suban durante la demo, en `.demo/blobs/`.
 
-**Grabar después de M17 (T1700–T1702).** La sección F ("si se fusionó") necesita T1703.
+Todo está construido (T1700–T1705). Lo nuevo desde la primera versión de esta parte: "Sobre mí" visible para los
+restaurantes y sin teléfonos (B3, C3), la descripción del restaurante en la hoja del gig (D3), los perfiles del
+personal en Equipo (C6), los motivos y filtros de cocina (F) y la ubicación privada en Configuración (A0).
 
 ### Antes de grabar (Parte 2)
 - Setup como en §1 (`--reset` para una base limpia; `--dry-run` muestra las imágenes y filas sin escribir). Café
@@ -258,6 +260,11 @@ las fotos que se suban durante la demo, en `.demo/blobs/`.
 
 ### A. Marisol llena el perfil de su restaurante (Configuración)
 Café Mallorca existe, sin tipos de cocina ni fotos todavía.
+0. ⬜ Configuración → **Ubicación (privada)**: ya está llena desde que Marisol creó el restaurante (`DEMO2.md` §2 D
+   pide la dirección completa con código postal o el pin). *Qué mirar:* borrar el código postal y guardar da "Añade el
+   código postal para completar la dirección."; un pin fuera de la isla da "El pin tiene que estar en Puerto Rico.".
+   **Ver el pin en el mapa** abre Google Maps en otra pestaña. Nadie más la ve: ni el tablero de gigs, ni `/r/<slug>`,
+   ni "Ver detalles"; solo el equipo y las personas de gigs contratadas (§2 H9).
 1. ⬜ Configuración → **Tipos de cocina**: elige **Desayunos / café** y **Panadería y repostería** (hasta 5) → Guardar.
 2. ⬜ **Fotos y menú** → **Añadir foto del lugar**, dos veces (JPG, PNG, WebP o AVIF, hasta 2 MB). Una tercera se
    rechaza: "Ya tienes 2 fotos del lugar…".
@@ -269,32 +276,48 @@ Sofía empieza con dos tipos de cocina y su foto principal, sin fotos adicionale
    mucho dos etiquetas y "+N" para el resto.
 2. ⬜ **Más fotos** → **Añadir foto** dos veces. Una tercera se rechaza: "Ya tienes 2 fotos adicionales…". **Mover
    antes / Mover después** las reordena.
+3. ⬜ **Sobre mí** (T1705): bajo el campo, "Hasta 1000 caracteres. No incluyas números de teléfono: los restaurantes te
+   contactan por la app." Sofía escribe "Cocinera de línea. Llámame al 787-555-0199" → guardar. *Qué mirar:* se
+   rechaza con "No incluyas números de teléfono en «Sobre mí». Los restaurantes te contactan por la app." Quita el
+   número → guardar. Su "Sobre mí" ahora lo ven los restaurantes (sección C3); el teléfono solo sale por "Ver teléfono"
+   con un permiso de contacto.
 
 ### C. Dueña: solicitudes, "Ver detalles" y los botones de decisión
 1. ⬜ Carmen publica un gig en `/offers` como en `DEMO2.md` §2 A (Cocinero/a, mañana 6–10 PM, $18/h).
 2. ⬜ Ana y Sofía aplican con **Aplicar** (en el tablero de gigs o en la hoja del gig).
 3. ⬜ Carmen abre las solicitudes del anuncio y toca **Ver detalles** en la primera: el carrusel de fotos (deslizar,
-   flechas, puntos; "Foto 2 de 3"), las etiquetas de cocina, "Sobre mí".
+   flechas, puntos; "Foto 2 de 3"), todas sus etiquetas de cocina y **Sobre mí** (T1705: "Mesera y bartender. Rápida
+   en servicio de barra los fines de semana." si es Ana; el de Sofía, el que guardó en B3, sin teléfono).
 4. ⬜ **Siguiente** y **Anterior** recorren las solicitudes, y la URL guarda la abierta (`?detalle=<id>`). Deslizar
    solo navega; nada se decide deslizando.
 5. ⬜ Decide con los botones: **Aceptar** en una solicitud. Esc cierra la hoja y vuelve a la misma posición.
+6. ⬜ **Equipo** (`/team/<id>`) → **Ver detalles** en Ana: su perfil de trabajadora (fotos, puestos, cocinas, Sobre mí)
+   aunque nunca haya tenido una oferta con La Placita (T1705). En alguien del personal de DEMO3 sin perfil de gigs, por
+   ejemplo Valeria: "Este empleado todavía no tiene un perfil de trabajador con fotos." y los datos de su fila.
+   *Qué mirar:* ningún teléfono en la hoja; "Ver teléfono" sigue en la fila, con su permiso.
 
 ### D. Trabajador: "Ver detalles" de un gig, las fotos y el menú
 1. ⬜ Ana, con sesión, en `/gigs`: el gig de La Placita de Carmen → **Ver detalles**. Desliza el carrusel "Fotos del
    lugar" (dos fotos), o usa las flechas y los puntos.
 2. ⬜ **Ver menú** abre la foto del menú a tamaño completo. **Acercar** / **Alejar** (dos dedos en el teléfono).
-3. ⬜ De vuelta en la hoja: la política de propinas y la descripción del restaurante.
+3. ⬜ De vuelta en la hoja: la política de propinas y la **descripción del restaurante** (T1705; antes solo salía en
+   `/r/<slug>`). También sin sesión: la descripción es pública, las fotos no.
 
 ### E. La página pública `/r/la-placita-sj01`
 1. ⬜ **Sin sesión**: se ven los tipos de cocina (Comida criolla, Comida típica); las fotos del lugar y el menú no (no
    se sirven subidas a visitantes sin sesión), y el logo muestra iniciales, como en `DEMO.md` §3 A.
 2. ⬜ **Con sesión** como Ana: las dos fotos del lugar y el menú, y también los tipos de cocina.
 
-### F. Si se fusionó: motivos de cocina y filtros (T1703)
-1. ⬜ `/for-you` como Ana: el gig de Carmen muestra el motivo "Cocina criolla, como tu experiencia" (Ana conoce Comida
-   criolla).
-2. ⬜ Tablero `/gigs`: el filtro **Tipo de cocina** en Comida criolla deja los gigs de La Placita.
-3. ⬜ **Buscar personal** como Carmen: el mismo filtro, y la tarjeta de Ana dice "Conoce comida criolla".
+### F. Motivos de cocina y filtros (T1703)
+1. ⬜ **Trabajos para ti** (`/for-you`) como Ana: el gig de Carmen muestra el motivo **"Comida criolla, como tu
+   experiencia"** (Ana conoce Comida criolla y Bar y coctelería; La Placita sirve Comida criolla y Comida típica).
+   *Qué mirar:* la cocina compartida solo sube un poco el orden; nunca esconde un gig ni cuenta en contra.
+2. ⬜ Tablero `/gigs`: el filtro **Tipo de cocina** → Comida criolla deja los gigs de La Placita (en la URL,
+   `?cuisine=CRIOLLA`). Sin filtro vuelven todos.
+3. ⬜ **Buscar personal** como Carmen: el mismo filtro **Tipo de cocina**. En **Cubrir turnos**, para el gig de
+   Cocinero/a de la sección C, la sugerencia de José (cocinero; conoce Comida criolla y Parrilla) dice **"Conoce comida
+   criolla"**; si José no sale (ya trabaja a esa hora), busca el motivo en cualquier sugerencia que comparta cocina. *Qué mirar:* en Buscar personal el filtro reduce la lista,
+   pero la cocina no cambia el orden (esa lista se ordena por calificación).
 
 ### G. Detrás de cámaras (terminal)
 - `node scripts/demo/setup.mjs --dry-run` lista los placeholders y las filas (antes de la toma).
