@@ -24,7 +24,7 @@ function shiftEvent(
   type: 'assigned' | 'changed' | 'cancelled' | 'published',
   shiftId: string,
   version: number,
-  data: { userId: string | null; startAt: string; endAt: string; restaurantId?: string },
+  data: { userId: string | null; startAt: string; endAt: string; restaurantId?: string; status?: string; previousStatus?: string },
   id: string = randomUUID(),
 ): EventEnvelope {
   const restaurantId = data.restaurantId ?? R;
@@ -45,6 +45,8 @@ function shiftEvent(
       endAt: data.endAt,
       positionId: POS,
       version,
+      ...(data.status ? { status: data.status } : {}),
+      ...(data.previousStatus ? { previousStatus: data.previousStatus } : {}),
     },
   };
 }
@@ -95,6 +97,35 @@ run('calendar consumer (real Postgres)', () => {
     await apply(shiftEvent('assigned', shift, 6, { userId: ANA, ...AM }));
     await apply(shiftEvent('cancelled', shift, 7, { userId: ANA, ...AM }));
     expect(await shiftBlocks()).toEqual([]);
+  });
+
+  // T1604 decision, pinned: Calendar holds the person's time for a DRAFT shift that has a person (the owner is
+  // planning; other restaurants see only "ocupado"). It ignores `status`, so these hold on the event path too.
+  it('a draft with a person holds that time as a SHIFT block; an unassigned draft holds nothing (T1604 decision)', async () => {
+    const draft = randomUUID();
+    expect(await apply(shiftEvent('changed', draft, 2, { userId: ANA, ...AM, status: 'DRAFT' }))).toBe('processed');
+    expect(await shiftBlocks()).toEqual([{ user_id: ANA, source_id: draft, restaurant_id: R, s: '13:00', kind: 'SHIFT' }]);
+
+    const open = randomUUID();
+    await apply(shiftEvent('changed', open, 2, { userId: null, ...PM, status: 'DRAFT' }));
+    expect((await shiftBlocks()).map((b) => b.source_id)).toEqual([draft]);
+  });
+
+  it('a cancelled draft releases its hold (T1604 decision)', async () => {
+    const draft = randomUUID();
+    await apply(shiftEvent('changed', draft, 2, { userId: ANA, ...AM, status: 'DRAFT' }));
+    await apply(shiftEvent('cancelled', draft, 3, { userId: ANA, ...AM, status: 'CANCELLED', previousStatus: 'DRAFT' }));
+    expect(await shiftBlocks()).toEqual([]);
+  });
+
+  it('a draft overlapping another restaurant shift still emits calendar.occupancy.conflict (T1604: reported, not changed)', async () => {
+    const other = randomUUID();
+    await apply(shiftEvent('assigned', other, 2, { userId: ANA, ...AM, restaurantId: R2 }));
+    const draft = randomUUID();
+    const overlapping = { startAt: '2027-03-05T16:00:00.000Z', endAt: '2027-03-05T20:00:00.000Z' };
+    await apply(shiftEvent('changed', draft, 2, { userId: ANA, ...overlapping, status: 'DRAFT' }));
+    expect((await shiftBlocks()).map((b) => b.source_id)).toEqual([other]);
+    expect((await conflicts()).map((c) => c.aggregate_id)).toEqual([draft]);
   });
 
   it('E12_duplicate_event_leaves_calendar_state_unchanged', async () => {

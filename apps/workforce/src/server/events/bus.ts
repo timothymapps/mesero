@@ -10,6 +10,15 @@ export const WORKFORCE_EVENT_ROUTES: Partial<Record<EventType, readonly Consumer
   'workforce.shift.assigned': ['calendar', 'marketplace', 'notifications'],
   'workforce.shift.changed': ['calendar', 'marketplace', 'notifications'],
   'workforce.shift.cancelled': ['calendar', 'marketplace', 'notifications'],
+  // T1604: time-off and swap requests tell only Notifications (owners, requester, swap colleague).
+  'workforce.time_off.requested': ['notifications'],
+  'workforce.time_off.approved': ['notifications'],
+  'workforce.time_off.rejected': ['notifications'],
+  'workforce.time_off.cancelled': ['notifications'],
+  'workforce.swap.requested': ['notifications'],
+  'workforce.swap.approved': ['notifications'],
+  'workforce.swap.rejected': ['notifications'],
+  'workforce.swap.cancelled': ['notifications'],
 };
 
 export interface BusConfig {

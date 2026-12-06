@@ -9,8 +9,11 @@
 - **Idempotency:** every `POST` that creates or changes state accepts `Idempotency-Key: <uuid>`. Same key + same body → same response. Same key + different body → `409 IDEMPOTENCY_CONFLICT`.
 - **Pagination:** keyset. Query `limit` (default 25, max 100), `cursor`. Response `{ items: T[], nextCursor: string | null }`.
 - **Errors:** `{ type: string, title: string, status: number, detail?: string, code: ErrorCode, fields?: Record<string,string> }`.
-  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | INTERNAL | UNAVAILABLE`.
+  `ErrorCode` = `VALIDATION | UNAUTHENTICATED | FORBIDDEN | FORBIDDEN_TENANT | NOT_FOUND | CONFLICT | IDEMPOTENCY_CONFLICT | SHIFT_OVERLAP | OCCUPIED | WORKER_BUSY | RATE_LIMITED | PAYMENT_REQUIRED | PAYOUTS_NOT_ENABLED | RATE_BELOW_MINIMUM | UNPROCESSABLE | POSITION_ARCHIVED | BEYOND_HORIZON | INTERNAL | UNAVAILABLE` (source: `packages/contracts/src/common.ts`).
   `UNAVAILABLE` (503) means a service this call depends on is down; nothing was changed and the call can be retried.
+  `BEYOND_HORIZON` (422, T1503): a shift time or posting date is past the scheduling horizon (the Puerto Rico day plus three calendar months, end of day). Raised by Workforce on create and time changes, and by Marketplace on `POST /postings`.
+  `WORKER_BUSY` (409, T1501): the person already has a shift or confirmed time that overlaps the shift. Raised when a worker applies or accepts (Marketplace, via Calendar's check). Nothing is booked.
+  `POSITION_ARCHIVED` (422, T1000): the shift's position is archived; existing shifts keep it.
 - **Time:** ISO-8601 UTC. **Money:** integer cents. **Rates:** integer cents per hour.
 - **Never** return: phone numbers (except `ContactRevealDto` in Core; the boolean `phoneVerified` flag is allowed), email addresses of other users, `addressLine`, raw Stripe objects, internal ids of other services' tables beyond what is listed.
 
@@ -64,8 +67,11 @@ Every Workforce route is restaurant-scoped: a token **without** `tenant` gets 40
 | `GET/POST /positions?restaurantId&includeArchived?` | `shifts:read/write` | `PositionDto { id, restaurantId, code, name, archived }`. GET hides archived positions unless `includeArchived=true`. POST 409 `CONFLICT` on a duplicate code + name. |
 | `PATCH /positions/{id}` | `shifts:write` | Body `{ name?, archived? }` (at least one; `UpdatePositionBody`). Rename (409 `CONFLICT` on a duplicate code + name), archive or restore. Positions are never deleted. Other restaurants' positions → 404. Creating a shift on, or moving a shift onto, an archived position → 422 `POSITION_ARCHIVED`; existing shifts keep it. |
 | `GET /hours?restaurantId&from&to&staffId?` | `hours:read` | `{ items: [{ staffId, weekStart, scheduledMinutes }] }`, weeks in the restaurant time zone. |
-| `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }`. GET takes `status?`, and `from?`/`to?` (T1600: requests overlapping the range). |
-| `GET/POST /swaps`, `POST /swaps/{id}/decision` | `shifts:*` | |
+| `GET/POST /time-off`, `POST /time-off/{id}/decision` | `shifts:*` | `{ decision: 'APPROVED'|'DENIED' }`. GET takes `status?`, and `from?`/`to?` (T1600: requests overlapping the range). Each transition writes `workforce.time_off.{requested,approved,rejected}` (T1604); the reason is never in an event. |
+| `POST /time-off/{id}/cancel` | `shifts:read` | T1505. The requester withdraws their own PENDING request (→ `CANCELLED`, emits `workforce.time_off.cancelled`). Anyone else's request → 404; a decided one → 409 `CONFLICT`. |
+| `GET/POST /swaps`, `POST /swaps/{id}/decision` | `shifts:*` | Each transition writes `workforce.swap.{requested,approved,rejected}` (T1604); the colleague offered the shift is told when it is requested. |
+| `POST /swaps/{id}/cancel` | `shifts:read` | T1505. The person who asked withdraws their own PENDING swap (→ `CANCELLED`, emits `workforce.swap.cancelled`). Anyone else's swap → 404; a decided one → 409 `CONFLICT`. |
+| `POST /shifts/{id}/gig`, `DELETE /shifts/{id}/gig` | `shifts:write`, issuer `marketplace` only | T1505, "Publicar como gig". POST flips an open SCHEDULE shift to GIG for a posting; DELETE flips it back when the posting is cancelled. Only Marketplace calls these, so a gig shift always has a posting. Payment and booking rules are unchanged. |
 | `POST /api/internal/events`, `/outbox/drain` | event/cron | |
 | `POST /shifts/{id}/book` | `shifts:book`, issuer `marketplace` only | T609. `{ userId, displayName }`, Idempotency-Key = match id. Open GIG shifts only; the worker gets a non-ACTIVE `BOOKING` staff ref. 409 `OCCUPIED` / `CONFLICT`. |
 
@@ -124,6 +130,9 @@ PostingDto = {
 | `GET /workers/{userId}/visibility?restaurantId` | `search:read` | T1104. Token must have `tenant = restaurantId`. `{ visible }`: true when the restaurant has an offer, application or match with the worker, or the worker is discoverable and not blocked either way. Web calls it before serving an uploaded worker photo. |
 | `GET /recommendations/gaps/{postingId}` | `search:read` | Ranked workers (mode FILL_GAPS) with `reasons[]`. |
 | `GET /recommendations/for-me` | `profile:read` | Ranked postings for the caller (mode PREFERENCES). |
+| `POST /postings/from-shift` | `postings:write` | T1505, "Publicar como gig". Body `CreatePostingFromShiftBody` = `{ restaurantId, shiftId, hourlyRateCents, tipPolicyOverride?, note? }`. Posts an open schedule shift as it is, flipping it to GIG in Workforce (`POST /shifts/{id}/gig`). Owner or manager only. A repeat returns the shift's live posting (200); one live posting per shift. |
+| `GET /postings/{id}/apply-check` | `offers:write` | T1501. The caller's own check: `{ busy }`, true when they already have an overlapping shift or confirmed time for that posting. Answers a boolean only. |
+| `POST /workers/summaries` | `search:read` | T1705 (team profiles). Body `{ restaurantId, userIds (1–200) }`; token tenant must equal `restaurantId`. Web calls it only for an owner (after `requireOwner`) and sends the ACTIVE member ids. Returns `WorkerSummaryDto[]` (with optional schedule preferences on `TeamWorkerSummaryDto`); the bio is shown, never a phone. POST because the list of ids does not fit a query string. |
 | `POST /offers` | `offers:write` | Restaurant → worker: `{ postingId, workerUserId, message? }`. Rate = posting rate. |
 | `POST /applications` | `offers:write` | Worker → posting: `{ postingId, message? }`. Requires payouts enabled when the posting is paid. |
 | `POST /offers/{id}/respond` | `offers:write` | `{ action: 'ACCEPT' | 'DECLINE' }`. Allowed actor depends on `kind` and status. |

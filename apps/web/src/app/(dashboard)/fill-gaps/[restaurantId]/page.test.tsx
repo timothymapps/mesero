@@ -66,12 +66,18 @@ async function renderPage(query: Record<string, string> = {}) {
 
 describe('fill-gaps page', () => {
   beforeEach(() => {
+    // "Future" postings are the 2027-12 fixtures above: pin today to 1 Dec 2027 so they stay upcoming (restored below).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-12-01T12:00:00.000Z'));
     client.listPostings.mockReset();
     client.recommendGaps.mockReset();
     wf.listShifts.mockReset();
     wf.listShifts.mockResolvedValue({ items: [], nextCursor: null });
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('ranks the first open future posting by default and shows the workers with reason chips', async () => {
     client.listPostings.mockResolvedValue([PAST, FIRST, SECOND]);

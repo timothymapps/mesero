@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { esPR } from '@mesero/ui/i18n';
 import type { ShiftDto } from '@mesero/contracts';
 import { copyPreviousWeek, createShift, moveShift, publishWeek, resizeShift, cancelShift } from './actions';
@@ -337,6 +337,16 @@ describe('schedule server actions', () => {
   });
 
   describe('copyPreviousWeek', () => {
+    // The copy rules depend on "today" (past days, the 3-month horizon). Pinned to Sat 5 Dec 2026 so the fixtures
+    // below stay valid whatever the real date is; restored after each test.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-05T15:00:00.000Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('copies the previous week seven days later and opens a copy that would overlap', async () => {
       h.client.listShifts.mockResolvedValue({
         items: [

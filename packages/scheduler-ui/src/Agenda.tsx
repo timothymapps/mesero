@@ -7,7 +7,7 @@ import { weekdayLabel } from './Header';
 import { conflictReasonOf } from './ShiftBlock';
 import { AGENDA_STRINGS, ES_PR } from './strings';
 import { formatShortRange, locate, viewDays, type ViewDay } from './time';
-import type { SchedulerProps, SchedulerShift } from './types';
+import type { SchedulerCellNote, SchedulerProps, SchedulerShift } from './types';
 import type { WeekStatus } from './week/model';
 
 /** Agenda-only extras on top of the frozen SchedulerProps (T1203). */
@@ -44,13 +44,24 @@ function groupByDay(shifts: readonly SchedulerShift[], days: readonly ViewDay[])
 }
 
 export function Agenda(props: AgendaProps) {
-  const { timezone, view, date, resources, shifts, dayStartHour = 6, dayEndHour = 26, dayTotals, busy } = props;
+  const { timezone, view, date, resources, shifts, dayStartHour = 6, dayEndHour = 26, dayTotals, busy, cellNotes } = props;
   const days = useMemo(
     () => viewDays(view, date, timezone, dayStartHour, dayEndHour),
     [view, date, timezone, dayStartHour, dayEndHour],
   );
   const groups = useMemo(() => groupByDay(shifts, days), [shifts, days]);
   const names = useMemo(() => new Map(resources.map((r) => [r.id, r.label])), [resources]);
+  // T1604: who is available each day, by the host's cues (a person with no cue for a day is not listed).
+  const available = useMemo(
+    () =>
+      days.map((day) =>
+        resources.flatMap((r) => {
+          const note = cellNotes?.[r.id]?.[day.date];
+          return note?.available ? [{ id: r.id, name: r.label, text: note.text }] : [];
+        }),
+      ),
+    [days, resources, cellNotes],
+  );
 
   return (
     <section className="msu-agenda" aria-label={ES_PR.scheduleLabel} aria-busy={busy ? 'true' : undefined}>
@@ -66,6 +77,8 @@ export function Agenda(props: AgendaProps) {
           renderShift={props.renderShift}
           statusOf={props.statusOf}
           selectedId={props.selectedId ?? null}
+          cellNotes={cellNotes}
+          available={available[i]!}
         />
       ))}
     </section>
@@ -82,9 +95,23 @@ interface AgendaDayProps {
   renderShift?: SchedulerProps['renderShift'];
   statusOf?: AgendaProps['statusOf'];
   selectedId: string | null;
+  cellNotes?: AgendaProps['cellNotes'];
+  available: readonly { id: string; name: string; text: string }[];
 }
 
-function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift, statusOf, selectedId }: AgendaDayProps) {
+function AgendaDay({
+  day,
+  shifts,
+  total,
+  names,
+  timezone,
+  onSelect,
+  renderShift,
+  statusOf,
+  selectedId,
+  cellNotes,
+  available,
+}: AgendaDayProps) {
   const headingId = useId();
   return (
     <section className="msu-agenda-day" aria-labelledby={headingId}>
@@ -97,6 +124,18 @@ function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift,
           </>
         ) : null}
       </h3>
+      {available.length > 0 ? (
+        <div className="msu-agenda-avail-list">
+          <p className="msu-agenda-avail-title">{AGENDA_STRINGS.availability}</p>
+          <ul>
+            {available.map((p) => (
+              <li key={p.id}>
+                {p.name}: <span>{p.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {shifts.length === 0 ? (
         <p className="msu-agenda-empty">{AGENDA_STRINGS.noShifts}</p>
       ) : (
@@ -112,6 +151,7 @@ function AgendaDay({ day, shifts, total, names, timezone, onSelect, renderShift,
                 renderShift={renderShift}
                 status={statusOf ? statusOf(s) : undefined}
                 selected={selectedId === s.id}
+                note={s.resourceId === null ? undefined : cellNotes?.[s.resourceId]?.[day.date]}
               />
             </li>
           ))}
@@ -131,9 +171,11 @@ interface AgendaItemProps {
   /** undefined: no statusOf from the host (tone tag); null: no pill for this shift. */
   status?: WeekStatus | null;
   selected: boolean;
+  /** The person's availability on this day (T1604), when the host has one. */
+  note?: SchedulerCellNote;
 }
 
-function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, status, selected }: AgendaItemProps) {
+function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, status, selected, note }: AgendaItemProps) {
   const range = formatShortRange(s.start, s.end, timezone);
   const pills = status !== undefined;
   const tone = pills ? (s.tone === 'conflict' ? ES_PR.tones.conflict : '') : ES_PR.tones[s.tone];
@@ -144,6 +186,7 @@ function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, s
     tone,
     s.readOnly ? ES_PR.readOnly : '',
     reason ? ES_PR.conflictReason(reason) : '',
+    note?.text ?? '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -154,6 +197,7 @@ function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, s
     pills && s.tone === 'conflict' ? 'msu-wcard-conflict' : '',
     s.readOnly ? 'msu-readonly' : '',
     selected ? 'msu-wcard-selected' : '',
+    note?.available ? 'msu-agenda-avail' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -171,6 +215,7 @@ function AgendaItem({ shift: s, dayDate, who, timezone, onSelect, renderShift, s
       <span className="msu-agenda-time">{range}</span>
       <span className="msu-agenda-label">{renderShift ? renderShift(s) : s.label}</span>
       <span className="msu-agenda-who">{who}</span>
+      {note ? <span className="msu-agenda-note">{note.text}</span> : null}
       {status?.label ? <span className={`msu-pill msu-pill-${status.kind}`}>{status.label}</span> : null}
       {tone ? <span className="msu-tag">{tone}</span> : null}
       {s.readOnly ? <span className="msu-tag">{ES_PR.readOnly}</span> : null}

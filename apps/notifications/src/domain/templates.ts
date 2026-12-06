@@ -1,9 +1,11 @@
 // Who is told about an event, and what they are told (T700). Pure: no I/O.
 //
-// Recipients are the people named in the payload, except `payments.charge.failed`, which goes to the restaurant's
-// owners (the `restaurant_owner` read model, passed in by the caller). Other restaurant-side events (an owner told
-// that a worker applied or accepted) still have no recipient (MIGRATION_STATE follow-up). `marketplace.posting.*`
-// ("matching workers") also waits: choosing workers is Marketplace's recommendation job, not something to recompute.
+// Recipients are the people named in the payload, except the restaurant-side ones: `payments.charge.failed` and
+// `workforce.time_off.requested` / `workforce.swap.requested` go to the restaurant's owners (the `restaurant_owner`
+// read model, passed in by the caller; the requester is left out). Owners only: no manager read model exists yet
+// (T1604 follow-up). Other restaurant-side events (an owner told that a worker applied or accepted) still have no
+// recipient (MIGRATION_STATE follow-up). `marketplace.posting.*` ("matching workers") also waits: choosing workers is
+// Marketplace's recommendation job, not something to recompute.
 //
 // Messages carry no personal data: no names, no phone numbers, no card details. Money messages show the amount
 // of the charge, nothing more. Every message links to the page where the person can act.
@@ -253,9 +255,101 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
       const message = chargeFailedMessage(c);
       return ownerIds.map((userId) => ({ userId, message }));
     }
+    case 'workforce.time_off.requested': {
+      const t = parse(event.type, event.data);
+      const message: Message = {
+        template: 'time_off.requested',
+        title: 'Nueva solicitud de tiempo libre',
+        body: `Pidieron tiempo libre ${rangeOf(t.startAt, t.endAt)}. Revísalo en Solicitudes.`,
+        url: `/schedule/${t.restaurantId}/requests`,
+        urgent: false,
+      };
+      return ownerMessages(ownerIds, t.userId, message);
+    }
+    case 'workforce.time_off.approved': {
+      const t = parse(event.type, event.data);
+      return one(t.userId, {
+        template: 'time_off.approved',
+        title: 'Tiempo libre aprobado',
+        body: `Aprobaron tu tiempo libre ${rangeOf(t.startAt, t.endAt)}.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+    }
+    case 'workforce.time_off.rejected': {
+      const t = parse(event.type, event.data);
+      return one(t.userId, {
+        template: 'time_off.rejected',
+        title: 'Tiempo libre no aprobado',
+        body: `No aprobaron tu tiempo libre ${rangeOf(t.startAt, t.endAt)}.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+    }
+    case 'workforce.time_off.cancelled':
+      return []; // The requester withdrew it themselves; nobody needs telling.
+    case 'workforce.swap.requested': {
+      const s = parse(event.type, event.data);
+      const owners = ownerMessages(ownerIds, s.fromUserId, {
+        template: 'swap.requested',
+        title: 'Nueva solicitud de cambio de turno',
+        body: `Piden cambiar el turno del ${whenOf(s.shiftStartAt)}. Revísalo en Solicitudes.`,
+        url: `/schedule/${s.restaurantId}/requests`,
+        urgent: false,
+      });
+      // The colleague offered the shift is told too; the restaurant still decides.
+      const colleague = one(s.toUserId, {
+        template: 'swap.offered',
+        title: 'Te pidieron cubrir un turno',
+        body: `Te pidieron cubrir el turno del ${whenOf(s.shiftStartAt)}. El restaurante decide.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+      return [...owners, ...colleague];
+    }
+    case 'workforce.swap.approved': {
+      const s = parse(event.type, event.data);
+      return one(s.fromUserId, {
+        template: 'swap.approved',
+        title: 'Cambio de turno aprobado',
+        body: `Aprobaron el cambio de tu turno del ${whenOf(s.shiftStartAt)}.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+    }
+    case 'workforce.swap.rejected': {
+      const s = parse(event.type, event.data);
+      return one(s.fromUserId, {
+        template: 'swap.rejected',
+        title: 'Cambio de turno no aprobado',
+        body: `No aprobaron el cambio de tu turno del ${whenOf(s.shiftStartAt)}.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+    }
+    case 'workforce.swap.cancelled': {
+      const s = parse(event.type, event.data);
+      return one(s.toUserId, {
+        template: 'swap.cancelled',
+        title: 'Cambio de turno cancelado',
+        body: `Se canceló la solicitud para cubrir el turno del ${whenOf(s.shiftStartAt)}.`,
+        url: '/me/time-off',
+        urgent: false,
+      });
+    }
     default:
       return [];
   }
+}
+
+/** "del 6 mar, 6:00 p. m. al 8 mar, 2:00 p. m." in Puerto Rico time. */
+function rangeOf(startAt: string, endAt: string): string {
+  return `del ${whenOf(startAt)} al ${whenOf(endAt)}`;
+}
+
+/** One message per active owner, except the person who asked (they do not need to hear about their own request). */
+function ownerMessages(ownerIds: readonly string[], requesterUserId: string | null, message: Message): Notification[] {
+  return ownerIds.filter((userId) => userId !== requesterUserId).map((userId) => ({ userId, message }));
 }
 
 /** How long before a shift starts its reminder goes out. */

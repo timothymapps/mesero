@@ -13,7 +13,7 @@ import { weekdayLabel } from '../Header';
 import { conflictReasonOf } from '../ShiftBlock';
 import { ES_PR, WEEK_STRINGS } from '../strings';
 import { formatShortRange } from '../time';
-import type { SchedulerResource, SchedulerShift } from '../types';
+import type { SchedulerCellNote, SchedulerResource, SchedulerShift } from '../types';
 import {
   moveStop,
   OPEN_ROW,
@@ -62,11 +62,8 @@ export interface WeekGridProps {
   rowNotes?: Readonly<Record<string, string>>;
 }
 
-/** See WeekGridProps.cellNotes. */
-export interface WeekCellNote {
-  available: boolean;
-  text: string;
-}
+/** See WeekGridProps.cellNotes (the same shape as the hourly view's cue, T1604). */
+export type WeekCellNote = SchedulerCellNote;
 
 const stopKey = (s: Stop) => `${s.row}:${s.col}:${s.idx}`;
 

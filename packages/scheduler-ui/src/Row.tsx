@@ -10,7 +10,7 @@ import type { Placement } from './interactions/useOptimistic';
 import { ShiftBlock } from './ShiftBlock';
 import { ES_PR } from './strings';
 import { assignLanes, segmentsOf, type ViewDay } from './time';
-import type { SchedulerProps, SchedulerShift } from './types';
+import type { SchedulerCellNote, SchedulerProps, SchedulerShift } from './types';
 
 export { OPEN_ROW };
 
@@ -38,6 +38,10 @@ export interface RowProps {
   /** Keyboard handlers (T524). Must be stable so memoised rows do not re-render on every change. */
   onShiftKey?(event: KeyboardEvent<HTMLButtonElement>, id: string): void;
   onShiftFocus?(key: string): void;
+  /** Availability cues for this person by day (T1604); absent for the open-shift row. */
+  notes?: Readonly<Record<string, SchedulerCellNote>>;
+  /** Short line under the name (T1604), e.g. "Sin disponibilidad compartida". */
+  rowNote?: string;
 }
 
 export const Row = memo(function Row({
@@ -55,6 +59,8 @@ export const Row = memo(function Row({
   tabStopKey = null,
   onShiftKey,
   onShiftFocus,
+  notes,
+  rowNote,
 }: RowProps) {
   const { setNodeRef } = useDroppable({ id: rowId });
   const layout = useMemo(() => {
@@ -78,8 +84,26 @@ export const Row = memo(function Row({
       <div role="rowheader" className="msu-rowheader">
         <span>{label}</span>
         {total ? <span className="msu-total">{total}</span> : null}
+        {rowNote ? <span className="msu-rownote">{rowNote}</span> : null}
       </div>
       <div role="presentation" className="msu-track">
+        {/* T1604: availability by day, under the shifts. Shaded only when available; the text is always printed. */}
+        {days.map((day, i) => {
+          const note = notes?.[day.date];
+          if (!note) return null;
+          return (
+            <div
+              key={`avail:${day.date}`}
+              role="presentation"
+              className={note.available ? 'msu-avail msu-avail-on' : 'msu-avail'}
+              data-date={day.date}
+              data-available={String(note.available)}
+              style={{ left: `${(i / days.length) * 100}%`, width: `${(1 / days.length) * 100}%` }}
+            >
+              <span className="msu-avail-note">{note.text}</span>
+            </div>
+          );
+        })}
         {interactive ? <CreateLayer rowId={rowId} /> : null}
         {layout.ghost.map((segment) => (
           <div

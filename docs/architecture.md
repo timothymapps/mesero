@@ -213,6 +213,45 @@ Consuming:
 Delivery is at least once. Every consumer must be idempotent. Event producers and consumers are listed in each
 service's README.
 
+Time-off and swap requests (T1604) emit `workforce.time_off.{requested,approved,rejected,cancelled}` and
+`workforce.swap.{requested,approved,rejected,cancelled}`, one event per transition, in the same transaction as the
+change. Only Notifications consumes them. Their payloads carry ids, people and shift or request times, never the
+time-off reason. `aggregateVersion` is 1 when requested and 2 once decided or cancelled.
+
+## Calendar holds for draft shifts (T1604 decision)
+
+Calendar holds the person's time for a shift that has a person, even while it is a `DRAFT`. An unassigned draft
+holds nothing. The decision is to keep this behaviour.
+
+Why:
+
+- **No double booking while planning.** The owner can staff a week before publishing it. Without a hold, a worker
+  could be booked elsewhere (a gig, another restaurant) for the same hours and the publish would fail later.
+- **The hold is invisible to staff.** A draft is not shown to its person (T1504). Other restaurants see only
+  "ocupado" in the availability read model: no restaurant name, shift label or status.
+- **The hold ends with the draft.** Cancelling a draft (or unassigning it) releases the block.
+- **It is already how Calendar works.** The Workforce assign saga reserves and commits the block when a person is
+  put on a shift, whatever the status. The `workforce.shift.*` consumer (`apps/calendar/src/server/events/consumer.ts`)
+  ignores `status`, so the reconciliation path behaves the same way.
+
+Pinned by `apps/calendar/src/server/events/consumer.test.ts` ("a draft with a person holds that time…",
+"a cancelled draft releases its hold").
+
+Problems found, reported and not changed (each needs a decision):
+
+1. **Draft clashes reach the person.** An overlap with another restaurant's shift emits
+   `calendar.occupancy.conflict` even for a draft. Notifications then tells the person "Conflicto de horario … Revisa
+   tu calendario" about a shift they cannot see. T1504 silenced draft notices for shift events, but not this one.
+   The conflict event carries no shift id or status, so Notifications cannot tell. Fix: add an optional `status`
+   (or `shiftId`) to `calendar.occupancy.conflict`, or skip the emit for drafts in Calendar. Pinned by the test
+   "a draft overlapping another restaurant shift still emits calendar.occupancy.conflict".
+2. **A reverted swap approval leaves its event.** `reassignShift` commits the shift move and the swap's
+   `workforce.swap.approved` event in one transaction. If the Calendar commit then fails, the saga reverts the
+   shift and the swap to PENDING, but the approved event is already in the outbox and Notifications would tell the
+   requester that the change was approved. The revert is rare (Calendar unavailable after reserve). Fix options:
+   publish the swap decision events only after the saga succeeds, or make Notifications check the swap's current
+   status. Not changed here.
+
 ## Data ownership
 
 - One Postgres database, one schema per service, one role per service. The roles are created by the SQL in

@@ -363,6 +363,8 @@ export function Scheduler(props: SchedulerProps) {
                   tabStopKey={tabRowId === r.id ? tabKey : null}
                   onShiftKey={onShiftKey}
                   onShiftFocus={focusPiece}
+                  notes={props.cellNotes?.[r.id]}
+                  rowNote={props.rowNotes?.[r.id]}
                 />
               ))}
             </div>
