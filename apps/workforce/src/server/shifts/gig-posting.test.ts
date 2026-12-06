@@ -1,6 +1,6 @@
 // T1505 "Publicar como gig" on real Postgres: an open schedule shift becomes the gig's shift (same id, no second shift),
 // can then be booked by the existing saga, goes back to SCHEDULE when the posting is cancelled, and refuses staffed,
-// cancelled, started, beyond-horizon and other-tenant shifts. A GIG shift is not assignable from the team.
+// cancelled, started, beyond-horizon and other-tenant shifts.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createWorkforceTestDb, WORKFORCE_TEST_DB_URL, type WorkforceTestDb } from '../../test/workforce-test-db';
@@ -91,10 +91,9 @@ run('postShiftAsGig / unpostGigShift (real Postgres)', () => {
     expect(row).toEqual({ source: 'SCHEDULE' });
   });
 
-  it('a posted shift is not assignable from the team (409) until unposted', async () => {
+  it('unposted, the shift is an open schedule shift again and the team can be assigned to it', async () => {
     const s = await open();
-    const posted = (await postShiftAsGig(deps, OWNER, s.id, { hourlyRateCents: 1500 }, NOW)).body;
-    expect(await code(assignShift(deps, OWNER, s.id, { version: posted.version, staffId: STAFF.staffId }))).toBe('CONFLICT');
+    await postShiftAsGig(deps, OWNER, s.id, { hourlyRateCents: 1500 }, NOW);
     const back = (await unpostGigShift(deps, OWNER, s.id)).body;
     expect(back).toMatchObject({ source: 'SCHEDULE', hourlyRateCents: null, staffId: null });
     const assigned = await assignShift(deps, OWNER, s.id, { version: back.version, staffId: STAFF.staffId });

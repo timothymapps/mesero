@@ -440,8 +440,6 @@ export async function assignShift(
     if (!OPEN_STATES.has(before.status)) throw new WorkforceError('CONFLICT', `shift is ${before.status}`);
     if (before.version !== body.version) throw new WorkforceError('CONFLICT');
     if (before.staffId) throw new WorkforceError('CONFLICT', 'shift already has a person; unassign first');
-    // A GIG shift is filled through its posting (T1505): cancel the posting first to staff it from the team.
-    if (before.source === 'GIG') throw new WorkforceError('CONFLICT', 'shift is posted as a gig');
     const staff = await activeStaff(
       deps.prisma,
       before.restaurantId,
