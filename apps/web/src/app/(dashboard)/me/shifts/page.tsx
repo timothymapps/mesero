@@ -1,6 +1,7 @@
 import { esPR } from '@mesero/ui/i18n';
 import PageHeader from 'components/common/PageHeader';
 import { listMyActiveRestaurants } from 'components/me/actions';
+import { visibleMyShifts } from 'components/me/myShifts';
 import { formatPrDateTime } from 'components/me/time';
 import { POSITION_LABELS, SHIFT_STATUS_LABELS, type PositionCode, type ShiftStatus } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
@@ -42,8 +43,8 @@ export default async function MyShiftsPage() {
           restaurantContext({ userId: user.id, restaurantId: r.restaurantId, role: r.role as RestaurantRole }),
           { restaurantId: r.restaurantId, staffId: r.membershipId, from: now.toISOString(), to: to.toISOString(), limit: 100 },
         );
-        const shifts = page.items
-          .filter((s) => s.userId === user.id)
+        // Drafts are not shown until the week is published (T1504).
+        const shifts = visibleMyShifts(page.items, user.id)
           .map((s) => ({ id: s.id, startAt: s.startAt, endAt: s.endAt, positionCode: s.positionCode, status: s.status }))
           .sort((a, b) => a.startAt.localeCompare(b.startAt));
         return { restaurantId: r.restaurantId, name: r.name, shifts, failed: false, location };

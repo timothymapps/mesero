@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { imageUrlListOut, MAX_PLACE_PHOTOS } from './image-url';
 import { Cents, CuisineTypes, Id, IsoDateTime, RateCents, TimeRange, TipNote, TownCode, Version } from './common';
-import { Engagement, GrantReason, OfferKind, PositionCode, Role, TipPolicy } from './enums';
+import { Engagement, GrantReason, OfferKind, PositionCode, Role, ShiftStatus, TipPolicy } from './enums';
 
 /** Event envelope (MIGRATION_PLAN.md Appendix B). */
 export const EventEnvelope = z.object({
@@ -57,6 +57,13 @@ const Shift = z.object({
    * events emitted before T1504 (no one is named as removed).
    */
   previousUserId: Id.nullable().optional(),
+  /**
+   * T1504, additive: the shift's status after the change. A DRAFT reaches no staff until it is published, so
+   * Notifications stays silent for it. Absent in events emitted before T1504 (treated as not a draft).
+   */
+  status: ShiftStatus.optional(),
+  /** T1504, additive: on a cancel, the status before it (a cancelled draft was never announced to anyone). */
+  previousStatus: ShiftStatus.optional(),
 });
 const Occupancy = z.object({ userId: Id, range: TimeRange, reservationId: Id.nullable() });
 const Posting = z.object({
