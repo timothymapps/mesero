@@ -1,23 +1,31 @@
 import { notFound } from 'next/navigation';
-import { POSITION_LABELS, type OfferDto, type PostingDto } from '@mesero/contracts';
+import { POSITION_LABELS, type OfferDto, type PostingDto, type ShiftDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { DetailsBrowser } from 'components/common/DetailsBrowser';
 import { TipBadge } from 'components/gigs/TipBadge';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import { PostingCancelButton } from 'components/offers/PostingCancelButton';
 import { PostingForm } from 'components/offers/PostingForm';
+import { PostShiftAsGigForm } from 'components/offers/PostShiftAsGigForm';
+import { canPostAsGig, centsToDollarInput, suggestedRateCents } from 'components/schedule/gig/post-as-gig';
 import { offerDetailEntry } from 'components/offers/details';
 import { isBookedApplication, RestaurantOfferCard, type PostingFacts } from 'components/offers/OfferCards';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership, workersWithLiveGrant } from 'server/authz';
-import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError } from 'server/clients';
+import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError, workforce } from 'server/clients';
 
 export const metadata = { title: esPR.offers.owner.title };
 
-type OffersPageProps = { params: Promise<{ restaurantId: string }> };
+type OffersPageProps = {
+  params: Promise<{ restaurantId: string }>;
+  /** `shift` (T1505): an open schedule shift to post as a gig ("Publicar como gig"). */
+  searchParams?: Promise<{ shift?: string | string[] }>;
+};
 
-export default async function RestaurantOffersPage({ params }: OffersPageProps) {
+export default async function RestaurantOffersPage({ params, searchParams }: OffersPageProps) {
   const { restaurantId } = await params;
+  const sp = (await searchParams) ?? {};
+  const shiftParam = Array.isArray(sp.shift) ? sp.shift[0] : sp.shift;
   const user = await requireUser();
 
   let membership: Awaited<ReturnType<typeof requireMembership>>['membership'];
@@ -39,6 +47,24 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
     if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
     loadFailed = true;
   }
+
+  // "Publicar como gig" (T1505): Workforce answers another restaurant's shift with 404, so a shift id from the URL is
+  // only ever shown when it belongs to this restaurant (the token's tenant).
+  let shiftToPost: ShiftDto | null = null;
+  let shiftNotice: string | null = null;
+  if (shiftParam) {
+    try {
+      const shift = await workforce().getShift(ctx, shiftParam);
+      if (shift.restaurantId !== restaurantId) shiftNotice = esPR.gigFromShift.notFound;
+      else if (canPostAsGig(shift)) shiftToPost = shift;
+      else shiftNotice = esPR.gigFromShift.notPostable;
+    } catch (error) {
+      if (error instanceof ServiceError) shiftNotice = esPR.gigFromShift.notFound;
+      else if (error instanceof ServiceUnavailableError) shiftNotice = esPR.offers.errors.unavailable;
+      else throw error;
+    }
+  }
+  const suggestedRate = shiftToPost ? suggestedRateCents(postings, shiftToPost.positionCode) : null;
 
   const postingById = new Map(postings.map((p) => [p.id, p]));
   const factsOf = (offer: OfferDto): PostingFacts | undefined => {
@@ -62,6 +88,26 @@ export default async function RestaurantOffersPage({ params }: OffersPageProps) 
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {esPR.offers.errors.unavailable}
         </p>
+      ) : null}
+
+      {shiftNotice ? (
+        <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {shiftNotice}
+        </p>
+      ) : null}
+      {shiftToPost ? (
+        <PostShiftAsGigForm
+          restaurantId={restaurantId}
+          shiftId={shiftToPost.id}
+          positionLabel={POSITION_LABELS[shiftToPost.positionCode]}
+          windowLabel={formatWindow(shiftToPost.startAt, shiftToPost.endAt)}
+          defaultRate={suggestedRate === null ? '' : centsToDollarInput(suggestedRate)}
+          rateHint={
+            suggestedRate === null
+              ? esPR.gigFromShift.rateEmpty
+              : esPR.gigFromShift.rateSuggested(`${formatMoney(suggestedRate)}`)
+          }
+        />
       ) : null}
 
       <PostingForm restaurantId={restaurantId} />

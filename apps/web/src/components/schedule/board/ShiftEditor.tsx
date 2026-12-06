@@ -16,10 +16,12 @@ import { pillStatusForShift, StatusPill } from 'components/common/StatusPill';
 import { Button } from 'components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from 'components/ui/dialog';
 import { controlClasses, Input } from 'components/ui/input';
+import { canPostAsGig, isPostedGig, postAsGigHref } from '../gig/post-as-gig';
 import { rangeOf, suggestStaff, type EditorValues, type SuggestionData, type SuggestionTone } from './editor';
 
 const copy = esPR.owner.schedule;
 const suggestionCopy = copy.suggestions;
+const gigCopy = esPR.gigFromShift;
 /** The editor shows this many suggestions at most. */
 export const SUGGESTION_LIMIT = 5;
 const TONE_CLASSES: Record<SuggestionTone, string> = {
@@ -96,6 +98,10 @@ export function ShiftEditor({
     if (nextRange) onSubmit(next, nextRange);
   };
   const pill = shift ? pillStatusForShift(shift.status, shift.staffId !== null) : null;
+  // "Publicar como gig" (T1505): an open schedule shift is posted as it is; once posted, Ofertas manages it.
+  const postable = shift !== undefined && canPostAsGig(shift);
+  const postedGig = shift !== undefined && isPostedGig(shift);
+  const gigLinkHref = postable ? postAsGigHref(shift.restaurantId, shift.id) : gigHref;
 
   // A shift may sit on an archived position or a person who left: keep them selectable so saving does not change them.
   const positionOptions = positions.some((p) => p.id === values.positionId) || !shift
@@ -168,7 +174,7 @@ export function ShiftEditor({
                   {...control}
                   className={controlClasses}
                   value={values.resourceId ?? ''}
-                  disabled={locked}
+                  disabled={locked || postedGig}
                   onChange={(e) => set('resourceId', e.target.value === '' ? null : e.target.value)}
                 >
                   <option value="">{copy.unassigned}</option>
@@ -181,6 +187,22 @@ export function ShiftEditor({
               )}
             </Field>
           </div>
+          {postable ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border px-3 py-2 text-sm">
+              <p className="text-muted-foreground">{gigCopy.editorHelp}</p>
+              <Link href={postAsGigHref(shift.restaurantId, shift.id)} className="font-medium text-ink underline">
+                {gigCopy.editorButton}
+              </Link>
+            </div>
+          ) : null}
+          {postedGig ? (
+            <p className="rounded-control border border-border px-3 py-2 text-sm text-muted-foreground">
+              {gigCopy.postedNote}{' '}
+              <Link href={`/offers/${shift.restaurantId}`} className="font-medium text-ink underline">
+                {gigCopy.postedLink}
+              </Link>
+            </p>
+          ) : null}
           {showSuggestions ? (
             <section aria-labelledby={`${id}-suggested`} className="flex flex-col gap-2 border-t border-border pt-3">
               <h3 id={`${id}-suggested`} className="text-sm font-semibold text-ink">
@@ -231,10 +253,10 @@ export function ShiftEditor({
                   </ul>
                 </>
               )}
-              {gigHref ? (
+              {gigLinkHref ? (
                 <p className="text-sm text-muted-foreground">
                   {suggestionCopy.gigPrompt}{' '}
-                  <Link href={gigHref} className="font-medium text-ink underline">
+                  <Link href={gigLinkHref} className="font-medium text-ink underline">
                     {suggestionCopy.gigLink}
                   </Link>
                 </p>
@@ -242,7 +264,7 @@ export function ShiftEditor({
             </section>
           ) : null}
           <DialogFooter className="sm:justify-between">
-            {editing && onCancelShift ? (
+            {editing && onCancelShift && !postedGig ? (
               <Button variant="destructive" disabled={locked} onClick={onCancelShift}>
                 {copy.cancelShift}
               </Button>

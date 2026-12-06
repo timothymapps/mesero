@@ -30,6 +30,7 @@ const gigs = await import('./gigs/route');
 const gig = await import('./gigs/[id]/route');
 const postings = await import('./postings/route');
 const posting = await import('./postings/[id]/route');
+const fromShift = await import('./postings/from-shift/route');
 const expire = await import('../internal/postings/expire/route');
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
@@ -146,6 +147,18 @@ run('posting and gig routes (real Postgres)', () => {
         noParams(),
       );
       await expectProblem(res, 422, 'RATE_BELOW_MINIMUM');
+    });
+
+    it('T1505 POST /postings/from-shift: 401 without a token, 403 without postings:write, 403 FORBIDDEN_TENANT for another restaurant, 503 without Workforce', async () => {
+      const shiftId = randomUUID();
+      const req = async (headers: Record<string, string>, restaurantId = R) =>
+        fromShift.POST(apiRequest('POST', '/postings/from-shift', { headers, body: { restaurantId, shiftId, hourlyRateCents: 1500 } }), noParams());
+      expect((await req({})).status).toBe(401);
+      expect((await req(await authFor(keys, U, ['postings:read'], R))).status).toBe(403);
+      await expectProblem(await req(await authFor(keys, U, ['postings:write'], R2)), 403, 'FORBIDDEN_TENANT');
+      await expectProblem(await req(await authFor(keys, U, ['postings:write'], R2), R2), 422, 'UNPROCESSABLE'); // not in the read model
+      await expectProblem(await req(await authFor(keys, U, ['postings:write'], R)), 503, 'UNAVAILABLE');
+      expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 1 });
     });
 
     it('PATCH by another tenant is 404', async () => {

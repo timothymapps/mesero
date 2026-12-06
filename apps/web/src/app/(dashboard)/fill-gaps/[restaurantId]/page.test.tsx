@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FillGapsPage from './page';
 
 const client = vi.hoisted(() => ({ listPostings: vi.fn(), recommendGaps: vi.fn() }));
+const wf = vi.hoisted(() => ({ listShifts: vi.fn() }));
 
 vi.mock('lib/session', () => ({ requireUser: vi.fn(async () => ({ id: 'u-owner', name: 'Owner' })) }));
 vi.mock('../../../../server/authz', () => ({
@@ -18,6 +19,7 @@ vi.mock('../../../../server/clients', async () => {
   const http = await import('../../../../server/clients/http');
   return {
     marketplace: () => client,
+    workforce: () => wf,
     restaurantContext: (m: unknown) => m,
     ServiceError: http.ServiceError,
     ServiceUnavailableError: http.ServiceUnavailableError,
@@ -66,6 +68,8 @@ describe('fill-gaps page', () => {
   beforeEach(() => {
     client.listPostings.mockReset();
     client.recommendGaps.mockReset();
+    wf.listShifts.mockReset();
+    wf.listShifts.mockResolvedValue({ items: [], nextCursor: null });
   });
   afterEach(() => cleanup());
 
@@ -108,6 +112,33 @@ describe('fill-gaps page', () => {
     await renderPage();
     expect(screen.getByText('No tienes turnos abiertos para cubrir.')).toBeInTheDocument();
     expect(client.recommendGaps).not.toHaveBeenCalled();
+  });
+
+  it('T1505: open schedule shifts not posted yet are listed with "Publicar como gig"; staffed, GIG and other-restaurant ones are not', async () => {
+    client.listPostings.mockResolvedValue([]);
+    const base = { restaurantId: R, staffId: null, userId: null, staffName: null, positionId: 'pos', positionCode: 'BUSSER' as const, startAt: '2030-01-05T21:00:00.000Z', endAt: '2030-01-06T03:00:00.000Z', status: 'PUBLISHED' as const, source: 'SCHEDULE' as const, hourlyRateCents: null, note: null, version: 1 };
+    wf.listShifts.mockResolvedValue({
+      items: [
+        { ...base, id: '00000000-0000-4000-8000-0000000000f1' },
+        { ...base, id: '00000000-0000-4000-8000-0000000000f2', source: 'GIG', hourlyRateCents: 1500 },
+        { ...base, id: '00000000-0000-4000-8000-0000000000f3', restaurantId: 'r-other' },
+      ],
+      nextCursor: null,
+    });
+    await renderPage();
+    expect(wf.listShifts).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ restaurantId: R, open: true }));
+    const links = screen.getAllByRole('link', { name: 'Publicar como gig' });
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/offers/r1?shift=00000000-0000-4000-8000-0000000000f1']);
+  });
+
+  it('T1505: a Workforce failure only hides the open shifts list', async () => {
+    const { ServiceUnavailableError } = await import('../../../../server/clients/http');
+    client.listPostings.mockResolvedValue([FIRST]);
+    client.recommendGaps.mockResolvedValue([WORKER]);
+    wf.listShifts.mockRejectedValue(new ServiceUnavailableError('workforce', 'timeout'));
+    await renderPage();
+    expect(screen.getByRole('heading', { name: 'Ana R.' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Publicar como gig' })).toBeNull();
   });
 
   it('a non-member (AuthzError) gets notFound', async () => {

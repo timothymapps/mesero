@@ -97,6 +97,7 @@ export function toMatchDto(m: MatchWithOffer, worker: WorkerSummaryDto | null = 
     startAt: m.offer.posting.startAt.toISOString(),
     endAt: m.offer.posting.endAt.toISOString(),
     hourlyRateCents: m.offer.hourlyRateCents,
+    positionCode: m.offer.posting.positionCode,
     worker,
   };
 }

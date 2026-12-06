@@ -4,10 +4,11 @@
 import { randomUUID } from 'node:crypto';
 import { PostingDto } from '@mesero/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ShiftDto } from '@mesero/contracts';
 import type { GigShiftInput, WorkforceGateway } from '../../lib/workforce-http';
 import { createMarketplaceTestDb, MARKETPLACE_TEST_DB_URL, type MarketplaceTestDb } from '../../test/marketplace-test-db';
 import { MarketplaceError } from '../../server/errors';
-import { cancelPosting, createPosting, expirePostings, getGig, listGigs, listPostings, patchPosting, type PostingDeps } from './postings';
+import { cancelPosting, createPosting, createPostingFromShift, expirePostings, getGig, listGigs, listPostings, patchPosting, type PostingDeps } from './postings';
 
 const run = MARKETPLACE_TEST_DB_URL ? describe : describe.skip;
 
@@ -49,7 +50,48 @@ class FakeWorkforce implements WorkforceGateway {
     for (const s of this.shifts.values()) if (s.shiftId === shiftId) s.cancelled = true;
     return Promise.resolve();
   }
+  /** Open schedule shifts of this restaurant that "Publicar como gig" may convert (T1505), by id. */
+  schedule = new Map<string, ShiftDto>();
+  postShiftAsGig(shiftId: string, input: { hourlyRateCents: number; note?: string }) {
+    this.calls.push(`post:${shiftId}`);
+    if (this.failNext) {
+      const e = this.failNext;
+      this.failNext = null;
+      return Promise.reject(e);
+    }
+    const s = this.schedule.get(shiftId);
+    // Workforce answers another restaurant's (or a missing) shift with 404.
+    if (!s) return Promise.reject(new MarketplaceError('NOT_FOUND'));
+    if (s.staffId) return Promise.reject(new MarketplaceError('CONFLICT'));
+    const next: ShiftDto = { ...s, source: 'GIG', hourlyRateCents: input.hourlyRateCents, version: s.version + 1 };
+    this.schedule.set(shiftId, next);
+    return Promise.resolve(next);
+  }
+  unpostGigShift(shiftId: string) {
+    this.calls.push(`unpost:${shiftId}`);
+    const s = this.schedule.get(shiftId);
+    if (s) this.schedule.set(shiftId, { ...s, source: 'SCHEDULE', hourlyRateCents: null, version: s.version + 1 });
+    return Promise.resolve();
+  }
 }
+
+const openShift = (id: string, over: Partial<ShiftDto> = {}): ShiftDto => ({
+  id,
+  restaurantId: R,
+  staffId: null,
+  userId: null,
+  staffName: null,
+  positionId: randomUUID(),
+  positionCode: 'BUSSER',
+  startAt: START,
+  endAt: END,
+  status: 'PUBLISHED',
+  source: 'SCHEDULE',
+  hourlyRateCents: null,
+  note: null,
+  version: 1,
+  ...over,
+});
 
 const body = (over: Record<string, unknown> = {}) => ({
   restaurantId: R,
@@ -187,6 +229,91 @@ run('postings (real Postgres)', () => {
       wf.failNext = new MarketplaceError('UNAVAILABLE');
       await expect(create()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
       expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 0 });
+    });
+  });
+
+  describe('from an open schedule shift (T1505)', () => {
+    const fromShift = (shiftId: string, over: Record<string, unknown> = {}, actor: { userId: string; tenantId: string | undefined } = owner) =>
+      createPostingFromShift(deps, actor, { restaurantId: R, shiftId, hourlyRateCents: 1500, ...over });
+
+    it('E43: posts that same shift (no new shift): position and times from it, from_schedule set, created event', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId));
+      const r = await fromShift(shiftId, { note: 'Cubre una baja' });
+      expect(r.status).toBe(201);
+      expect(r.body).toMatchObject({ positionCode: 'BUSSER', startAt: START, endAt: END, hourlyRateCents: 1500, status: 'OPEN', note: 'Cubre una baja' });
+      expect(wf.calls).toEqual([`post:${shiftId}`]);
+      expect(wf.shifts.size).toBe(0); // createGigShift never called
+      expect((await t.query('SELECT shift_id, from_schedule FROM posting')).rows).toEqual([{ shift_id: shiftId, from_schedule: true }]);
+      expect((await t.query('SELECT type FROM outbox_event')).rows).toEqual([{ type: 'marketplace.posting.created' }]);
+      // Cubrir turnos (FILL_GAPS) and the gig board see it like any posting.
+      expect((await listGigs(t.prisma, {}, NOW)).map((g) => g.id)).toContain(r.body.id);
+    });
+
+    it('a repeat returns the live posting (200) without calling Workforce again', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId));
+      const first = await fromShift(shiftId);
+      const again = await fromShift(shiftId);
+      expect(again).toMatchObject({ status: 200, replayed: true, body: { id: first.body.id } });
+      expect(wf.calls).toEqual([`post:${shiftId}`]);
+    });
+
+    it('cancelling puts the shift back on the schedule (unpost, not cancel); it can be posted again', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId));
+      const p = (await fromShift(shiftId)).body;
+      await cancelPosting(deps, owner, p.id);
+      expect(wf.calls).toEqual([`post:${shiftId}`, `unpost:${shiftId}`]);
+      expect(wf.schedule.get(shiftId)).toMatchObject({ source: 'SCHEDULE', hourlyRateCents: null });
+      const again = await fromShift(shiftId, { hourlyRateCents: 1700 });
+      expect(again.status).toBe(201);
+      expect(again.body.id).not.toBe(p.id);
+      expect((await t.query(`SELECT status FROM posting ORDER BY created_at`)).rows).toEqual([{ status: 'CANCELLED' }, { status: 'OPEN' }]);
+    });
+
+    it('a plain posting still cancels its own GIG shift', async () => {
+      const p = (await create()).body;
+      await cancelPosting(deps, owner, p.id);
+      expect(wf.calls.some((c) => c.startsWith('cancel:'))).toBe(true);
+      expect(wf.calls.some((c) => c.startsWith('unpost:'))).toBe(false);
+    });
+
+    it('tenant mismatch: another restaurant in the body is FORBIDDEN_TENANT; another restaurant\'s shift is NOT_FOUND', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId));
+      await expect(fromShift(shiftId, { restaurantId: R2 })).rejects.toMatchObject({ code: 'FORBIDDEN_TENANT' });
+      await expect(fromShift(shiftId, {}, { userId: OWNER, tenantId: undefined })).rejects.toMatchObject({ code: 'FORBIDDEN_TENANT' });
+      await expect(fromShift(randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 0 });
+    });
+
+    it('rate floor (E30) and payment hold are checked before Workforce is called', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId));
+      await expect(fromShift(shiftId, { hourlyRateCents: 999 })).rejects.toMatchObject({ code: 'RATE_BELOW_MINIMUM' });
+      await t.query('INSERT INTO payment_hold (match_id, restaurant_id) VALUES ($1, $2)', [randomUUID(), R]);
+      await expect(fromShift(shiftId)).rejects.toMatchObject({ code: 'PAYMENT_REQUIRED' });
+      await t.query('DELETE FROM payment_hold');
+      expect(wf.calls).toEqual([]);
+    });
+
+    it('a shift that has started or is past the horizon is refused and put back; nothing is stored', async () => {
+      const started = randomUUID();
+      wf.schedule.set(started, openShift(started, { startAt: '2027-02-28T22:00:00.000Z', endAt: '2027-03-01T03:00:00.000Z' }));
+      await expect(fromShift(started)).rejects.toMatchObject({ code: 'UNPROCESSABLE' });
+      const far = randomUUID();
+      wf.schedule.set(far, openShift(far, { startAt: '2027-06-10T22:00:00.000Z', endAt: '2027-06-11T03:00:00.000Z' }));
+      await expect(fromShift(far)).rejects.toMatchObject({ code: 'BEYOND_HORIZON' });
+      expect(wf.schedule.get(started)?.source).toBe('SCHEDULE');
+      expect(wf.schedule.get(far)?.source).toBe('SCHEDULE');
+      expect((await t.query('SELECT count(*)::int AS n FROM posting')).rows[0]).toEqual({ n: 0 });
+    });
+
+    it('a staffed shift is refused by Workforce (CONFLICT)', async () => {
+      const shiftId = randomUUID();
+      wf.schedule.set(shiftId, openShift(shiftId, { staffId: randomUUID() }));
+      await expect(fromShift(shiftId)).rejects.toMatchObject({ code: 'CONFLICT' });
     });
   });
 

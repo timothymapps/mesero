@@ -1,9 +1,11 @@
 // Owner/manager view (T606): ranked workers for one of the restaurant's open postings (FILL_GAPS). Read-only: the
 // offer button arrives with T610. Public fields only (first name, last initial, positions, rating, reasons).
 import { notFound } from 'next/navigation';
-import type { PostingDto } from '@mesero/contracts';
+import type { PostingDto, ShiftDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { DetailsBrowser } from 'components/common/DetailsBrowser';
+import { OpenShiftsToPost } from 'components/fill-gaps/OpenShiftsToPost';
+import { canPostAsGig } from 'components/schedule/gig/post-as-gig';
 import { workerCardDetailEntry } from 'components/find-staff/details';
 import { gapsErrorMessage } from 'components/recommend/errors';
 import { PostingPicker } from 'components/recommend/PostingPicker';
@@ -12,9 +14,12 @@ import type { RankedWorkerDto } from 'components/recommend/types';
 import { RecommendedWorkerCard } from 'components/recommend/RecommendedWorkerCard';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from '../../../../server/authz';
-import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError } from '../../../../server/clients';
+import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError, workforce } from '../../../../server/clients';
 
 export const metadata = { title: esPR.recommend.fillGaps.title };
+
+/** Open schedule shifts offered for "Publicar como gig" (T1505): the next two weeks. */
+const OPEN_SHIFT_DAYS = 14;
 
 type FillGapsPageProps = {
   params: Promise<{ restaurantId: string }>;
@@ -51,6 +56,17 @@ export default async function FillGapsPage({ params, searchParams }: FillGapsPag
     else throw error;
   }
 
+  // T1505: open schedule shifts not posted yet. Advisory: a Workforce failure only hides this list.
+  let openShifts: ShiftDto[] = [];
+  try {
+    const now = new Date();
+    const to = new Date(now.getTime() + OPEN_SHIFT_DAYS * 86_400_000);
+    const page = await workforce().listShifts(ctx, { restaurantId, from: now.toISOString(), to: to.toISOString(), open: true, limit: 100 });
+    openShifts = page.items.filter((s) => s.restaurantId === restaurantId && canPostAsGig(s, now));
+  } catch (error) {
+    if (!(error instanceof ServiceError) && !(error instanceof ServiceUnavailableError)) throw error;
+  }
+
   const chosen = postings.find((p) => p.id === picked) ?? postings[0] ?? null;
   let workers: RankedWorkerDto[] = [];
   if (chosen && !message) {
@@ -77,6 +93,8 @@ export default async function FillGapsPage({ params, searchParams }: FillGapsPag
       ) : null}
 
       {!message && postings.length === 0 ? <p className="text-sm text-gray-600">{copy.noPostings}</p> : null}
+
+      <OpenShiftsToPost restaurantId={restaurantId} shifts={openShifts} />
 
       {postings.length > 0 ? (
         <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">

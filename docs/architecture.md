@@ -173,6 +173,12 @@ A typical owner or worker request:
 Services also call each other the same way. Examples: web calls workforce and the marketplace gig API;
 workforce calls calendar for availability and occupancy; marketplace calls workforce and calendar.
 
+Every posting is backed by one Workforce shift (`posting.shift_id`), and booking puts the worker on that shift. A
+posting made at `/offers` creates a new GIG shift. "Publicar como gig" on an open schedule shift (T1505,
+`POST /api/v1/postings/from-shift`) creates no new shift: Workforce turns that shift into a GIG shift
+(`POST /api/v1/shifts/{id}/gig`, Marketplace tokens only). Cancelling the posting turns it back into an open schedule
+shift (`DELETE` on the same path) and does not cancel it. A shift has at most one live (OPEN or FILLED) posting.
+
 Some endpoints are public or called by outsiders:
 
 - Public gig board: `GET /api/v1/gigs` on marketplace, no auth, rate-limited per IP.

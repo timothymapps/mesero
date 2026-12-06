@@ -1,5 +1,5 @@
 // Typed Marketplace client (M6). docs/plan/api.md "Marketplace". Endpoints are added card by card.
-import { ApplyCheckDto, BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerSummariesBody, WorkerSummariesDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
+import { ApplyCheckDto, BlockDto, CreateRatingBody, CreateReportBody, MatchDto, OfferDto, page, PostingDto, RankedPostingDto, RankedWorkerDto, RatingDto, RespondOfferResult, ReportDto, WorkerCardDto, WorkerProfileDto, WorkerSummariesBody, WorkerSummariesDto, WorkerVisibilityDto, type CreateApplicationBody, type CreateOfferBody, type CreatePostingBody, type CreatePostingFromShiftBody, type MatchStatus, type OfferStatus, type PatchPostingBody, type PostingStatus, type PutProfileBody } from '@mesero/contracts';
 import { z } from 'zod';
 import { callService, type CallContext, type ServiceConfig } from './http';
 
@@ -14,6 +14,12 @@ export function marketplaceClient(cfg: Omit<ServiceConfig, 'service'>) {
     /** Owner/manager (restaurantContext). Creates the open GIG shift and the posting; reuse `idempotencyKey` on retry. */
     createPosting: (ctx: CallContext, body: In<typeof CreatePostingBody>, idempotencyKey: string) =>
       callService(c, ctx, { method: 'POST', path: '/postings', json: body, idempotencyKey, schema: PostingDto }),
+    /**
+     * "Publicar como gig" (T1505), owner/manager (restaurantContext): posts an open schedule shift as it is (no second
+     * shift). A repeat returns the shift's live posting.
+     */
+    createPostingFromShift: (ctx: CallContext, body: In<typeof CreatePostingFromShiftBody>) =>
+      callService(c, ctx, { method: 'POST', path: '/postings/from-shift', json: body, schema: PostingDto }),
     listPostings: (ctx: CallContext, q: { restaurantId: string; status?: PostingStatus }) =>
       callService(c, ctx, { method: 'GET', path: '/postings', query: { restaurantId: q.restaurantId, status: q.status }, schema: PostingDto.array() }),
     patchPosting: (ctx: CallContext, id: string, body: In<typeof PatchPostingBody>) =>

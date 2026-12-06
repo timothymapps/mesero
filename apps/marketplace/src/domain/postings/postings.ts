@@ -7,12 +7,15 @@
 // patch: only OPEN, only rate and note (times live in Workforce: cancel and post again). Offers keep their frozen rate.
 // cancel: only OPEN with no live match; Workforce shift cancelled first (idempotent), then the posting.
 // expire: OPEN postings whose start has passed → EXPIRED (cron route).
+// from shift (T1505): an open schedule shift posted as it is (createPostingFromShift); cancel puts it back on the
+//   schedule instead of cancelling it. One live posting per shift (partial unique index), so it can be posted again.
 // Public gig board: OPEN, future, listed restaurants only; never an address, staff or contact (E29).
 import { estimatePay } from '@mesero/pricing';
 import { enqueue, prismaTx } from '@mesero/events';
 import {
   BEYOND_HORIZON_MESSAGE,
   CreatePostingBody,
+  CreatePostingFromShiftBody,
   GigsQuery,
   isBeyondHorizon,
   knownCuisineTypes,
@@ -136,7 +139,7 @@ export async function createPosting(
     shiftKeyFor(`${actor.userId}:${idempotencyKey}`),
   );
 
-  const existing = await deps.prisma.posting.findUnique({ where: { shiftId } });
+  const existing = await livePostingOf(deps.prisma, shiftId);
   if (existing) return { status: 200, body: toPostingDto(existing, restaurant), replayed: true };
 
   try {
@@ -167,9 +170,92 @@ export async function createPosting(
   } catch (e) {
     // A concurrent retry with the same key inserted it first.
     if (isUniqueViolation(e)) {
-      const p = await deps.prisma.posting.findUnique({ where: { shiftId } });
+      const p = await livePostingOf(deps.prisma, shiftId);
       if (p) return { status: 200, body: toPostingDto(p, restaurant), replayed: true };
     }
+    throw e;
+  }
+}
+
+/** The shift's live (OPEN or FILLED) posting: at most one, by the partial unique index posting_one_live_per_shift. */
+function livePostingOf(prisma: PrismaClient, shiftId: string): Promise<Posting | null> {
+  return prisma.posting.findFirst({ where: { shiftId, status: { in: ['OPEN', 'FILLED'] } } });
+}
+
+/**
+ * "Publicar como gig" (T1505): post an open schedule shift as it is. Same checks as createPosting (tenant, rate floor,
+ * payment hold, restaurant read model); Workforce turns the shift into the gig's shift (refusing staffed, closed,
+ * started or beyond-horizon ones), and the posting takes its position and times. No second shift is created, so the
+ * booking saga, E17 and the charge flow run on that shift unchanged. Repeating the call returns the live posting.
+ * If the posting cannot be stored after Workforce changed the shift, the shift is put back (best effort; a retry
+ * converges either way).
+ */
+export async function createPostingFromShift(
+  deps: PostingDeps,
+  actor: PostingActor,
+  input: unknown,
+): Promise<{ status: number; body: PostingDto; replayed?: boolean }> {
+  const body = parseInput(CreatePostingFromShiftBody, input);
+  const tenantId = requireTenant(actor, body.restaurantId);
+  const floor = Math.max(1, deps.minHourlyRateCents);
+  if (body.hourlyRateCents < floor) throw new MarketplaceError('RATE_BELOW_MINIMUM');
+  if ((await deps.prisma.paymentHold.count({ where: { restaurantId: tenantId } })) > 0) {
+    throw new MarketplaceError('PAYMENT_REQUIRED', 'a previous charge failed; update the payment method');
+  }
+  const restaurant = await restaurantOf(deps.prisma, body.restaurantId);
+  const live = await livePostingOf(deps.prisma, body.shiftId);
+  if (live) {
+    if (live.restaurantId !== tenantId) throw new MarketplaceError('NOT_FOUND');
+    return { status: 200, body: toPostingDto(live, restaurant), replayed: true };
+  }
+
+  const workforce = deps.workforce({ userId: actor.userId, tenantId });
+  const shift = await workforce.postShiftAsGig(body.shiftId, {
+    hourlyRateCents: body.hourlyRateCents,
+    ...(body.note ? { note: body.note } : {}),
+  });
+  const startAt = new Date(shift.startAt);
+  const endAt = new Date(shift.endAt);
+  const tipPolicy: TipPolicy = body.tipPolicyOverride ?? restaurant.tipPolicy;
+  const tipNote = tipPolicy === restaurant.tipPolicy ? restaurant.tipNote : null;
+
+  try {
+    // Workforce checked these on the shift; checked again here so a posting never breaks the rules on its own.
+    if (shift.restaurantId !== tenantId || shift.staffId !== null) throw new MarketplaceError('CONFLICT', 'shift is not open');
+    if (startAt.getTime() <= deps.now().getTime()) throw new MarketplaceError('UNPROCESSABLE', 'shift has already started');
+    if (isBeyondHorizon(startAt, deps.now())) throw new MarketplaceError('BEYOND_HORIZON', BEYOND_HORIZON_MESSAGE);
+    const created = await marketplaceTx(deps.prisma, async (tx) => {
+      const p = await tx.posting.create({
+        data: {
+          restaurantId: tenantId,
+          shiftId: shift.id,
+          positionCode: shift.positionCode as PositionCode,
+          startAt,
+          endAt,
+          hourlyRateCents: body.hourlyRateCents,
+          tipPolicy,
+          tipNote,
+          note: body.note ?? null,
+          fromSchedule: true,
+        },
+      });
+      await enqueue(prismaTx(tx), {
+        type: 'marketplace.posting.created',
+        aggregateId: p.id,
+        aggregateVersion: p.version,
+        tenantId: p.restaurantId,
+        data: postingEventData(p, restaurant),
+      });
+      return p;
+    });
+    return { status: 201, body: toPostingDto(created, restaurant) };
+  } catch (e) {
+    // A concurrent request for the same shift stored its posting first: that one is the answer.
+    if (isUniqueViolation(e)) {
+      const p = await livePostingOf(deps.prisma, shift.id);
+      if (p) return { status: 200, body: toPostingDto(p, restaurant), replayed: true };
+    }
+    await workforce.unpostGigShift(shift.id).catch(() => {});
     throw e;
   }
 }
@@ -216,7 +302,10 @@ export async function cancelPosting(deps: PostingDeps, actor: PostingActor, id: 
   const live = await deps.prisma.match.count({ where: { shiftId: before.shiftId, status: { in: [...LIVE_MATCH] } } });
   if (live > 0) throw new MarketplaceError('CONFLICT', 'posting has a match');
 
-  await deps.workforce({ userId: actor.userId, tenantId: before.restaurantId }).cancelShift(before.shiftId);
+  // A posted schedule shift (T1505) goes back to the schedule as an open shift; a plain gig shift is cancelled.
+  const workforce = deps.workforce({ userId: actor.userId, tenantId: before.restaurantId });
+  if (before.fromSchedule) await workforce.unpostGigShift(before.shiftId);
+  else await workforce.cancelShift(before.shiftId);
 
   const updated = await marketplaceTx(deps.prisma, async (tx) => {
     const r = await tx.posting.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'CANCELLED', version: { increment: 1 } } });
