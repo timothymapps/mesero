@@ -43,6 +43,22 @@ COMPLETED has no pill and returns null.
   (not `hidden`, which would create a scroll container and break the timeline).
 - Enforced by `HomeStory.test.tsx` and E39 (`apps/web/tests/e2e/homepage.spec.ts`).
 
+## Brand ornaments and arch frames (T1807)
+Shared code in `apps/web/src/components/brand/`. `home/Ornaments.tsx` re-exports the tile and field, so home imports
+keep working.
+- `ArchFrame` (`ArchFrame.tsx`): the hero's clipping frame. One shape: `rounded-panel` (16 px) on every corner and one
+  top-left arch. There is no bottom-right arch. `size`: `sm` (`rounded-tl-[2.5rem]`), `md` (`rounded-tl-[4rem]`),
+  `lg` (`rounded-tl-[6rem] lg:rounded-tl-[10rem]`, the hero). It uses `overflow-clip`, never `hidden`. Size the frame
+  with `className`.
+- `HibiscusTile` (`HibiscusTile.tsx`): a decorative hibiscus on a cobalt tile. Size it with `className`. Use
+  `tone="inverse"` on dark surfaces (`bg-ink`, such as the signed-in sidebar): the outline becomes cream.
+- `TileField` (`TileField.tsx`): an azulejo pattern for backgrounds behind panels, never under text.
+- Use them for photos and hero art only (the hero, and the T1808 photo carousels). Do not put them on forms, tables,
+  dialogs or sheets themselves.
+- Every ornament is `aria-hidden`, `focusable="false"` and never interactive. It must never cover a control, a
+  carousel dot or text, and must not shift layout.
+- Tests: `components/brand/brand.test.tsx` (arch classes, aria, tone) and `components/home/HomeStory.test.tsx`.
+
 ## Navigation (T1206)
 Owner decision 2026-12-04: the signed-in sidebar is read from the table `core.nav_link`, filtered by the user's type.
 The nav grants nothing: every page keeps its own `requireUser` / `requireMembership` / `requireOwner` check.
