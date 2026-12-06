@@ -54,7 +54,7 @@ function NavGroups({
                       aria-current={isCurrent ? 'page' : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        'flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-colors',
+                        'flex min-h-11 items-center gap-3 rounded-control px-3 text-sm font-semibold transition-motion-colors',
                         isCurrent
                           ? 'bg-flag text-white shadow-soft'
                           : tone === 'inverse'

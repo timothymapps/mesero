@@ -91,8 +91,8 @@ export function ProfileSheet({
             data-testid="profile-sheet-body"
             className={cn(
               'min-h-0 flex-1 overflow-y-auto p-4 motion-reduce:animate-none',
-              direction === 'next' && 'animate-in slide-in-from-right-8 fade-in-0 duration-200',
-              direction === 'previous' && 'animate-in slide-in-from-left-8 fade-in-0 duration-200',
+              direction === 'next' && 'animate-in slide-in-from-right-8 fade-in-0 duration-base ease-emphasized-in',
+              direction === 'previous' && 'animate-in slide-in-from-left-8 fade-in-0 duration-base ease-emphasized-in',
             )}
           >
             {children}

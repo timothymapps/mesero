@@ -39,7 +39,7 @@ export function DestinationChoice({ value, onChange }: DestinationChoiceProps) {
             key={option}
             value={option}
             className={cn(
-              'flex min-h-14 items-center gap-3 rounded-control border-2 border-input bg-surface px-3 py-2 text-left text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-accent focus-visible:outline-none',
+              'flex min-h-14 items-center gap-3 rounded-control border-2 border-input bg-surface px-3 py-2 text-left text-sm font-semibold text-ink shadow-soft transition-motion-colors hover:bg-accent focus-visible:outline-none',
               'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
             )}
           >

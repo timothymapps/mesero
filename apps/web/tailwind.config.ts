@@ -1,8 +1,33 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 import animate from 'tailwindcss-animate';
 
 /** A colour backed by a CSS variable of space-separated RGB channels (declared in `src/styles/global.css`). */
 const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
+/** A motion token (declared in the `:root` block of `src/styles/global.css`, see docs/plan/design.md "Motion"). */
+const m = (name: string) => `var(--motion-${name})`;
+
+/**
+ * Transition presets (T1810): `transition-motion-colors|shadow|transform` set the property, the duration and the
+ * easing together, so components do not repeat the numbers. Use them instead of `transition-colors` and friends.
+ */
+const motionPresets = plugin(({ addUtilities }) => {
+  const preset = (property: string, duration: string, easing: string) => ({
+    transitionProperty: property,
+    transitionDuration: m(`duration-${duration}`),
+    transitionTimingFunction: m(`ease-${easing}`),
+  });
+  addUtilities({
+    '.transition-motion-colors': preset(
+      'color, background-color, border-color, fill, stroke, text-decoration-color',
+      'fast',
+      'standard',
+    ),
+    '.transition-motion-shadow': preset('box-shadow', 'base', 'standard'),
+    '.transition-motion-transform': preset('transform', 'base', 'standard'),
+  });
+});
 
 // shadcn/ui on Tailwind 3.4 with a CSS-variable theme. Token values live in `src/styles/tokens.ts` and the `:root`
 // block of `src/styles/global.css` (kept in step by `tokens.test.ts`). Tailwind's default radii and colours are
@@ -73,8 +98,30 @@ const config: Config = {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-conic': 'conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))',
       },
+      // Motion (T1810). `duration-fast|base|slow` and `ease-standard|emphasized-in|emphasized-out`.
+      transitionDuration: {
+        fast: m('duration-fast'),
+        base: m('duration-base'),
+        slow: m('duration-slow'),
+      },
+      transitionTimingFunction: {
+        standard: m('ease-standard'),
+        'emphasized-in': m('ease-emphasized-in'),
+        'emphasized-out': m('ease-emphasized-out'),
+      },
+      keyframes: {
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+        'slide-up': { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
+        'scale-in': { from: { opacity: '0', transform: 'scale(0.96)' }, to: { opacity: '1', transform: 'none' } },
+      },
+      // No fill-mode: the end keyframe equals the element's resting style, so nothing is held after the animation.
+      animation: {
+        'fade-in': `fade-in ${m('duration-base')} ${m('ease-emphasized-in')}`,
+        'slide-up': `slide-up ${m('duration-slow')} ${m('ease-emphasized-in')}`,
+        'scale-in': `scale-in ${m('duration-base')} ${m('ease-emphasized-in')}`,
+      },
     },
   },
-  plugins: [animate],
+  plugins: [animate, motionPresets],
 };
 export default config;
