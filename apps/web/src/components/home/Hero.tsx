@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { preload } from 'react-dom';
 import { esPR } from '@mesero/ui/i18n';
+import { ArchFrame } from 'components/brand/ArchFrame';
 import { Button } from 'components/ui/button';
 import { HibiscusTile } from './Ornaments';
 import { HOME_LINKS, SECTION_CLASS } from './links';
@@ -60,7 +61,7 @@ export function Hero() {
           {/* Arched frame that clips the art; the art is 24 px taller than the frame so its drift (≤ 20 px, see
               home.css) never shows an empty edge. overflow-clip, not hidden: a hidden box is a scroll container and would
               capture the layer's view() timeline. Static unless the reduced-motion-safe CSS turns the drift on. */}
-          <div className="relative aspect-[4/3] overflow-clip rounded-panel rounded-tl-[6rem] bg-muted shadow-soft lg:rounded-tl-[10rem]">
+          <ArchFrame size="lg" className="aspect-[4/3]">
             <div data-parallax="backdrop" className="home-drift-backdrop absolute inset-x-0 -bottom-6 top-0">
               <picture>
                 <source type="image/avif" srcSet={srcSet('avif')} sizes={HERO_SIZES} />
@@ -78,7 +79,7 @@ export function Hero() {
                 />
               </picture>
             </div>
-          </div>
+          </ArchFrame>
           <div
             aria-hidden="true"
             data-parallax="foreground"
