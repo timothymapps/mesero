@@ -265,18 +265,30 @@ test.describe('E32 scheduler acceptance: mobile', () => {
 type Point = { x: number; y: number };
 type Gesture = 'mouse' | 'mouse-one-move' | 'mouse-burst' | 'touch';
 
-/** Brings a shift to the middle of the grid's sideways scroll box and the window; returns a point on it to press. */
-async function pressPoint(shift: Locator): Promise<Point> {
-  await shift.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
-  return center((await shift.boundingBox())!);
-}
-
-/** Middle of a row's track at the given x (a drop there changes the row only, not the time). */
-async function rowPoint(page: Page, rowId: string, x: number): Promise<Point> {
-  const track = page.locator(`[data-row="${rowId}"] .msu-track`);
-  await expect(track).toBeInViewport();
-  const b = (await track.boundingBox())!;
-  return { x, y: b.y + b.height / 2 };
+/**
+ * Aims a drag of `shift` onto row `rowId`: the shift is centred in the grid's sideways scroll box, then the window is
+ * scrolled so the shift and the target row sit around the middle of the screen (on a short tablet screen the last
+ * row could otherwise be cut off). Returns the press point and the drop point straight above or below it.
+ */
+async function aim(page: Page, shift: Locator, rowId: string): Promise<{ from: Point; to: Point }> {
+  await shift.evaluate((el, row) => {
+    const box = el.closest('.msu-grid-scroll')!;
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    box.scrollLeft += r.left + r.width / 2 - (b.left + b.width / 2);
+    const target = document.querySelector(`[data-row="${row}"] .msu-track`)!.getBoundingClientRect();
+    const mid = (r.top + r.bottom + target.top + target.bottom) / 4;
+    window.scrollBy(0, mid - window.innerHeight / 2);
+  }, rowId);
+  const from = center((await shift.boundingBox())!);
+  const b = (await page.locator(`[data-row="${rowId}"] .msu-track`).boundingBox())!;
+  const height = page.viewportSize()!.height;
+  // The whole height of both rows is on screen (the track is far wider than the screen, so only y is checked).
+  for (const [top, bottom] of [[from.y - 1, from.y + 1], [b.y, b.y + b.height]] as const) {
+    expect(top, `row ${rowId} and the shift fit on screen`).toBeGreaterThanOrEqual(0);
+    expect(bottom, `row ${rowId} and the shift fit on screen`).toBeLessThanOrEqual(height);
+  }
+  return { from, to: { x: from.x, y: b.y + b.height / 2 } };
 }
 
 async function touchDrag(cdp: CDPSession, page: Page, from: Point, to: Point) {
@@ -314,23 +326,35 @@ async function dragWith(page: Page, gesture: Gesture, from: Point, to: Point) {
   await Promise.all(burst);
 }
 
-/** The owner board (fixtures, real ScheduleBoard) in "Vista por horas". */
-async function openBoardHours(page: Page) {
+type MoveBody = { id: string; resourceId: string | null; start: string; end: string };
+
+/**
+ * The owner board (fixtures, real ScheduleBoard) in "Vista por horas". Every save the board sends (a Server Action is
+ * a POST to the page's own URL) is recorded and aborted here, so it never reaches the server: the result does not
+ * depend on the environment (with services up and no session, the real action would redirect to "Iniciar sesión")
+ * and nothing is left behind for the next run. An aborted save rejects, so the board rolls the card back to its row.
+ */
+async function openBoardHours(page: Page): Promise<MoveBody[]> {
+  const saves: MoveBody[] = [];
+  await page.route('**/dev/scheduler/board**', async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.continue();
+    const args = JSON.parse(request.postData() ?? 'null') as unknown;
+    if (Array.isArray(args) && args[0] && typeof args[0] === 'object') saves.push(args[0] as MoveBody);
+    return route.abort();
+  });
   await page.goto('/dev/scheduler/board');
   await page.evaluate(() => window.localStorage.removeItem('mesero.schedule.view'));
   await page.reload();
   await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Vista por horas' }).click();
   await expect(page.getByRole('grid', { name: 'Horario de turnos' })).toBeVisible();
+  return saves;
 }
 
-/**
- * The board's move request (Server Action `moveShift`) for shift `id`, as sent. The dev board has no services, so the
- * action itself fails afterwards; what matters here is that the drop sends the move with the right person.
- */
-function moveRequest(page: Page, id: string) {
-  return page
-    .waitForRequest((r) => r.method() === 'POST' && (r.postData() ?? '').includes(`"id":"${id}"`), { timeout: 10_000 })
-    .then((r) => (JSON.parse(r.postData()!) as Array<{ id: string; resourceId: string | null; start: string; end: string }>)[0]!);
+/** The one save the board sent after `before` saves had been recorded (the move with its target person). */
+async function nextSave(saves: readonly MoveBody[], before: number): Promise<MoveBody> {
+  await expect.poll(() => saves.length, { message: 'one save sent by the drop' }).toBe(before + 1);
+  return saves[before]!;
 }
 
 // Crowded fixture rows (apps/web/src/app/dev/scheduler/crowded.ts): open row, staff stf-01..08, gig worker gig-01.
@@ -341,7 +365,7 @@ for (const gesture of ['mouse', 'mouse-one-move', 'mouse-burst', 'touch'] as con
     test.skip(({ isMobile, hasTouch }) => isMobile || (gesture === 'touch' ? !hasTouch : hasTouch), 'gesture runs on its own project');
 
     test('person → person sends the reassign; person → "Sin asignar" unassigns; open → person assigns', async ({ page }) => {
-      await openBoardHours(page);
+      const saves = await openBoardHours(page);
       const cases: Array<[from: string, to: string]> = [
         ['stf-04', 'stf-05'],
         ['stf-04', OPEN],
@@ -351,39 +375,33 @@ for (const gesture of ['mouse', 'mouse-one-move', 'mouse-burst', 'touch'] as con
         const shift = page.locator(`[data-row="${fromRow}"] [data-shift]:not([data-readonly="true"])`).first();
         const id = (await shift.getAttribute('data-shift'))!;
         const before = await times(shift);
-        const from = await pressPoint(shift);
-        const to = await rowPoint(page, toRow, from.x);
-        const sent = moveRequest(page, id);
+        const { from, to } = await aim(page, shift, toRow);
+        const sentBefore = saves.length;
         await dragWith(page, gesture, from, to);
-        const body = await sent;
+        const body = await nextSave(saves, sentBefore);
+        expect(body.id).toBe(id);
         expect(body.resourceId).toBe(toRow === OPEN ? null : toRow);
         // Straight down: the time stays (within one snap, the press point is not exactly on a snap line).
         const start = new Date(body.start);
         const startMin = ((start.getUTCHours() - 4 + 24) % 24) * 60 + start.getUTCMinutes();
         expect(Math.abs(startMin - before.start)).toBeLessThanOrEqual(15);
-        // The dev board cannot save (no services): the card goes back and the page is ready for the next drag.
+        // The save was aborted: the card goes back to its row and the board is ready for the next drag.
         await expect(page.locator(`[data-row="${fromRow}"] [data-shift="${id}"]`)).toHaveCount(1);
         await expect(page.locator(`[data-shift="${id}"]`)).not.toHaveAttribute('aria-busy', 'true');
       }
     });
 
     test('anything → a gig row shows the gig message and sends nothing', async ({ page }) => {
-      await openBoardHours(page);
+      const saves = await openBoardHours(page);
       for (const fromRow of ['stf-04', OPEN]) {
         const shift = page.locator(`[data-row="${fromRow}"] [data-shift]:not([data-readonly="true"])`).first();
         const id = (await shift.getAttribute('data-shift'))!;
-        let posted = false;
-        const onRequest = (r: { method(): string; postData(): string | null }) => {
-          if (r.method() === 'POST' && (r.postData() ?? '').includes(`"id":"${id}"`)) posted = true;
-        };
-        page.on('request', onRequest);
-        const from = await pressPoint(shift);
-        await dragWith(page, gesture, from, await rowPoint(page, 'gig-01', from.x));
+        const { from, to } = await aim(page, shift, 'gig-01');
+        await dragWith(page, gesture, from, to);
         // (Next's route announcer is an empty alert too, so the board's alert is picked by its text.)
         await expect(page.getByRole('alert').filter({ hasText: 'Las personas de gigs solo trabajan el turno que aceptaron' })).toBeVisible();
         await expect(page.locator(`[data-row="${fromRow}"] [data-shift="${id}"]`)).toHaveCount(1);
-        page.off('request', onRequest);
-        expect(posted).toBe(false);
+        expect(saves).toEqual([]);
       }
     });
   });
@@ -398,13 +416,12 @@ for (const gesture of ['mouse', 'mouse-one-move', 'mouse-burst', 'touch'] as con
       const [a, b] = [(await people.nth(0).getAttribute('data-row'))!, (await people.nth(1).getAttribute('data-row'))!];
       const shift = page.locator(`[data-row="${a}"] [data-shift]:not([data-readonly="true"])`).first();
       const id = (await shift.getAttribute('data-shift'))!;
-      let from = await pressPoint(shift);
-      await dragWith(page, gesture, from, await rowPoint(page, b, from.x));
+      const first = await aim(page, shift, b);
+      await dragWith(page, gesture, first.from, first.to);
       await expect(page.locator(`[data-row="${b}"] [data-shift="${id}"]`)).toHaveCount(1);
 
-      const moved = page.locator(`[data-shift="${id}"]`);
-      from = await pressPoint(moved);
-      await dragWith(page, gesture, from, await rowPoint(page, OPEN, from.x));
+      const back = await aim(page, page.locator(`[data-shift="${id}"]`), OPEN);
+      await dragWith(page, gesture, back.from, back.to);
       await expect(page.locator(`[data-row="${OPEN}"] [data-shift="${id}"]`)).toHaveCount(1);
     });
   });
