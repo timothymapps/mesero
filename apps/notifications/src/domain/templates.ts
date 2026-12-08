@@ -9,7 +9,7 @@
 //
 // Messages carry no personal data: no names, no phone numbers, no card details. Money messages show the amount
 // of the charge, nothing more. Every message links to the page where the person can act.
-import { EVENT_PAYLOADS, type EventEnvelope, type EventType } from '@mesero/contracts';
+import { EVENT_PAYLOADS, POSITION_LABELS, type EventEnvelope, type EventType } from '@mesero/contracts';
 
 export interface Message {
   /** Stable template id, stored on the delivery (e.g. `shift.cancelled`). */
@@ -47,6 +47,40 @@ function rate(cents: number): string {
 
 function money(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
+}
+
+const DAY_SHORT = new Intl.DateTimeFormat('es-PR', { timeZone: 'America/Puerto_Rico', weekday: 'short', day: 'numeric', month: 'short' });
+const CLOCK = new Intl.DateTimeFormat('es-PR', { timeZone: 'America/Puerto_Rico', hour: 'numeric', minute: '2-digit' });
+
+/** ICU puts no-break spaces in "p. m."; the SMS wants plain ones. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
+
+/** "6", "6:30" and "p. m." for one instant in Puerto Rico time. */
+function clockOf(iso: string): { time: string; period: string } {
+  const parts = CLOCK.formatToParts(new Date(iso));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const minute = part('minute');
+  return { time: minute === '00' ? part('hour') : `${part('hour')}:${minute}`, period: plain(part('dayPeriod')) };
+}
+
+/** "6–10 p. m." or "11 a. m.–3 p. m." in Puerto Rico time; the period is only repeated when it changes. */
+function windowOf(startAt: string, endAt: string): string {
+  const from = clockOf(startAt);
+  const to = clockOf(endAt);
+  return from.period === to.period ? `${from.time}–${to.time} ${to.period}` : `${from.time} ${from.period}–${to.time} ${to.period}`;
+}
+
+/**
+ * The offer text (T1821). With the job facts: "La Placita te ofrece un turno de Cocinero/a el sáb 12 dic, 6–10 p. m.,
+ * a $18.00/h. Responde antes de que venza." Without them (events from before T1821): the generic text.
+ */
+function offerBody(o: Payload<'marketplace.offer.created'>): string {
+  const pay = rate(o.hourlyRateCents);
+  if (!o.restaurantName || !o.positionCode || !o.startAt || !o.endAt) {
+    return `Un restaurante te ofrece un turno a ${pay}. Responde antes de que venza.`;
+  }
+  const day = plain(DAY_SHORT.format(new Date(o.startAt))).replace(',', '');
+  return `${o.restaurantName} te ofrece un turno de ${POSITION_LABELS[o.positionCode]} el ${day}, ${windowOf(o.startAt, o.endAt)}, a ${pay}. Responde antes de que venza.`;
 }
 
 /** "viernes, 4 de diciembre" in Puerto Rico time: the day of the shift a charge was for. */
@@ -224,7 +258,7 @@ export function notificationsFor(event: EventEnvelope, ownerIds: readonly string
       return one(o.workerUserId, {
         template: 'offer.created',
         title: 'Te ofrecieron un turno',
-        body: `Un restaurante te ofrece un turno a ${rate(o.hourlyRateCents)}. Responde antes de que venza.`,
+        body: offerBody(o),
         url: '/applications',
         urgent: false,
       });

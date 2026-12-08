@@ -23,6 +23,7 @@ import {
   type ImageUrlPolicy,
   type MatchDto,
   type OfferDto,
+  type PositionCode,
   type RespondOfferResult,
   type WorkerSummaryDto,
 } from '@mesero/contracts';
@@ -71,6 +72,7 @@ export function toOfferDto(
   worker: WorkerSummaryDto | null = null,
   match: Match | null = null,
   filledElsewhere = false,
+  job: JobFacts | null = null,
 ): OfferDto {
   return {
     id: o.id,
@@ -86,6 +88,26 @@ export function toOfferDto(
     worker,
     match: match ? { status: match.status, failureReason: match.failureReason ?? null } : null,
     filledElsewhere: o.status === 'EXPIRED' && filledElsewhere,
+    job: job ? { ...job, startAt: job.startAt.toISOString(), endAt: job.endAt.toISOString() } : null,
+  };
+}
+
+/** The job an offer is for (T1821): the restaurant's public name and slug, and the posting's position and window. */
+export interface JobFacts {
+  restaurantName: string;
+  restaurantSlug: string;
+  positionCode: PositionCode;
+  startAt: Date;
+  endAt: Date;
+}
+
+export function jobOf(p: { positionCode: PositionCode; startAt: Date; endAt: Date; restaurant: { name: string; slug: string } }): JobFacts {
+  return {
+    restaurantName: p.restaurant.name,
+    restaurantSlug: p.restaurant.slug,
+    positionCode: p.positionCode,
+    startAt: p.startAt,
+    endAt: p.endAt,
   };
 }
 
@@ -111,13 +133,29 @@ export function toMatchDto(m: MatchWithOffer, worker: WorkerSummaryDto | null = 
 type OfferEvent = 'marketplace.offer.created' | 'marketplace.offer.accepted' | 'marketplace.offer.declined' | 'marketplace.offer.expired';
 type MatchEvent = 'marketplace.match.created' | 'marketplace.match.confirmed' | 'marketplace.match.failed';
 
-async function offerEvent(tx: MarketplaceTx, type: OfferEvent, o: Offer): Promise<void> {
+async function offerEvent(tx: MarketplaceTx, type: OfferEvent, o: Offer, job?: JobFacts): Promise<void> {
   await enqueue(prismaTx(tx), {
     type,
     aggregateId: o.id,
     aggregateVersion: o.version,
     tenantId: o.restaurantId,
-    data: { offerId: o.id, postingId: o.postingId, restaurantId: o.restaurantId, workerUserId: o.workerUserId, hourlyRateCents: o.hourlyRateCents, kind: o.kind },
+    data: {
+      offerId: o.id,
+      postingId: o.postingId,
+      restaurantId: o.restaurantId,
+      workerUserId: o.workerUserId,
+      hourlyRateCents: o.hourlyRateCents,
+      kind: o.kind,
+      // T1821: what the offer text names. Only on created (the text is the only consumer).
+      ...(job
+        ? {
+            restaurantName: job.restaurantName.slice(0, 200),
+            positionCode: job.positionCode,
+            startAt: job.startAt.toISOString(),
+            endAt: job.endAt.toISOString(),
+          }
+        : {}),
+    },
   });
 }
 
@@ -182,11 +220,11 @@ async function workerBusy(deps: OfferDeps, userId: string, posting: Pick<Posting
   }
 }
 
-async function insertOffer(deps: OfferDeps, data: Parameters<MarketplaceTx['offer']['create']>[0]['data']): Promise<Offer> {
+async function insertOffer(deps: OfferDeps, data: Parameters<MarketplaceTx['offer']['create']>[0]['data'], job: JobFacts): Promise<Offer> {
   try {
     return await marketplaceTx(deps.prisma, async (tx) => {
       const o = await tx.offer.create({ data });
-      await offerEvent(tx, 'marketplace.offer.created', o);
+      await offerEvent(tx, 'marketplace.offer.created', o, job);
       return o;
     });
   } catch (e) {
@@ -200,7 +238,10 @@ async function insertOffer(deps: OfferDeps, data: Parameters<MarketplaceTx['offe
 /** Restaurant → worker. Owner/manager of the posting's restaurant; the worker must have a discoverable profile. */
 export async function createOffer(deps: OfferDeps, actor: OfferActor, input: unknown): Promise<OfferDto> {
   const body = parseInput(CreateOfferBody, input);
-  const posting = await deps.prisma.posting.findUnique({ where: { id: body.postingId } });
+  const posting = await deps.prisma.posting.findUnique({
+    where: { id: body.postingId },
+    include: { restaurant: { select: { name: true, slug: true } } },
+  });
   if (!posting || !actsForRestaurant(actor, posting.restaurantId)) throw new MarketplaceError('NOT_FOUND');
   requireOpen(deps, posting);
   if (body.workerUserId === actor.userId) throw new MarketplaceError('UNPROCESSABLE', 'cannot send an offer to yourself');
@@ -209,18 +250,23 @@ export async function createOffer(deps: OfferDeps, actor: OfferActor, input: unk
   if (!profile || !profile.discoverable || (await blocked(deps.prisma, body.workerUserId, posting.restaurantId))) {
     throw new MarketplaceError('NOT_FOUND');
   }
-  const o = await insertOffer(deps, {
-    postingId: posting.id,
-    kind: 'OFFER',
-    restaurantId: posting.restaurantId,
-    workerUserId: body.workerUserId,
-    status: 'OFFERED',
-    hourlyRateCents: posting.hourlyRateCents,
-    tipPolicy: posting.tipPolicy,
-    message: body.message ?? null,
-    expiresAt: expiryFor(deps, posting),
-  });
-  return toOfferDto(o, toWorkerSummary(profile, deps.images));
+  const job = jobOf(posting);
+  const o = await insertOffer(
+    deps,
+    {
+      postingId: posting.id,
+      kind: 'OFFER',
+      restaurantId: posting.restaurantId,
+      workerUserId: body.workerUserId,
+      status: 'OFFERED',
+      hourlyRateCents: posting.hourlyRateCents,
+      tipPolicy: posting.tipPolicy,
+      message: body.message ?? null,
+      expiresAt: expiryFor(deps, posting),
+    },
+    job,
+  );
+  return toOfferDto(o, toWorkerSummary(profile, deps.images), null, false, job);
 }
 
 /** Worker → posting. Public postings only (open, future, listed restaurant); needs a profile and payouts. */
@@ -235,18 +281,23 @@ export async function createApplication(deps: OfferDeps, actor: OfferActor, inpu
   if (!profile) throw new MarketplaceError('UNPROCESSABLE', 'create your worker profile first');
   await requirePayouts(deps, actor.userId);
   if (await workerBusy(deps, actor.userId, posting)) throw new MarketplaceError('WORKER_BUSY');
-  const o = await insertOffer(deps, {
-    postingId: posting.id,
-    kind: 'APPLICATION',
-    restaurantId: posting.restaurantId,
-    workerUserId: actor.userId,
-    status: 'APPLIED',
-    hourlyRateCents: posting.hourlyRateCents,
-    tipPolicy: posting.tipPolicy,
-    message: body.message ?? null,
-    expiresAt: expiryFor(deps, posting),
-  });
-  return toOfferDto(o);
+  const job = jobOf(posting);
+  const o = await insertOffer(
+    deps,
+    {
+      postingId: posting.id,
+      kind: 'APPLICATION',
+      restaurantId: posting.restaurantId,
+      workerUserId: actor.userId,
+      status: 'APPLIED',
+      hourlyRateCents: posting.hourlyRateCents,
+      tipPolicy: posting.tipPolicy,
+      message: body.message ?? null,
+      expiresAt: expiryFor(deps, posting),
+    },
+    job,
+  );
+  return toOfferDto(o, null, null, false, job);
 }
 
 // ── pre-apply check ─────────────────────────────────────────────────────────────────────────────────
@@ -508,12 +559,18 @@ export async function listOffers(prisma: PrismaClient, actor: OfferActor, input:
   // The posting's status tells an expired offer closed by someone else's acceptance from a real expiry (T1818).
   const rows = await prisma.offer.findMany({
     where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
-    include: { match: true, posting: { select: { status: true } } },
+    // T1821: the job (restaurant name and slug, position, window) for the card.
+    include: {
+      match: true,
+      posting: { select: { status: true, positionCode: true, startAt: true, endAt: true, restaurant: { select: { name: true, slug: true } } } },
+    },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: 200,
   });
   const workers = await summariesFor(prisma, q.role, rows, images);
-  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null, o.match, o.posting.status === 'FILLED'));
+  return rows.map((o) =>
+    toOfferDto(o, workers.get(o.workerUserId) ?? null, o.match, o.posting.status === 'FILLED', jobOf(o.posting)),
+  );
 }
 
 export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<MatchDto[]> {

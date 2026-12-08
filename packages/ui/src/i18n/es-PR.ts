@@ -235,6 +235,8 @@ export const esPR = {
       matchesTitle: 'Turnos confirmados',
       matchesEmpty: 'Aún no tienes turnos confirmados.',
       offerTitle: 'Oferta de turno',
+      /** T1821: the pay for the whole shift at the offered rate. {amount} is formatted money. */
+      estimatedPay: 'Pago estimado: {amount}',
     },
     kind: {
       OFFER: 'Oferta',

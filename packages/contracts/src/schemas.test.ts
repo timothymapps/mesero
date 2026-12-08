@@ -170,6 +170,34 @@ describe('PositionDto from a workforce deployed before T1000', () => {
   });
 });
 
+describe('offer job facts (T1821)', () => {
+  const base = { id, postingId: id, restaurantId: id, workerUserId: id, hourlyRateCents: 1500, offerId: id };
+  it('a marketplace.offer.created payload from before T1821 still parses, without the job facts', () => {
+    const e = c.parseEvent({ id, type: 'marketplace.offer.created', schemaVersion: 1, occurredAt: T0, aggregateId: id, aggregateVersion: 1, data: { ...base, kind: 'OFFER' } });
+    const data = e.data as Record<string, unknown>;
+    expect(data.restaurantName).toBeUndefined();
+    expect(data.positionCode).toBeUndefined();
+  });
+  it('carries the restaurant name, position and shift window on the offer event', () => {
+    const data = c.EVENT_PAYLOADS['marketplace.offer.created'].parse({
+      ...base, kind: 'OFFER', restaurantName: 'La Placita', positionCode: 'COOK', startAt: T0, endAt: T1,
+    });
+    expect(data).toMatchObject({ restaurantName: 'La Placita', positionCode: 'COOK', startAt: T0, endAt: T1 });
+  });
+  it('rejects a position code outside the enum on the offer event', () => {
+    expect(c.EVENT_PAYLOADS['marketplace.offer.created'].safeParse({ ...base, positionCode: 'CHEF' }).success).toBe(false);
+  });
+  it('reads an OfferDto from a Marketplace that predates the job facts as no job', () => {
+    const offer = { id, postingId: id, kind: 'OFFER', restaurantId: id, workerUserId: id, status: 'OFFERED', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: T1 };
+    expect(c.OfferDto.parse(offer).job).toBeNull();
+  });
+  it('carries the job (restaurant name and slug, position, window) when Marketplace sends it', () => {
+    const offer = { id, postingId: id, kind: 'OFFER', restaurantId: id, workerUserId: id, status: 'OFFERED', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: T1 };
+    const job = { restaurantName: 'La Placita', restaurantSlug: 'la-placita', positionCode: 'COOK', startAt: T0, endAt: T1 };
+    expect(c.parseOut(c.OfferDto, { ...offer, job }).job).toEqual(job);
+  });
+});
+
 describe('OfferDto match (T1301)', () => {
   const offer = { id, postingId: id, kind: 'APPLICATION', restaurantId: id, workerUserId: id, status: 'ACCEPTED_BY_RESTAURANT', hourlyRateCents: 1500, tipPolicy: 'POOLED', message: null, expiresAt: T1 };
   it('carries the failed match and its reason code', () => {

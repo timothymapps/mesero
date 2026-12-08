@@ -130,6 +130,11 @@ const Offer = z.object({
   hourlyRateCents: RateCents,
   /** OFFER (restaurant → worker) or APPLICATION (worker → posting); Notifications picks the recipient by it. */
   kind: OfferKind.optional(),
+  /** T1821, additive: the job facts the offer text names. Absent on events from before it; consumers fall back to generic text. */
+  restaurantName: z.string().min(1).max(200).optional(),
+  positionCode: PositionCode.optional(),
+  startAt: IsoDateTime.optional(),
+  endAt: IsoDateTime.optional(),
 });
 const Match = z.object({
   matchId: Id,

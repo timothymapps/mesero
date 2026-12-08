@@ -360,3 +360,45 @@ describe('time off and swap requests (T1604)', () => {
     expect(text).not.toMatch(/\+1\d{10}/);
   });
 });
+
+// T1821: an offer names the restaurant, the position and the shift's day and time, so the worker can decide without
+// opening the app. Old events (no job facts) keep the generic text.
+describe('offer text names the job (T1821)', () => {
+  const SAT_START = '2026-12-12T22:00:00.000Z'; // sáb 12 dic, 6:00 p. m. in Puerto Rico
+  const SAT_END = '2026-12-13T02:00:00.000Z'; // 10:00 p. m.
+  const job = { restaurantName: 'La Placita', positionCode: 'COOK', startAt: SAT_START, endAt: SAT_END };
+  const offerBody = (extra: Record<string, unknown>) => notificationsFor(ev('marketplace.offer.created', { ...offer('OFFER'), ...extra }))[0]!.message;
+
+  it('names the restaurant, position, day, time window and pay', () => {
+    const m = offerBody(job);
+    expect(m.body).toBe('La Placita te ofrece un turno de Cocinero/a el sáb 12 dic, 6–10 p. m., a $18.50/h. Responde antes de que venza.');
+    expect(m.template).toBe('offer.created');
+    expect(m.url).toBe('/applications');
+  });
+
+  it('a window that crosses noon keeps both periods', () => {
+    const m = offerBody({ ...job, startAt: '2026-12-12T15:00:00.000Z', endAt: '2026-12-12T19:00:00.000Z' }); // 11 a. m. to 3 p. m.
+    expect(m.body).toContain('el sáb 12 dic, 11 a. m.–3 p. m., a $18.50/h.');
+  });
+
+  it('a half hour keeps its minutes', () => {
+    const m = offerBody({ ...job, startAt: '2026-12-12T22:30:00.000Z', endAt: '2026-12-13T02:00:00.000Z' });
+    expect(m.body).toContain('6:30–10 p. m.');
+  });
+
+  it('falls back to the generic text when any job fact is missing (old events)', () => {
+    expect(offerBody({}).body).toBe('Un restaurante te ofrece un turno a $18.50/h. Responde antes de que venza.');
+    expect(offerBody({ restaurantName: 'La Placita' }).body).toBe('Un restaurante te ofrece un turno a $18.50/h. Responde antes de que venza.');
+    expect(offerBody({ ...job, positionCode: undefined }).body).toBe('Un restaurante te ofrece un turno a $18.50/h. Responde antes de que venza.');
+  });
+
+  it('stays short and carries no address or phone', () => {
+    const m = offerBody(job);
+    expect(m.body.length).toBeLessThan(160);
+    expect(m.body).not.toMatch(/\+?\d{10}|calle|dirección/i);
+  });
+
+  it('an application still produces no notification, with or without job facts', () => {
+    expect(notificationsFor(ev('marketplace.offer.created', { ...offer('APPLICATION'), ...job }))).toEqual([]);
+  });
+});

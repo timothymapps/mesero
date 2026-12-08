@@ -1,7 +1,9 @@
 // Offer and application cards (T610). Show the rate, the tip policy and the status. Never a phone, an email, an address,
 // a message written by the other side, or a raw user id: OfferDto's workerUserId is used only as an action input.
 import { POSITION_LABELS, type OfferDto, type PositionCode } from '@mesero/contracts';
+import { estimatePay } from '@mesero/pricing';
 import { esPR } from '@mesero/ui/i18n';
+import Link from 'next/link';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
 import { WorkerIdentity } from 'components/common/WorkerIdentity';
 import { workerName } from 'components/find-staff/format';
@@ -78,12 +80,28 @@ export function WorkerOfferCard({ offer }: { offer: OfferDto }) {
   const expires = `${formatDay(offer.expiresAt)}, ${formatTime(offer.expiresAt)}`;
   // The expiry only means something while the offer or application is still open (T1818).
   const pending = offer.status === 'OFFERED' || offer.status === 'APPLIED';
+  const job = offer.job;
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-gray-900">{offer.kind === 'OFFER' ? T.worker.offerTitle : T.kind.APPLICATION}</h3>
         <span className="text-xs font-medium text-gray-600">{assignFailureMessage(offer.match, 'worker') ?? offerStatusLabel(offer)}</span>
       </header>
+      {/* T1821: what the job is, so the worker can accept knowing it (the restaurant's public page, the shift, the pay). */}
+      {job ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-gray-800">
+            <Link href={`/r/${job.restaurantSlug}`} className="font-medium underline">
+              {job.restaurantName}
+            </Link>
+            {` · ${POSITION_LABELS[job.positionCode]}`}
+          </p>
+          <p className="text-sm text-gray-800">{formatWindow(job.startAt, job.endAt)}</p>
+          <p className="text-sm text-gray-800">
+            {T.worker.estimatedPay.replace('{amount}', formatMoney(estimatePay(offer.hourlyRateCents, job.startAt, job.endAt)))}
+          </p>
+        </div>
+      ) : null}
       <p className="text-sm font-semibold text-gray-900">{`${formatMoney(offer.hourlyRateCents)}${esPR.gigs.perHour}`}</p>
       <div>
         <TipBadge policy={offer.tipPolicy} />
