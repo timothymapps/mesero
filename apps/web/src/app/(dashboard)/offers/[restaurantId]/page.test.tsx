@@ -2,7 +2,7 @@
 // T1505: /offers/<restaurantId>?shift=<id> shows the "Publicar como gig" confirmation for an open schedule shift of this
 // restaurant, prefilled with the last rate used for that position; another restaurant's or a staffed shift is refused.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PostingDto, ShiftDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,8 +64,13 @@ const posting = (positionCode: PostingDto['positionCode'], hourlyRateCents: numb
   status: 'FILLED',
 });
 
-const renderPage = async (shiftId?: string) =>
-  render(await RestaurantOffersPage({ params: Promise.resolve({ restaurantId: R }), searchParams: Promise.resolve(shiftId ? { shift: shiftId } : {}) }));
+const renderPage = async (shiftId?: string, extra: Record<string, string> = {}) =>
+  render(
+    await RestaurantOffersPage({
+      params: Promise.resolve({ restaurantId: R }),
+      searchParams: Promise.resolve(shiftId ? { shift: shiftId, ...extra } : extra),
+    }),
+  );
 
 describe('offers page ?shift= (T1505)', () => {
   beforeEach(() => {
@@ -106,6 +111,32 @@ describe('offers page ?shift= (T1505)', () => {
   it('without ?shift= nothing is loaded from Workforce', async () => {
     await renderPage();
     expect(wf.getShift).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: esPR.gigFromShift.title })).toBeNull();
+  });
+
+  it('with no earlier posting for the position the rate stays empty and the browser asks for it in Spanish', async () => {
+    mp.listPostings.mockResolvedValue([]);
+    wf.getShift.mockResolvedValue(shift);
+    await renderPage(S);
+    const rate = within(screen.getByRole('region', { name: esPR.gigFromShift.title })).getByRole('textbox', { name: /Tarifa por hora/ });
+    expect(rate).toHaveValue('');
+    fireEvent.invalid(rate);
+    expect(rate).toHaveProperty('validationMessage', esPR.offers.owner.fields.rateRequired);
+  });
+
+  it('the plain "Publicar turno" rate field also asks for the rate in Spanish', async () => {
+    wf.getShift.mockReset();
+    await renderPage();
+    const rate = within(screen.getByRole('region', { name: esPR.offers.owner.postTitle })).getByRole('textbox', { name: /Tarifa por hora/ });
+    fireEvent.invalid(rate);
+    expect(rate).toHaveProperty('validationMessage', esPR.offers.owner.fields.rateRequired);
+  });
+
+  it('after a publish the page has no ?shift= and shows the success notice, never the "ya no está abierto" warning', async () => {
+    await renderPage(undefined, { posted: '1' });
+    expect(wf.getShift).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(esPR.gigFromShift.postedNote);
+    expect(screen.queryByText(esPR.gigFromShift.notPostable)).toBeNull();
     expect(screen.queryByRole('heading', { name: esPR.gigFromShift.title })).toBeNull();
   });
 });

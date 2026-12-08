@@ -7,7 +7,7 @@ import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
 import { createPostingAction } from './owner-actions';
-import { isPaymentHold, resultMessage } from './messages';
+import { clearRateInvalid, isPaymentHold, rateRequiredInvalid, resultMessage } from './messages';
 
 const T = esPR.offers.owner;
 const F = T.fields;
@@ -80,7 +80,16 @@ export function PostingForm({ restaurantId }: { restaurantId: string }) {
         </label>
         <label className={labelClass}>
           {F.rate}
-          <input type="text" inputMode="decimal" name="rate" required placeholder="15.00" className={fieldClass} />
+          <input
+            type="text"
+            inputMode="decimal"
+            name="rate"
+            required
+            placeholder="15.00"
+            className={fieldClass}
+            onInvalid={rateRequiredInvalid}
+            onInput={clearRateInvalid}
+          />
         </label>
         <label className={labelClass}>
           {F.tipPolicy}

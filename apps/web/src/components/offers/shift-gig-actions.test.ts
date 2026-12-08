@@ -6,9 +6,17 @@ const m = vi.hoisted(() => ({
   requireMembership: vi.fn(),
   createPostingFromShift: vi.fn(),
   revalidatePath: vi.fn(),
+  redirect: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidatePath }));
+// Like the real redirect(): it throws NEXT_REDIRECT, which Next turns into a navigation.
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    m.redirect(url);
+    throw new Error('NEXT_REDIRECT');
+  },
+}));
 vi.mock('server/authz', () => {
   class AuthzError extends Error {}
   return { AuthzError, requireMembership: m.requireMembership };
@@ -53,8 +61,7 @@ describe('postShiftAsGig actions (T1505)', () => {
   });
 
   it('E43: posts that shift at the confirmed rate (cents) with the restaurant as tenant; revalidates schedule and offers', async () => {
-    const res = await postShiftAsGigAction(null, form({ restaurantId: 'r1', shiftId: S, rate: '15.50', tipPolicy: 'INDIVIDUAL', note: 'Cubre una baja' }));
-    expect(res).toEqual({ ok: true, postingId: 'p1' });
+    await expect(postShiftAsGigAction(null, form({ restaurantId: 'r1', shiftId: S, rate: '15.50', tipPolicy: 'INDIVIDUAL', note: 'Cubre una baja' }))).rejects.toThrow('NEXT_REDIRECT');
     expect(m.requireMembership).toHaveBeenCalledWith('r1', ['OWNER', 'MANAGER']);
     expect(m.createPostingFromShift).toHaveBeenCalledWith(
       { userId: 'u1', tenantId: 'r1', scopes: ['OWNER'] },
@@ -62,6 +69,18 @@ describe('postShiftAsGig actions (T1505)', () => {
     );
     expect(m.revalidatePath).toHaveBeenCalledWith('/schedule/r1');
     expect(m.revalidatePath).toHaveBeenCalledWith('/offers/r1');
+  });
+
+  it('E43: after a successful publish the form redirects to Ofertas without ?shift= (no stale "ya no está abierto")', async () => {
+    await expect(postShiftAsGigAction(null, form({ restaurantId: 'r1', shiftId: S, rate: '15.50' }))).rejects.toThrow('NEXT_REDIRECT');
+    expect(m.redirect).toHaveBeenCalledWith('/offers/r1?posted=1');
+    expect(m.redirect.mock.calls[0]?.[0]).not.toContain('shift');
+  });
+
+  it('a failed publish does not redirect; the code comes back to the form', async () => {
+    m.createPostingFromShift.mockRejectedValue(serviceError('CONFLICT'));
+    expect(await postShiftAsGigAction(null, form({ restaurantId: 'r1', shiftId: S, rate: '15.50' }))).toEqual({ ok: false, code: 'CONFLICT' });
+    expect(m.redirect).not.toHaveBeenCalled();
   });
 
   it('a non-member, staff or other restaurant is FORBIDDEN and nothing is posted', async () => {

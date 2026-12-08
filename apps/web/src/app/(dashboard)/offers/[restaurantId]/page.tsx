@@ -18,14 +18,15 @@ export const metadata = { title: esPR.offers.owner.title };
 
 type OffersPageProps = {
   params: Promise<{ restaurantId: string }>;
-  /** `shift` (T1505): an open schedule shift to post as a gig ("Publicar como gig"). */
-  searchParams?: Promise<{ shift?: string | string[] }>;
+  /** `shift` (T1505): an open schedule shift to post as a gig ("Publicar como gig"). `posted` (T1817): the gig was just published. */
+  searchParams?: Promise<{ shift?: string | string[]; posted?: string | string[] }>;
 };
 
 export default async function RestaurantOffersPage({ params, searchParams }: OffersPageProps) {
   const { restaurantId } = await params;
   const sp = (await searchParams) ?? {};
   const shiftParam = Array.isArray(sp.shift) ? sp.shift[0] : sp.shift;
+  const justPosted = Boolean(sp.posted);
   const user = await requireUser();
 
   let membership: Awaited<ReturnType<typeof requireMembership>>['membership'];
@@ -90,6 +91,11 @@ export default async function RestaurantOffersPage({ params, searchParams }: Off
         </p>
       ) : null}
 
+      {justPosted ? (
+        <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {esPR.gigFromShift.postedNote}
+        </p>
+      ) : null}
       {shiftNotice ? (
         <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {shiftNotice}

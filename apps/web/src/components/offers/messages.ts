@@ -47,6 +47,18 @@ export function isPaymentHold(result: ActionResult): boolean {
   return result !== null && !result.ok && result.scope === 'posting' && result.code === 'PAYMENT_REQUIRED';
 }
 
+/**
+ * The browser's own "required" check speaks English ("Please fill out this field"). The rate inputs replace that bubble
+ * with the Spanish required message; typing clears it again so the normal checks run.
+ */
+export function rateRequiredInvalid(event: { currentTarget: HTMLInputElement }): void {
+  event.currentTarget.setCustomValidity(T.owner.fields.rateRequired);
+}
+
+export function clearRateInvalid(event: { currentTarget: HTMLInputElement }): void {
+  event.currentTarget.setCustomValidity('');
+}
+
 export function cancelErrorMessage(code: string): string {
   return code === 'CONFLICT' ? T.errors.cancel.CONFLICT : T.errors.unavailable;
 }
