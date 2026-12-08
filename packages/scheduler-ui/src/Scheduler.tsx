@@ -3,7 +3,7 @@
 // Drag (move, resize, create) is wired here: DndContext + optimistic overlay. Handlers run only on drop.
 // Keyboard (T524): arrows, Shift/Alt+Shift resize, Enter, Delete, Home/End on a focused shift go through the same
 // plan + optimistic path as drops. Roving tabindex, a focus-keeping rule and a live region live here too.
-import { DndContext, pointerWithin, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, pointerWithin, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { clockRangeText, rowNameText, whenText } from './a11y/announce';
 import { commandOf, planKey } from './a11y/keyboard';
@@ -11,6 +11,7 @@ import { groupResources, OPEN_ROW, rowIdOf, rowOrder, visualOrder } from './a11y
 import { useOptimisticRemoval } from './a11y/useOptimisticRemoval';
 import { gridOf } from './interactions/geometry';
 import { planCreate, planMove, planResize, type Plan } from './interactions/gestures';
+import { pointOf, rowAtPoint, TRACKED_EVENTS, type Point } from './interactions/release';
 import { useSchedulerSensors } from './interactions/sensors';
 import { useOptimisticShifts } from './interactions/useOptimistic';
 import { cancelMotion, playFlip, prefersReducedMotion, snapshotPositions, type Positions } from './motion/flip';
@@ -24,6 +25,23 @@ type DragData =
   | { kind: 'move'; shiftId: string }
   | { kind: 'resize'; shiftId: string; edge: 'start' | 'end' }
   | { kind: 'create'; rowId: string };
+
+/** The drag in progress (T1815): what is dragged, where the press was, and the last pointer position seen. */
+interface ActiveDrag {
+  data: DragData;
+  rect: DragStartEvent['active']['rect'];
+  activatorEvent: Event;
+  start: Point;
+  /** Sideways scroll of the grid's box at the start. */
+  scrollLeft: number;
+  last: Point | null;
+}
+
+/** dnd-kit's view of the drop, used only when the release point is unknown. */
+interface DropFallback {
+  dx: number;
+  overId: string | null;
+}
 
 /** No-break space, appended to every other announcement so a repeated message is spoken again. */
 const SR_PAD = String.fromCharCode(160);
@@ -42,6 +60,17 @@ function clientX(event: Event | null | undefined): number {
 
 function trackWidth(root: HTMLElement | null): number {
   return root?.querySelector<HTMLElement>('.msu-track')?.getBoundingClientRect().width ?? 0;
+}
+
+/** The create layer of a row, measured now: the start of a drag-create when dnd-kit has not measured it yet. */
+function createLayerRect(root: HTMLElement | null, rowId: string): DOMRect | null {
+  const row = Array.from(root?.querySelectorAll<HTMLElement>('[data-row]') ?? []).find((el) => el.dataset.row === rowId);
+  return row?.querySelector('.msu-create-layer')?.getBoundingClientRect() ?? null;
+}
+
+/** Sideways scroll of the grid's box (T1307); a drag that scrolls it moves the shift in time by as much. */
+function scrollLeftOf(root: HTMLElement | null): number {
+  return root?.parentElement?.scrollLeft ?? 0;
 }
 
 export function Scheduler(props: SchedulerProps) {
@@ -64,6 +93,8 @@ export function Scheduler(props: SchedulerProps) {
   // can animate them to their new slots.
   const dragging = useRef(false);
   const pendingFlip = useRef<{ at: number; positions: Positions } | null>(null);
+  // T1815: the active drag, where it started and where the pointer was last seen (see interactions/release.ts).
+  const drag = useRef<ActiveDrag | null>(null);
   const optimistic = useOptimisticShifts(shifts);
   const removal = useOptimisticRemoval(shifts);
   const visible = useMemo(
@@ -85,7 +116,29 @@ export function Scheduler(props: SchedulerProps) {
     pendingFlip.current = { at: Date.now(), positions: snapshotPositions(rootRef.current, PIECE, 'data-key') };
   }
 
-  function beginDrag() {
+  // T1815: the drop runs from the release itself. Listening on the window in the capture phase runs before dnd-kit's
+  // own document listeners; dnd-kit's onDragEnd is only a fallback (it is skipped when the release comes before React
+  // rendered the drag start). The listener is stable, so the same function is removed that was added; the drop it
+  // calls is the latest one (dropRef, updated after each commit).
+  const dropRef = useRef<(fallback?: DropFallback) => void>(() => undefined);
+  const trackPointer = useCallback((event: Event) => {
+    const active = drag.current;
+    if (!active) return;
+    const point = pointOf(event);
+    if (point) active.last = point;
+    if (event.type === 'pointerup' || event.type === 'touchend') dropRef.current();
+  }, []);
+  const stopTracking = useCallback(() => {
+    for (const type of TRACKED_EVENTS) window.removeEventListener(type, trackPointer, true);
+  }, [trackPointer]);
+  useEffect(() => stopTracking, [stopTracking]);
+
+  function beginDrag({ active, activatorEvent }: DragStartEvent) {
+    stopTracking();
+    const data = active.data.current as DragData | undefined;
+    const start = pointOf(activatorEvent);
+    drag.current = data && start ? { data, rect: active.rect, activatorEvent, start, scrollLeft: scrollLeftOf(rootRef.current), last: null } : null;
+    if (drag.current) for (const type of TRACKED_EVENTS) window.addEventListener(type, trackPointer, true);
     dragging.current = true;
     wrapRef.current?.setAttribute('data-dragging', '');
     pendingFlip.current = null;
@@ -93,6 +146,8 @@ export function Scheduler(props: SchedulerProps) {
   }
 
   function endDrag() {
+    stopTracking();
+    drag.current = null;
     dragging.current = false;
     wrapRef.current?.removeAttribute('data-dragging');
   }
@@ -273,31 +328,49 @@ export function Scheduler(props: SchedulerProps) {
   });
   const onShiftKey = useCallback((event: KeyboardEvent<HTMLButtonElement>, id: string) => keyRef.current(event, id), []);
 
-  function handleDragEnd({ active, over, delta, activatorEvent }: DragEndEvent) {
+  /**
+   * Turns the finished drag into a plan. The release point, when known, gives the target row (measured now) and the
+   * horizontal delta; dnd-kit's `over` and delta are only used without one, as they can lag one render behind.
+   */
+  function finishDrag(fallback?: DropFallback) {
+    const active = drag.current;
     endDrag();
-    const data = active.data.current as DragData | undefined;
-    if (!data || busy) return;
+    if (!active || busy) return;
+    const root = rootRef.current;
+    const release = active.last;
+    const dx = release ? release.x - active.start.x + scrollLeftOf(root) - active.scrollLeft : (fallback?.dx ?? 0);
+    const { data } = active;
     let plan: Plan | null = null;
     if (data.kind === 'create') {
-      const rect = active.rect.current.initial;
+      const rect = active.rect.current.initial ?? createLayerRect(root, data.rowId);
       if (!rect) return;
-      const from = clientX(activatorEvent) - rect.left;
-      plan = planCreate(resourceOfRow(data.rowId), from, from + delta.x, rect.width, grid);
+      const from = clientX(active.activatorEvent) - rect.left;
+      plan = planCreate(resourceOfRow(data.rowId), from, from + dx, rect.width, grid);
     } else {
       const shift = byId.get(data.shiftId);
       if (!shift) return;
-      const width = trackWidth(rootRef.current);
+      const width = trackWidth(root);
       if (data.kind === 'move') {
-        if (!over) return;
-        plan = planMove(shift, resourceOfRow(String(over.id)), delta.x, width, grid);
+        const target = release && root ? rowAtPoint(root, release) : (fallback?.overId ?? null);
+        if (target === null) return;
+        plan = planMove(shift, resourceOfRow(target), dx, width, grid);
       } else {
-        plan = planResize(shift, data.edge, delta.x, width, grid);
+        plan = planResize(shift, data.edge, dx, width, grid);
       }
     }
     if (plan) {
       captureMotion();
       void submit(plan);
     }
+  }
+  useLayoutEffect(() => {
+    dropRef.current = finishDrag;
+  });
+
+  function handleDragEnd({ over, delta }: DragEndEvent) {
+    // Normally the release listener already dropped it; this runs only when that listener never saw the release.
+    if (!drag.current) return endDrag();
+    finishDrag({ dx: delta.x, overId: over ? String(over.id) : null });
   }
 
   return (

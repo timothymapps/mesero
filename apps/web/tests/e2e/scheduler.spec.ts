@@ -1,7 +1,9 @@
 // T527: the scheduler in a real browser on /dev/scheduler (fixtures: 60 staff, ~200 shifts, PR zone).
 // Covers acceptance items 1 (latency), 2 (drag/resize/create + snap), 3 (keyboard), 5 (open row), 8 (mobile
 // agenda), 9 (touch long-press) and the optimistic rollback on a forced 409.
-import { expect, test, type Locator, type Page } from '@playwright/test';
+// T1815: dragging a shift onto another row (person, "Sin asignar", gig), with a mouse (stepped, in one move, and in a
+// burst that does not wait for renders) and by touch, on the playground and on the owner board's "Vista por horas".
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 
 const TIME = /(\d{2}):(\d{2})–(\d{2}):(\d{2})/;
 const minutesOf = (h: string, m: string) => Number(h) * 60 + Number(m);
@@ -257,3 +259,153 @@ test.describe('E32 scheduler acceptance: mobile', () => {
     await expect(page.getByText(/^Seleccionado: /)).toBeVisible();
   });
 });
+
+// ---- T1815: drag onto another row ----
+
+type Point = { x: number; y: number };
+type Gesture = 'mouse' | 'mouse-one-move' | 'mouse-burst' | 'touch';
+
+/** Brings a shift to the middle of the grid's sideways scroll box and the window; returns a point on it to press. */
+async function pressPoint(shift: Locator): Promise<Point> {
+  await shift.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+  return center((await shift.boundingBox())!);
+}
+
+/** Middle of a row's track at the given x (a drop there changes the row only, not the time). */
+async function rowPoint(page: Page, rowId: string, x: number): Promise<Point> {
+  const track = page.locator(`[data-row="${rowId}"] .msu-track`);
+  await expect(track).toBeInViewport();
+  const b = (await track.boundingBox())!;
+  return { x, y: b.y + b.height / 2 };
+}
+
+async function touchDrag(cdp: CDPSession, page: Page, from: Point, to: Point) {
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', p: Point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [p] });
+  await touch('touchStart', from);
+  await page.waitForTimeout(400); // past the 250 ms long-press
+  for (let i = 1; i <= 10; i++) await touch('touchMove', { x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 });
+  await touch('touchEnd', to);
+}
+
+/**
+ * Drags from `from` to `to` with one of the gestures. 'mouse-one-move' is what a browser agent sends (press, a single
+ * move to the target, release). 'mouse-burst' sends the moves and the release without waiting for the page in
+ * between, like a quick hand on a busy page: the release can come before React has rendered the drag.
+ */
+async function dragWith(page: Page, gesture: Gesture, from: Point, to: Point) {
+  if (gesture === 'mouse') return drag(page, from, to);
+  if (gesture === 'mouse-one-move') {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y);
+    await page.mouse.up();
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  if (gesture === 'touch') return touchDrag(cdp, page, from, to);
+  const mouse = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', p: Point) =>
+    cdp.send('Input.dispatchMouseEvent', { type, ...p, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mouseMoved', from);
+  await mouse('mousePressed', from);
+  const burst: Promise<unknown>[] = [];
+  for (let i = 1; i <= 8; i++) burst.push(mouse('mouseMoved', { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 }));
+  burst.push(mouse('mouseReleased', to));
+  await Promise.all(burst);
+}
+
+/** The owner board (fixtures, real ScheduleBoard) in "Vista por horas". */
+async function openBoardHours(page: Page) {
+  await page.goto('/dev/scheduler/board');
+  await page.evaluate(() => window.localStorage.removeItem('mesero.schedule.view'));
+  await page.reload();
+  await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Vista por horas' }).click();
+  await expect(page.getByRole('grid', { name: 'Horario de turnos' })).toBeVisible();
+}
+
+/**
+ * The board's move request (Server Action `moveShift`) for shift `id`, as sent. The dev board has no services, so the
+ * action itself fails afterwards; what matters here is that the drop sends the move with the right person.
+ */
+function moveRequest(page: Page, id: string) {
+  return page
+    .waitForRequest((r) => r.method() === 'POST' && (r.postData() ?? '').includes(`"id":"${id}"`), { timeout: 10_000 })
+    .then((r) => (JSON.parse(r.postData()!) as Array<{ id: string; resourceId: string | null; start: string; end: string }>)[0]!);
+}
+
+// Crowded fixture rows (apps/web/src/app/dev/scheduler/crowded.ts): open row, staff stf-01..08, gig worker gig-01.
+const OPEN = '__open__';
+
+for (const gesture of ['mouse', 'mouse-one-move', 'mouse-burst', 'touch'] as const) {
+  test.describe(`T1815 drag onto another row, owner board "Vista por horas" (${gesture})`, () => {
+    test.skip(({ isMobile, hasTouch }) => isMobile || (gesture === 'touch' ? !hasTouch : hasTouch), 'gesture runs on its own project');
+
+    test('person → person sends the reassign; person → "Sin asignar" unassigns; open → person assigns', async ({ page }) => {
+      await openBoardHours(page);
+      const cases: Array<[from: string, to: string]> = [
+        ['stf-04', 'stf-05'],
+        ['stf-04', OPEN],
+        [OPEN, 'stf-05'],
+      ];
+      for (const [fromRow, toRow] of cases) {
+        const shift = page.locator(`[data-row="${fromRow}"] [data-shift]:not([data-readonly="true"])`).first();
+        const id = (await shift.getAttribute('data-shift'))!;
+        const before = await times(shift);
+        const from = await pressPoint(shift);
+        const to = await rowPoint(page, toRow, from.x);
+        const sent = moveRequest(page, id);
+        await dragWith(page, gesture, from, to);
+        const body = await sent;
+        expect(body.resourceId).toBe(toRow === OPEN ? null : toRow);
+        // Straight down: the time stays (within one snap, the press point is not exactly on a snap line).
+        const start = new Date(body.start);
+        const startMin = ((start.getUTCHours() - 4 + 24) % 24) * 60 + start.getUTCMinutes();
+        expect(Math.abs(startMin - before.start)).toBeLessThanOrEqual(15);
+        // The dev board cannot save (no services): the card goes back and the page is ready for the next drag.
+        await expect(page.locator(`[data-row="${fromRow}"] [data-shift="${id}"]`)).toHaveCount(1);
+        await expect(page.locator(`[data-shift="${id}"]`)).not.toHaveAttribute('aria-busy', 'true');
+      }
+    });
+
+    test('anything → a gig row shows the gig message and sends nothing', async ({ page }) => {
+      await openBoardHours(page);
+      for (const fromRow of ['stf-04', OPEN]) {
+        const shift = page.locator(`[data-row="${fromRow}"] [data-shift]:not([data-readonly="true"])`).first();
+        const id = (await shift.getAttribute('data-shift'))!;
+        let posted = false;
+        const onRequest = (r: { method(): string; postData(): string | null }) => {
+          if (r.method() === 'POST' && (r.postData() ?? '').includes(`"id":"${id}"`)) posted = true;
+        };
+        page.on('request', onRequest);
+        const from = await pressPoint(shift);
+        await dragWith(page, gesture, from, await rowPoint(page, 'gig-01', from.x));
+        // (Next's route announcer is an empty alert too, so the board's alert is picked by its text.)
+        await expect(page.getByRole('alert').filter({ hasText: 'Las personas de gigs solo trabajan el turno que aceptaron' })).toBeVisible();
+        await expect(page.locator(`[data-row="${fromRow}"] [data-shift="${id}"]`)).toHaveCount(1);
+        page.off('request', onRequest);
+        expect(posted).toBe(false);
+      }
+    });
+  });
+
+  test.describe(`T1815 drag onto another row, playground "Día" (${gesture})`, () => {
+    test.skip(({ isMobile, hasTouch }) => isMobile || (gesture === 'touch' ? !hasTouch : hasTouch), 'gesture runs on its own project');
+
+    test('person → person and back to "Turnos abiertos": the shift changes row', async ({ page }) => {
+      await open(page, 'Día');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const people = page.locator('[data-row]:not([data-row="__open__"])');
+      const [a, b] = [(await people.nth(0).getAttribute('data-row'))!, (await people.nth(1).getAttribute('data-row'))!];
+      const shift = page.locator(`[data-row="${a}"] [data-shift]:not([data-readonly="true"])`).first();
+      const id = (await shift.getAttribute('data-shift'))!;
+      let from = await pressPoint(shift);
+      await dragWith(page, gesture, from, await rowPoint(page, b, from.x));
+      await expect(page.locator(`[data-row="${b}"] [data-shift="${id}"]`)).toHaveCount(1);
+
+      const moved = page.locator(`[data-shift="${id}"]`);
+      from = await pressPoint(moved);
+      await dragWith(page, gesture, from, await rowPoint(page, OPEN, from.x));
+      await expect(page.locator(`[data-row="${OPEN}"] [data-shift="${id}"]`)).toHaveCount(1);
+    });
+  });
+}

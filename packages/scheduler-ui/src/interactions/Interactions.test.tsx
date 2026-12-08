@@ -141,6 +141,68 @@ describe('drag to move', () => {
     expect(parseFloat(shiftEl('s1').style.left)).toBeCloseTo(((0 + 4 / 20) / 7) * 100, 3);
   });
 
+  // T1815: a drag sent as one move (a browser agent, a quick flick) starts the drag on that move, which dnd-kit does
+  // not apply; the drop must still use where the pointer was released.
+  function jump(el: Element, from: { x: number; y: number }, to: { x: number; y: number }) {
+    const init = { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse' };
+    fireEvent.pointerDown(el, { ...init, clientX: from.x, clientY: from.y });
+    fireEvent.pointerMove(el, { ...init, clientX: to.x, clientY: to.y });
+    fireEvent.pointerUp(el, { ...init, clientX: to.x, clientY: to.y });
+  }
+
+  it('T1815: a one-move drag onto another row moves the shift to that person', async () => {
+    const { props } = setup();
+    jump(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 100, y: Y.beto });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(props.onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 's1', resourceId: 'p1', start: monday10to14.start, end: monday10to14.end }),
+    );
+  });
+
+  it('T1815: a one-move drag onto the open row unassigns, and an open shift onto a person assigns', async () => {
+    const open: SchedulerShift = { ...monday10to14, id: 'o1', resourceId: null, tone: 'open' };
+    const { props } = setup({ shifts: [monday10to14, open] });
+    jump(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 100, y: Y.open });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(props.onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1', resourceId: null }));
+    jump(shiftEl('o1'), { x: 100, y: Y.open }, { x: 100, y: Y.beto });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(2));
+    expect(props.onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'o1', resourceId: 'p1' }));
+  });
+
+  it('T1815: a one-move drag in time uses the release point: +50 px is +600 min', async () => {
+    const { props } = setup();
+    jump(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 150, y: Y.ana });
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(props.onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceId: 'p0', start: loc('2027-03-01', '20:00'), end: loc('2027-03-02', '00:00') }),
+    );
+  });
+
+  it('T1815: a release that comes before React renders the drag start still drops on the row under the pointer', async () => {
+    const { props } = setup();
+    const el = shiftEl('s1');
+    // Native events back to back, outside act(): no render runs between them, as with a quick mouse on a busy page.
+    const fire = (type: string, x: number, y: number) =>
+      el.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y }),
+      );
+    fire('pointerdown', 100, Y.ana);
+    fire('pointermove', 108, Y.ana);
+    fire('pointermove', 100, Y.beto);
+    fire('pointerup', 100, Y.beto);
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1));
+    expect(props.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', resourceId: 'p1', start: monday10to14.start }));
+    expect(document.querySelector('.msu-scheduler')).not.toHaveAttribute('data-dragging');
+  });
+
+  it('T1815: a drop outside every row does nothing', async () => {
+    const { props } = setup();
+    jump(shiftEl('s1'), { x: 100, y: Y.ana }, { x: 100, y: 500 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(props.onMove).not.toHaveBeenCalled();
+  });
+
   it('does not call the handler for a movement under the 4 px activation distance', async () => {
     const { props } = setup();
     const init = { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse' };
