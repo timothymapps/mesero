@@ -300,4 +300,4 @@ On migration/main after the T305 merge: lint+test+typecheck 30/30 (`--force`). O
 - App issues found during the recording are cards T1815–T1822 (plan section "M18 · DEMO3 fixes"); demo-only issues (seed data, scripts, local logs, localhost calendar feeds, OTP rate limit across many test accounts) were left out on purpose.
 - SMS and push text is stored per delivery in notifications.delivery (template, title, body, status, sent_at); inspect there, not in local logs.
 - Next: T1815 first (blocks the drag steps), then T1816–T1821 in any order; T1800–T1806 were waiting for the DEMO3 recording: confirm with the user before starting them; T1822 after the freeze.
-- Demo apps and stripe listen may still be running locally.
+- Demo apps and stripe listen stopped at the end of the session; local Postgres (54329) left running.
