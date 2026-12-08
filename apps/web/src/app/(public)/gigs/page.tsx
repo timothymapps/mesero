@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { esPR } from '@mesero/ui/i18n';
 import { DetailsBrowser } from 'components/common/DetailsBrowser';
-import { gigDetailEntry } from 'components/gigs/details';
+import { gigApplyAction, gigDetailEntry } from 'components/gigs/details';
 import { GigCard } from 'components/gigs/GigCard';
 import { GigFilters } from 'components/gigs/GigFilters';
 import { parseGigFilters, type GigSearchParams } from 'components/gigs/query';
 import { getSession } from 'lib/session';
+import { busyGigIds } from 'server/clients/gig-busy';
 import { listGigs, visitorIpOf } from '../../../server/clients/gigs';
 
 // Indexable on purpose: no robots noindex here.
@@ -33,16 +34,18 @@ export default async function GigsPage({ searchParams }: GigsPageProps) {
     );
   } else {
     const gigs = parsed.tipPolicy ? result.data.filter((gig) => gig.tipPolicy === parsed.tipPolicy) : result.data;
+    // T1816: the signed-in worker's overlaps, computed once for this load; the card and the sheet both use it.
+    const busy = user ? await busyGigIds(user.id, gigs.map((gig) => gig.id)) : new Set<string>();
     body =
       gigs.length === 0 ? (
         <p className="text-sm text-gray-700">{copy.empty}</p>
       ) : (
         // T1702: "Ver detalles" browses the board; upload URLs are dropped for signed-out visitors (gigDetailEntry).
-        <DetailsBrowser entries={gigs.map((gig) => gigDetailEntry(gig, Boolean(user)))}>
+        <DetailsBrowser entries={gigs.map((gig) => gigDetailEntry(gig, Boolean(user), gigApplyAction(gig, Boolean(user), busy.has(gig.id))))}>
           <ul className="grid gap-4 sm:grid-cols-2">
             {gigs.map((gig) => (
               <li key={gig.id}>
-                <GigCard gig={gig} signedIn={Boolean(user)} />
+                <GigCard gig={gig} signedIn={Boolean(user)} busy={busy.has(gig.id)} />
               </li>
             ))}
           </ul>

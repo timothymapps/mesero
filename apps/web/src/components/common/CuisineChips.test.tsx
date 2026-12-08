@@ -10,6 +10,8 @@ import { CUISINE_CODES, CUISINE_LABELS, CuisineChips } from './CuisineChips';
 import { WorkerIdentity } from './WorkerIdentity';
 
 vi.mock('components/offers/owner-actions', () => ({ createOfferAction: vi.fn() }));
+// GigCard's signed-in apply button (T1816) imports the worker action; not under test here.
+vi.mock('components/offers/worker-actions', () => ({ applyToPostingAction: vi.fn(), respondToOfferAction: vi.fn() }));
 
 const C = esPR.common.cuisine;
 

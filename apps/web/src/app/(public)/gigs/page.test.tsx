@@ -20,6 +20,13 @@ vi.mock('lib/session', () => ({ getSession: async () => state.user }));
 
 vi.mock('../../../server/clients/gigs', async (importOriginal) => ({ visitorIpOf: (await importOriginal<typeof import('../../../server/clients/gigs')>()).visitorIpOf, listGigs }));
 
+// T1816: the board asks Marketplace once per gig for the signed-in worker (same check as /gigs/[id]). g1 overlaps a shift.
+const applyCheck = vi.hoisted(() => vi.fn(async (_ctx: unknown, postingId: string) => ({ busy: postingId === 'g1' })));
+vi.mock('server/clients', () => ({
+  marketplace: () => ({ applyCheck }),
+  workerContext: (userId: string) => ({ userId }),
+}));
+
 import GigsPage, { metadata } from './page';
 
 function gig(id: string, tipPolicy: PostingDto['tipPolicy']): PostingDto {
@@ -62,11 +69,47 @@ describe('/gigs page', () => {
     expect(screen.getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/login?next=/gigs/g1');
   });
 
-  it('links Aplicar to the gig when signed in', async () => {
+  it('T1816: signed in, Aplicar on the card is the apply button (no hop to the gig page)', async () => {
+    state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
+    state.result = { ok: true, data: [gig('g2', 'POOLED')] };
+    await render_();
+    expect(screen.queryByRole('link', { name: 'Aplicar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeEnabled();
+  });
+
+  it('T1816: an overlapping gig shows busy on the card and in the sheet; a free gig does not', async () => {
+    state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
+    state.result = { ok: true, data: [gig('g1', 'POOLED'), gig('g2', 'NONE')] };
+    window.history.replaceState(null, '', '/gigs?detalle=g1');
+    await render_({ detalle: 'g1' });
+    expect(applyCheck).toHaveBeenCalledWith({ userId: 'u1' }, 'g1');
+    expect(applyCheck).toHaveBeenCalledWith({ userId: 'u1' }, 'g2');
+    // The page behind the open sheet is aria-hidden, hence hidden: true.
+    const list = screen.getByRole('list', { hidden: true });
+    const [busyCard, freeCard] = within(list).getAllByRole('button', { name: 'Aplicar', hidden: true });
+    expect(busyCard).toBeDisabled();
+    expect(freeCard).toBeEnabled();
+    expect(within(list).getAllByText('Ya tienes un turno a esa hora.')).toHaveLength(1);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Aplicar' })).toBeDisabled();
+    expect(within(dialog).getByText('Ya tienes un turno a esa hora.')).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('T1816: a failed busy check does not block Aplicar (the server still checks)', async () => {
     state.user = { id: 'u1', name: 'Ana', phoneVerified: true, isPlatformAdmin: false };
     state.result = { ok: true, data: [gig('g1', 'POOLED')] };
+    applyCheck.mockRejectedValueOnce(new Error('marketplace down'));
     await render_();
-    expect(screen.getByRole('link', { name: 'Aplicar' })).toHaveAttribute('href', '/gigs/g1');
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeEnabled();
+    expect(screen.queryByText('Ya tienes un turno a esa hora.')).toBeNull();
+  });
+
+  it('T1816: signed out, the board does not check busy', async () => {
+    state.result = { ok: true, data: [gig('g1', 'POOLED')] };
+    applyCheck.mockClear();
+    await render_();
+    expect(applyCheck).not.toHaveBeenCalled();
   });
 
   it('shows the tip sentence once on the page', async () => {
