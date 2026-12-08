@@ -76,7 +76,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(page).toHaveURL(/[?&]detalle=/);
-      const firstTitle = await dialog.getByRole('heading').first().textContent();
+      // Two gigs can share a title (same position and restaurant); the sheet body differs (day, time).
+      const firstBody = await dialog.getByTestId('profile-sheet-body').textContent();
       const firstUrl = page.url();
       await settled(page);
 
@@ -86,7 +87,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       await expect(page).not.toHaveURL(firstUrl);
       await expect(page).toHaveURL(/[?&]detalle=/);
       await expect(dialog.getByTestId('profile-sheet-body')).toHaveAttribute('data-direction', 'next');
-      await expect(dialog.getByRole('heading').first()).not.toHaveText(firstTitle ?? '');
+      await expect(dialog.getByTestId('profile-sheet-body')).not.toHaveText(firstBody ?? '');
       await settled(page);
       // The card is in place (no leftover offset or opacity) once the transition is over.
       const style = await dialog.getByTestId('profile-sheet-body').evaluate((el) => {
