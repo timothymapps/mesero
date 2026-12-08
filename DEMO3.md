@@ -349,7 +349,7 @@ Sofía empieza con dos tipos de cocina y su foto principal, sin fotos adicionale
   marketplace.
 - `.demo/blobs/`: los placeholders, y las fotos subidas en las secciones A y B (carpeta de la demo, no el Blob store).
 
-### H. Momentos nuevos (opcional; arreglos T1815–T1822)
+### H. Momentos nuevos (arreglos T1815–T1822)
 Antes de la toma: La Placita tiene descripción (Configuración) y hay un gig abierto de Cocinero/a el **domingo 13 de
 diciembre, 4:00–8:00 p. m.**, cuando Ana y José están libres y disponibles (el de §3 F1 y F3).
 1. ⬜ **Aplicar desde la tarjeta** (T1816): Sofía, con sesión, en `/gigs` toca **Aplicar** en la tarjeta del gig del
