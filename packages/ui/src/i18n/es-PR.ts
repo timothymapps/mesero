@@ -1255,6 +1255,8 @@ export const esPR = {
       submit: 'Confirmar horas',
       submitting: 'Confirmando…',
       autoConfirm: 'Se confirma automáticamente el {when}',
+      noCard: 'Sin tarjeta guardada: el cobro se intentará cuando añadas una tarjeta.',
+      noCardLink: 'Ir a Método de pago',
       errors: {
         VALIDATION: 'Revisa las horas e intenta de nuevo.',
         REASON_REQUIRED: 'Escribe el motivo para cambiar las horas.',

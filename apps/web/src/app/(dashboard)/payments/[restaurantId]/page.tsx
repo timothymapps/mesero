@@ -75,7 +75,7 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
 
       {!loadFailed ? (
         <>
-          <section aria-labelledby="method-title" className="flex flex-col gap-3 rounded-panel border border-border bg-card p-4 shadow-soft">
+          <section id="payment-method" aria-labelledby="method-title" className="flex flex-col gap-3 rounded-panel border border-border bg-card p-4 shadow-soft">
             <h2 id="method-title" className="text-base font-semibold text-gray-900">
               {copy.method.title}
             </h2>
@@ -100,6 +100,7 @@ export default async function RestaurantPaymentsPage({ params }: PaymentsPagePro
                     hourlyRateCents={item.hourlyRateCents}
                     proposedMinutes={item.proposedMinutes ?? item.scheduledMinutes}
                     autoConfirmAt={item.autoConfirmAt}
+                    hasCard={method !== null}
                   />
                 </li>
               ))}

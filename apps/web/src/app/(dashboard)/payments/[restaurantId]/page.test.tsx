@@ -154,6 +154,23 @@ describe('/payments/[restaurantId] page', () => {
     expect(screen.getByText('Todavía no tienes una tarjeta guardada.')).toBeInTheDocument();
   });
 
+  it('a pending shift with no card saved shows the no-card warning and link next to its button', async () => {
+    m.paymentMethod.mockResolvedValue(null);
+    m.charges.mockResolvedValue({ feeEnabled: false, items: [pending] });
+    render(await page());
+    const section = screen.getByRole('region', { name: 'Horas por confirmar' });
+    expect(within(section).getByText('Sin tarjeta guardada: el cobro se intentará cuando añadas una tarjeta.')).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'Ir a Método de pago' })).toHaveAttribute('href', '#payment-method');
+    expect(within(section).getByRole('button', { name: 'Confirmar horas' })).toBeEnabled();
+  });
+
+  it('a pending shift with a card saved shows no no-card warning', async () => {
+    m.charges.mockResolvedValue({ feeEnabled: false, items: [pending] });
+    render(await page());
+    expect(screen.queryByText(/Sin tarjeta guardada/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Ir a Método de pago' })).toBeNull();
+  });
+
   it('a failed charge shows the failed-charge help text', async () => {
     m.charges.mockResolvedValue({ feeEnabled: false, items: [failed] });
     render(await page());

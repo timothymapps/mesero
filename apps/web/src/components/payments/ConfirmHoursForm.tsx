@@ -22,6 +22,8 @@ export type ConfirmHoursFormProps = {
   hourlyRateCents: number;
   proposedMinutes: number;
   autoConfirmAt: string | null;
+  /** False when the restaurant has no saved card: the charge will retry once one is added. */
+  hasCard?: boolean;
 };
 
 /** Parses the hour and minute fields. Null when either is not a whole number in range. */
@@ -33,7 +35,7 @@ function readMinutes(hours: string, minutes: string): number | null {
   return h * 60 + m;
 }
 
-export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRateCents, proposedMinutes, autoConfirmAt }: ConfirmHoursFormProps) {
+export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRateCents, proposedMinutes, autoConfirmAt, hasCard = true }: ConfirmHoursFormProps) {
   const router = useRouter();
   const initial = splitMinutes(proposedMinutes);
   const [hours, setHours] = useState(String(initial.hours));
@@ -146,6 +148,14 @@ export function ConfirmHoursForm({ restaurantId, matchId, shiftEndAt, hourlyRate
         </Button>
         {autoConfirmAt ? (
           <p className="text-sm text-muted-foreground">{T.autoConfirm.replace('{when}', `${formatDay(autoConfirmAt)}, ${formatTime(autoConfirmAt)}`)}</p>
+        ) : null}
+        {!hasCard ? (
+          <p className="text-sm text-foreground">
+            {T.noCard}{' '}
+            <a href="#payment-method" className="font-medium underline">
+              {T.noCardLink}
+            </a>
+          </p>
         ) : null}
       </div>
       {error ? (

@@ -34,6 +34,29 @@ describe('ConfirmHoursForm', () => {
   });
   afterEach(() => cleanup());
 
+  it('with no card saved, says so next to the button and links to Método de pago; confirming stays allowed', async () => {
+    render(
+      <ConfirmHoursForm
+        restaurantId={R}
+        matchId={M}
+        shiftEndAt="2027-03-05T03:00:00.000Z"
+        hourlyRateCents={1500}
+        proposedMinutes={300}
+        autoConfirmAt={null}
+        hasCard={false}
+      />,
+    );
+    expect(screen.getByText('Sin tarjeta guardada: el cobro se intentará cuando añadas una tarjeta.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Método de pago' })).toHaveAttribute('href', '#payment-method');
+    expect(screen.getByRole('button', { name: 'Confirmar horas' })).toBeEnabled();
+  });
+
+  it('with a card saved, there is no no-card warning', () => {
+    renderForm(300);
+    expect(screen.queryByText(/Sin tarjeta guardada/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Ir a Método de pago' })).toBeNull();
+  });
+
   it('prefills the proposed hours and shows the pay preview and the auto-confirm date', () => {
     renderForm(300);
     expect(screen.getByLabelText('Horas')).toHaveValue(5);
