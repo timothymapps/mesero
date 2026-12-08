@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import SignOutButton from 'components/auth/SignOutButton';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from 'components/ui/dialog';
 import Wordmark from 'components/Header/Wordmark';
+import { INBOX_SEEN_EVENT } from 'components/notifications/inbox';
 import { cn } from 'lib/utils';
 import { currentHref, restaurantInPath, selectGroups, type NavGroup } from './nav-groups';
 import { NAV_ICONS } from './nav-icons';
@@ -16,16 +17,22 @@ export type { NavGroup, NavItem } from './nav-groups';
 
 type Tone = 'inverse' | 'light';
 
+/** The link that carries the unread dot (T1822): the in-app notifications list. */
+export const NOTIFICATIONS_HREF = '/me/notifications';
+
 function NavGroups({
   groups,
   current,
   tone,
   onNavigate,
+  unread = false,
 }: {
   groups: NavGroup[];
   current: string | null;
   tone: Tone;
   onNavigate?: () => void;
+  /** Show the unread dot on the Notificaciones link. */
+  unread?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-5">
@@ -70,6 +77,12 @@ function NavGroups({
                       ) : null}
                       <Icon className="size-4 shrink-0" aria-hidden="true" />
                       {item.label}
+                      {unread && item.href === NOTIFICATIONS_HREF ? (
+                        <span data-unread-dot className="ml-auto flex items-center">
+                          <span aria-hidden="true" className="size-2 rounded-full bg-flag ring-2 ring-white" />
+                          <span className="sr-only">{esPR.notifications.inbox.unreadDot}</span>
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -88,8 +101,26 @@ function NavGroups({
  * The groups come from the server layout (core.nav_link, T1206); this component picks the current restaurant
  * group from the pathname, marks the longest matching link as current, and renders them. It grants nothing.
  */
-export default function AppShell({ groups, children }: { groups: NavGroup[]; children: ReactNode }) {
+export default function AppShell({
+  groups,
+  children,
+  unreadNotifications = false,
+}: {
+  groups: NavGroup[];
+  children: ReactNode;
+  /** From the server layout (T1822): the user has unread in-app notifications. */
+  unreadNotifications?: boolean;
+}) {
   const pathname = usePathname();
+  // The dot goes once the list marks everything seen (MarkInboxSeen fires the event); the layout is not re-rendered
+  // on client navigation, so the server value alone would keep it until a full reload.
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const onSeen = () => setSeen(true);
+    window.addEventListener(INBOX_SEEN_EVENT, onSeen);
+    return () => window.removeEventListener(INBOX_SEEN_EVENT, onSeen);
+  }, []);
+  const unread = unreadNotifications && !seen;
   // The server sends every group the user may see; the URL decides which restaurant is current (T1206).
   const shown = selectGroups(groups, restaurantInPath(groups, pathname));
   const current = currentHref(shown, pathname);
@@ -103,7 +134,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
           <Wordmark href="/" tone="inverse" mark />
         </div>
         <nav aria-label={esPR.common.appNav.label} className="min-h-0 overflow-y-auto">
-          <NavGroups groups={shown} current={current} tone="inverse" />
+          <NavGroups groups={shown} current={current} tone="inverse" unread={unread} />
         </nav>
         <div className="mt-auto px-1 pt-6">
           <SignOutButton className="flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm font-semibold text-canvas/85 hover:bg-white/10 hover:text-canvas" />
@@ -143,7 +174,7 @@ export default function AppShell({ groups, children }: { groups: NavGroup[]; chi
               <DialogDescription className="sr-only">{esPR.common.appNav.label}</DialogDescription>
             </DialogHeader>
             <nav aria-label={esPR.common.appNav.label}>
-              <NavGroups groups={shown} current={current} tone="light" onNavigate={() => setMenuOpen(false)} />
+              <NavGroups groups={shown} current={current} tone="light" unread={unread} onNavigate={() => setMenuOpen(false)} />
             </nav>
             <div className="mt-auto border-t border-divider pt-4">
               <SignOutButton className="flex min-h-11 w-full items-center rounded-control px-3 text-left text-sm font-semibold text-ink hover:bg-accent" />

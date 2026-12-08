@@ -1,7 +1,7 @@
 'use server';
 // Notification settings actions (T701). The actor is always the session user, never a form field.
 import { revalidatePath } from 'next/cache';
-import { DeletePushSubscriptionBody, PushSubscriptionBody } from '@mesero/contracts';
+import { DeletePushSubscriptionBody, IsoDateTime, PushSubscriptionBody } from '@mesero/contracts';
 import { requireUser } from 'lib/session';
 import { notifications, ServiceError, workerContext } from 'server/clients';
 import { parsePreferencesForm } from './preferences';
@@ -49,5 +49,21 @@ export async function savePreferencesAction(_prev: NotificationsResult, formData
     return { ok: false, code: codeOf(e) };
   }
   revalidatePath('/me/notifications');
+  return { ok: true };
+}
+
+/**
+ * Marks the caller's notifications read up to `upTo` (the newest entry the list showed, T1822). Called once when the
+ * list opens; no revalidation, so the "Nuevo" marks stay on screen until the next visit.
+ */
+export async function markInboxSeenAction(upTo: string): Promise<NotificationsResult> {
+  const user = await requireUser();
+  const parsed = IsoDateTime.safeParse(upTo);
+  if (!parsed.success) return { ok: false, code: 'VALIDATION' };
+  try {
+    await notifications().markInboxSeen(workerContext(user.id), parsed.data);
+  } catch (e) {
+    return { ok: false, code: codeOf(e) };
+  }
   return { ok: true };
 }

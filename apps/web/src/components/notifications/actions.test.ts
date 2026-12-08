@@ -4,6 +4,7 @@ const m = vi.hoisted(() => ({
   subscribePush: vi.fn(),
   unsubscribePush: vi.fn(),
   putMyPreferences: vi.fn(),
+  markInboxSeen: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -20,12 +21,12 @@ vi.mock('server/clients', () => {
     ServiceError,
     ServiceUnavailableError,
     workerContext: (userId: string) => ({ userId, scopes: [] }),
-    notifications: () => ({ subscribePush: m.subscribePush, unsubscribePush: m.unsubscribePush, putMyPreferences: m.putMyPreferences }),
+    notifications: () => ({ subscribePush: m.subscribePush, unsubscribePush: m.unsubscribePush, putMyPreferences: m.putMyPreferences, markInboxSeen: m.markInboxSeen }),
   };
 });
 
 import { ServiceError } from 'server/clients';
-import { savePreferencesAction, subscribePushAction, unsubscribePushAction } from './actions';
+import { markInboxSeenAction, savePreferencesAction, subscribePushAction, unsubscribePushAction } from './actions';
 
 const serviceError = (code: string): Error => new (ServiceError as unknown as new (code: string) => Error)(code);
 const SUB = { endpoint: 'https://push.example.test/send/abc', keys: { p256dh: 'p256', auth: 'auth' } };
@@ -88,5 +89,23 @@ describe('notification actions', () => {
     m.putMyPreferences.mockRejectedValueOnce(new Error('timeout'));
     expect(await savePreferencesAction(null, form({ EMAIL: 'true' }))).toEqual({ ok: false, code: 'UNAVAILABLE' });
     expect(m.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe('markInboxSeenAction (T1822)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('marks the session user’s list seen up to the given time; no revalidation', async () => {
+    m.markInboxSeen.mockResolvedValue(undefined);
+    expect(await markInboxSeenAction('2026-12-01T12:00:00.000Z')).toEqual({ ok: true });
+    expect(m.markInboxSeen).toHaveBeenCalledWith({ userId: 'u1', scopes: [] }, '2026-12-01T12:00:00.000Z');
+    expect(m.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('a malformed time is VALIDATION without a call; a service error returns its code', async () => {
+    expect(await markInboxSeenAction('ayer')).toEqual({ ok: false, code: 'VALIDATION' });
+    expect(m.markInboxSeen).not.toHaveBeenCalled();
+    m.markInboxSeen.mockRejectedValue(serviceError('UNAVAILABLE'));
+    expect(await markInboxSeenAction('2026-12-01T12:00:00.000Z')).toEqual({ ok: false, code: 'UNAVAILABLE' });
   });
 });

@@ -2,15 +2,21 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import type { NavGroup } from 'components/Layout/nav-groups';
+import { INBOX_SEEN_EVENT } from 'components/notifications/inbox';
 import DashboardLayout from './layout';
 
 const state = vi.hoisted(() => ({ pathname: '/restaurants', groups: [] as NavGroup[] }));
 const navFor = vi.hoisted(() => vi.fn(async (_userId: string) => state.groups));
+const unread = vi.hoisted(() => ({ value: false, fn: vi.fn() }));
 
 vi.mock('lib/session', () => ({ requireUser: vi.fn(async () => ({ id: 'u1' })) }));
 vi.mock('lib/terms', () => ({ requireTermsAccepted: vi.fn(async () => undefined) }));
 vi.mock('server/nav', () => ({ navFor }));
+vi.mock('server/me/unread-notifications', () => ({
+  hasUnreadNotifications: unread.fn.mockImplementation(async () => unread.value),
+}));
 vi.mock('next/navigation', () => ({ usePathname: () => state.pathname, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('components/auth/SignOutButton', () => ({ default: () => <button type="button">Cerrar sesión</button> }));
 
@@ -55,6 +61,7 @@ describe('DashboardLayout navigation (T1206)', () => {
     state.pathname = '/restaurants';
     state.groups = [general, work];
     navFor.mockClear();
+    unread.value = false;
   });
   afterEach(() => cleanup());
 
@@ -142,5 +149,27 @@ describe('DashboardLayout navigation (T1206)', () => {
     fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(menuButton).toHaveFocus();
+  });
+
+  it('T1822: a dot on Notificaciones when there are unread notifications; it goes once the list marks them seen', async () => {
+    const withNotifications: NavGroup = {
+      ...general,
+      items: [...general.items, { href: '/me/notifications', label: 'Notificaciones', icon: 'Bell' }],
+    };
+    state.groups = [withNotifications];
+    await renderLayout();
+    expect(unread.fn).toHaveBeenCalledWith('u1');
+    expect(within(sidebar()).getByRole('link', { name: 'Notificaciones' }).querySelector('[data-unread-dot]')).toBeNull();
+    cleanup();
+
+    unread.value = true;
+    await renderLayout();
+    const link = within(sidebar()).getByRole('link', { name: /Notificaciones/ });
+    expect(link).toHaveTextContent('Tienes avisos nuevos');
+    expect(within(sidebar()).getByRole('link', { name: 'Mis restaurantes' }).querySelector('[data-unread-dot]')).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event(INBOX_SEEN_EVENT));
+    });
+    expect(within(sidebar()).getByRole('link', { name: 'Notificaciones' }).querySelector('[data-unread-dot]')).toBeNull();
   });
 });

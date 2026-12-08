@@ -1171,6 +1171,17 @@ export const esPR = {
     title: 'Notificaciones',
     subtitle: 'Elige cómo quieres enterarte de tus turnos y ofertas.',
     unavailable: 'No pudimos cargar tus preferencias de notificaciones. Intenta de nuevo más tarde.',
+    /** T1822: the list of past notifications, above the settings. */
+    inbox: {
+      heading: 'Avisos recientes',
+      empty: 'Todavía no tienes avisos. Aquí verás tus ofertas, turnos nuevos y cambios de horario.',
+      unavailable: 'No pudimos cargar tus avisos. Intenta de nuevo más tarde.',
+      unread: 'Nuevo',
+      older: 'Ver avisos anteriores',
+      newest: 'Volver a los más recientes',
+      /** Screen-reader text for the dot on the sidebar's Notificaciones link. */
+      unreadDot: 'Tienes avisos nuevos',
+    },
     push: {
       heading: 'Avisos en este dispositivo',
       explain:

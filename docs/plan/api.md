@@ -167,6 +167,8 @@ PostingDto = {
 |---|---|---|
 | `GET/PUT /preferences/me` | `notify:send`(self) | |
 | `POST /push-subscriptions`, `DELETE /push-subscriptions` | self | |
+| `GET /deliveries/me?limit&cursor` | `notify:send`(self) | T1822: the caller's past notifications, newest first, one per event (reminders left out), keyset-paginated: `{ items[{id,eventId,template,title,body,url,createdAt,unread}], nextCursor, unreadCount }`. No tenant; never a phone. |
+| `POST /deliveries/me/seen` | `notify:send`(self) | T1822: `{ upTo }` moves the caller's read mark forward (never back, never past now). 204. |
 | `POST /api/internal/events` | `events:ingest` | Main entry. |
 | `GET/POST /api/internal/deliveries/send` | cron | Sends due deliveries (quiet hours, retry with backoff, FAILED after 5 attempts). CRON_SECRET. |
 | `POST /api/internal/sms/inbound` | webhook | STOP/START handling from the SMS provider. |
