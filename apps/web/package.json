@@ -24,6 +24,7 @@
     "@mesero/env": "workspace:*",
     "@mesero/events": "workspace:*",
     "@mesero/matching": "workspace:*",
+    "@mesero/pricing": "workspace:*",
     "@mesero/observability": "workspace:*",
     "@mesero/scheduler-ui": "workspace:*",
     "@mesero/service-auth": "workspace:*",

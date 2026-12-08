@@ -11,6 +11,7 @@ vi.mock('./worker-actions', () => ({ respondToOfferAction: vi.fn(), applyToPosti
 vi.mock('../../actions/contact', () => ({ revealPhoneAction: vi.fn() }));
 
 import { RestaurantOfferCard, WorkerOfferCard } from './OfferCards';
+import { formatWindow } from 'components/gigs/format';
 
 const WORKER_ID = 'worker-abc-77';
 
@@ -28,6 +29,7 @@ function offer(over: Partial<OfferDto>): OfferDto {
     expiresAt: '2027-03-05T20:00:00.000Z',
     worker: null,
     match: null,
+    job: null,
     ...over,
   };
 }
@@ -80,6 +82,35 @@ describe('RestaurantOfferCard', () => {
     expect(container.innerHTML).not.toMatch(/@|\d{10}/);
     expect(text).not.toMatch(/dirección|teléfono/i);
     expect(text).not.toContain('Llámame');
+  });
+});
+
+// T1821: the worker's card names the restaurant, the position, the shift's day and time, and the estimated pay.
+describe('WorkerOfferCard job (T1821)', () => {
+  afterEach(() => cleanup());
+  const job = {
+    restaurantName: 'La Placita',
+    restaurantSlug: 'la-placita',
+    positionCode: 'COOK' as const,
+    startAt: '2027-03-05T22:00:00.000Z',
+    endAt: '2027-03-06T03:00:00.000Z',
+  };
+
+  it('names the restaurant (linked to its page), the position, the window and the estimated pay, then answers', () => {
+    render(<WorkerOfferCard offer={offer({ kind: 'OFFER', status: 'OFFERED', hourlyRateCents: 1800, job })} />);
+    expect(screen.getByRole('link', { name: 'La Placita' })).toHaveAttribute('href', '/r/la-placita');
+    expect(screen.getByText(/Cocinero\/a/)).toBeInTheDocument();
+    expect(screen.getByText(formatWindow(job.startAt, job.endAt))).toBeInTheDocument();
+    expect(screen.getByText('Pago estimado: $90.00')).toBeInTheDocument(); // 5 hours at $18.00/h
+    expect(screen.getByRole('button', { name: 'Aceptar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rechazar' })).toBeInTheDocument();
+  });
+
+  it('an offer from before T1821 (no job) keeps the generic card without a restaurant link', () => {
+    render(<WorkerOfferCard offer={offer({ kind: 'OFFER', status: 'OFFERED' })} />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(/Pago estimado/)).toBeNull();
+    expect(screen.getByText('Oferta de turno')).toBeInTheDocument();
   });
 });
 

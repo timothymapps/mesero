@@ -133,6 +133,20 @@ run('offers and matches (real Postgres)', () => {
   const offerTo = (w: string) => createOffer(deps, owner, { postingId, workerUserId: w });
   const applyAs = (w: string) => createApplication(deps, worker(w), { postingId });
 
+  it('T1821: the offer event carries the job facts, and the worker list shows the job', async () => {
+    const o = await offerTo(W1);
+    const a = await applyAs(W2);
+    const payloadOf = async (aggregateId: string) =>
+      (await t.query(`SELECT payload FROM outbox_event WHERE type = 'marketplace.offer.created' AND aggregate_id = $1`, [aggregateId])).rows[0] as {
+        payload: Record<string, unknown>;
+      };
+    const job = { restaurantName: 'La Placita', positionCode: 'SERVER', startAt: '2027-03-05T22:00:00.000Z', endAt: '2027-03-06T03:00:00.000Z' };
+    expect((await payloadOf(o.id)).payload).toMatchObject(job);
+    expect((await payloadOf(a.id)).payload).toMatchObject(job);
+    const [mine] = await listOffers(t.prisma, worker(W1), { role: 'worker' }, TEST_IMAGES);
+    expect(mine!.job).toEqual({ restaurantSlug: 'la-placita', ...job });
+  });
+
   it('E15: one side only (offer sent, application made) → no booking, no match, no confirmation', async () => {
     const o = await offerTo(W1);
     const a = await applyAs(W2);

@@ -37,6 +37,7 @@ function offer(id: string, postingId: string, over: Partial<OfferDto> = {}): Off
       ratingCount: 0,
     },
     match: null,
+    job: null,
     ...over,
   };
 }

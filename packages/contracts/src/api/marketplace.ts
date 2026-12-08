@@ -242,6 +242,14 @@ export const OfferMatchDto = z.object({
   status: MatchStatus,
   failureReason: z.string().max(200).nullable(),
 });
+/** The job an offer or application is for (T1821): the restaurant's public name and slug, and the shift's position and window. */
+const OfferJobDto = z.object({
+  restaurantName: z.string().max(200),
+  restaurantSlug: z.string(),
+  positionCode: PositionCode,
+  startAt: IsoDateTime,
+  endAt: IsoDateTime,
+});
 export const OfferDto = z.object({
   id: Id,
   postingId: Id,
@@ -262,6 +270,8 @@ export const OfferDto = z.object({
    * applicant; false or absent for a real expiry. Optional so responses from a Marketplace that predates it stay valid.
    */
   filledElsewhere: z.boolean().optional(),
+  /** The job the offer is for (T1821). Default keeps responses from a Marketplace that predates it valid. */
+  job: OfferJobDto.nullable().default(null),
 });
 export const ListOffersQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: OfferStatus.optional() });
 
