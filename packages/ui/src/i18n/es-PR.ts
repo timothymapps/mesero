@@ -246,6 +246,8 @@ export const esPR = {
       ACCEPTED_BY_RESTAURANT: 'Aceptada',
       DECLINED: 'Rechazada',
       EXPIRED: 'Vencida',
+      /** EXPIRED because the owner accepted someone else for the same gap (T1818). */
+      NOT_SELECTED: 'No seleccionada',
     },
     postingStatus: {
       OPEN: 'Abierto',

@@ -150,7 +150,7 @@ describe('Owner board: availability, days off and conflicts (T1600)', () => {
     expect(dialog).toHaveAccessibleDescription(a.publishIntro(3));
     const items = within(dialog).getAllByRole('listitem');
     expect(items.map((li) => li.getAttribute('data-conflict'))).toEqual(['val-tue', 'ana-thu', 'hec-sat']);
-    expect(items[0]).toHaveTextContent(/Valeria Ortiz · martes, 2 de marzo · .*Fuera de su disponibilidad/);
+    expect(items[0]).toHaveTextContent(/Valeria Ortiz · Martes, 2 de marzo · .*Fuera de su disponibilidad/);
 
     await user.click(within(dialog).getByRole('button', { name: a.publishBack }));
     expect(screen.queryByRole('dialog')).toBeNull();

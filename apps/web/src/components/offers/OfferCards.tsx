@@ -9,7 +9,7 @@ import { TipBadge } from 'components/gigs/TipBadge';
 import { formatDay, formatMoney, formatTime, formatWindow } from 'components/gigs/format';
 import { RevealPhoneButton } from 'components/team/RevealPhoneButton';
 import { OfferResponseButtons } from './OfferResponseButtons';
-import { assignFailureMessage } from './messages';
+import { assignFailureMessage, offerStatusLabel } from './messages';
 
 const T = esPR.offers;
 
@@ -62,7 +62,7 @@ export function RestaurantOfferCard({
       <div>
         <TipBadge policy={offer.tipPolicy} />
       </div>
-      <p className="text-sm text-gray-700">{assignFailureMessage(offer.match, 'owner') ?? T.offerStatus[offer.status]}</p>
+      <p className="text-sm text-gray-700">{assignFailureMessage(offer.match, 'owner') ?? offerStatusLabel(offer)}</p>
       <div>
         <ViewDetailsButton id={offer.id} name={offer.worker ? workerName(offer.worker) : T.owner.worker} />
       </div>
@@ -76,17 +76,19 @@ export function RestaurantOfferCard({
 export function WorkerOfferCard({ offer }: { offer: OfferDto }) {
   const canAnswer = offer.kind === 'OFFER' && offer.status === 'OFFERED';
   const expires = `${formatDay(offer.expiresAt)}, ${formatTime(offer.expiresAt)}`;
+  // The expiry only means something while the offer or application is still open (T1818).
+  const pending = offer.status === 'OFFERED' || offer.status === 'APPLIED';
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-gray-900">{offer.kind === 'OFFER' ? T.worker.offerTitle : T.kind.APPLICATION}</h3>
-        <span className="text-xs font-medium text-gray-600">{assignFailureMessage(offer.match, 'worker') ?? T.offerStatus[offer.status]}</span>
+        <span className="text-xs font-medium text-gray-600">{assignFailureMessage(offer.match, 'worker') ?? offerStatusLabel(offer)}</span>
       </header>
       <p className="text-sm font-semibold text-gray-900">{`${formatMoney(offer.hourlyRateCents)}${esPR.gigs.perHour}`}</p>
       <div>
         <TipBadge policy={offer.tipPolicy} />
       </div>
-      <p className="text-sm text-gray-700">{T.worker.expires.replace('{when}', expires)}</p>
+      {pending ? <p className="text-sm text-gray-700">{T.worker.expires.replace('{when}', expires)}</p> : null}
       {canAnswer ? <OfferResponseButtons variant="worker" offerId={offer.id} /> : null}
     </article>
   );

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { esPR } from '@mesero/ui/i18n';
 import { formatTimeOffDays } from 'components/requests/dates';
-import { RequestButton } from 'components/requests/RequestForms';
+import { DecisionNotice, RequestButton } from 'components/requests/RequestForms';
 import { requireUser } from 'lib/session';
 import { AuthzError, requireMembership } from 'server/authz';
 import { restaurantContext, ServiceError, ServiceUnavailableError } from 'server/clients';
@@ -50,7 +50,7 @@ export default async function StaffRequestsPage({ params }: RequestsPageProps) {
           {esPR.requests.errors.unavailable}
         </p>
       ) : (
-        <>
+        <DecisionNotice>
           <section aria-labelledby="pending-time-off" className="flex flex-col gap-2">
             <h2 id="pending-time-off" className="text-base font-semibold text-ink">
               {O.timeOffTitle}
@@ -106,7 +106,7 @@ export default async function StaffRequestsPage({ params }: RequestsPageProps) {
               </ul>
             )}
           </section>
-        </>
+        </DecisionNotice>
       )}
     </section>
   );

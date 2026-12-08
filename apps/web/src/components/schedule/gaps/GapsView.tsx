@@ -32,7 +32,7 @@ export function GapsView({ restaurantId, weekStart, currentWeekStart, days }: Ga
         <div className="flex flex-col gap-6">
           {days.map((day) => (
             <section key={day.date} aria-labelledby={`gaps-${day.date}`} className="flex flex-col gap-2">
-              <h2 id={`gaps-${day.date}`} className="text-base font-semibold capitalize text-gray-900">
+              <h2 id={`gaps-${day.date}`} className="text-base font-semibold text-gray-900">
                 {formatDayLabel(day.date)}
               </h2>
               <ul className="flex flex-col divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
@@ -41,9 +41,7 @@ export function GapsView({ restaurantId, weekStart, currentWeekStart, days }: Ga
                     <span className="font-medium text-gray-900">
                       {formatTime(item.startAt)} – {formatTime(item.endAt)}
                     </span>
-                    <span className="text-sm text-gray-600">
-                      {item.positionName} <span className="text-gray-400">({item.positionCode})</span>
-                    </span>
+                    <span className="text-sm text-gray-600">{item.positionName}</span>
                   </li>
                 ))}
               </ul>

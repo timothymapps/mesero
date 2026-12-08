@@ -1,6 +1,6 @@
 // Spanish copy for offer, application and posting actions (T610). Pure: safe to import from client components.
 // Actions return codes only; raw service text is never shown.
-import type { MatchStatus, OfferMatchDto } from '@mesero/contracts';
+import type { MatchStatus, OfferDto, OfferMatchDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 
 export type ResultKey = 'posted' | 'cancelled' | 'accepted' | 'declined' | 'applied' | 'offered';
@@ -29,6 +29,15 @@ export function assignFailureMessage(match: OfferMatchDto | null | undefined, au
   const copy = T.assign;
   if (match.failureReason === 'WORKER_BUSY') return copy[audience].WORKER_BUSY;
   return copy.generic;
+}
+
+/**
+ * The status word for an offer or application (T1818): "No seleccionada" when it expired because someone else was
+ * accepted for the gap, "Vencida" for a real expiry, the plain status otherwise.
+ */
+export function offerStatusLabel(offer: Pick<OfferDto, 'status' | 'filledElsewhere'>): string {
+  if (offer.status === 'EXPIRED' && offer.filledElsewhere) return T.offerStatus.NOT_SELECTED;
+  return T.offerStatus[offer.status];
 }
 
 export function postingErrorMessage(code: string): string {

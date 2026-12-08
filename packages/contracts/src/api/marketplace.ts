@@ -257,6 +257,11 @@ export const OfferDto = z.object({
   worker: WorkerSummaryDto.nullable().default(null),
   /** The match this offer produced (T1301). Default keeps responses from a Marketplace that predates the field valid. */
   match: OfferMatchDto.nullable().default(null),
+  /**
+   * EXPIRED only (T1818): true when the posting was filled by someone else's acceptance, so the restaurant chose another
+   * applicant; false or absent for a real expiry. Optional so responses from a Marketplace that predates it stay valid.
+   */
+  filledElsewhere: z.boolean().optional(),
 });
 export const ListOffersQuery = z.object({ role: z.enum(['restaurant', 'worker']), status: OfferStatus.optional() });
 

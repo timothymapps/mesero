@@ -159,6 +159,17 @@ run('offers and matches (real Postgres)', () => {
     expect(JSON.stringify(payload)).toContain('2027-03-06T03:00:00.000Z');
   });
 
+  it('T1818: the applicant closed by the owner\'s choice reads filledElsewhere; a real expiry does not', async () => {
+    const chosen = await applyAs(W1);
+    const other = await applyAs(W2);
+    await respondToOffer(deps, owner, chosen.id, { action: 'ACCEPT' });
+    const forOwner = await listOffers(t.prisma, owner, { role: 'restaurant' }, TEST_IMAGES);
+    expect(forOwner.find((x) => x.id === other.id)).toMatchObject({ status: 'EXPIRED', filledElsewhere: true });
+    expect(forOwner.find((x) => x.id === chosen.id)?.filledElsewhere).toBeFalsy();
+    const forWorker = await listOffers(t.prisma, worker(W2), { role: 'worker' }, TEST_IMAGES);
+    expect(forWorker.find((x) => x.id === other.id)).toMatchObject({ status: 'EXPIRED', filledElsewhere: true });
+  });
+
   it('E16 (application → owner accepts): ACCEPTED_BY_RESTAURANT and CONFIRMED', async () => {
     const a = await applyAs(W1);
     const res = await respondToOffer(deps, owner, a.id, { action: 'ACCEPT' });
