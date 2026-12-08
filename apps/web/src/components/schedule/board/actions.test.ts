@@ -245,7 +245,8 @@ describe('schedule server actions', () => {
       });
       h.client.getShift.mockResolvedValue(current);
       h.client.updateShift.mockResolvedValue(moved);
-      h.client.assignShift.mockResolvedValue(reassigned);
+      h.client.unassignShift.mockResolvedValue(shift({ ...moved, staffId: null, version: 5 }));
+      h.client.assignShift.mockResolvedValue({ ...reassigned, version: 6 });
 
       const result = await moveShift({
         restaurantId: RESTAURANT,
@@ -256,9 +257,55 @@ describe('schedule server actions', () => {
         end: '2026-12-07T23:00:00.000Z',
       });
 
-      expect(result).toEqual({ ok: true, data: reassigned });
+      expect(result).toEqual({ ok: true, data: { ...reassigned, version: 6 } });
       expect(h.client.updateShift.mock.calls[0]?.[2]).toMatchObject({ version: 3 });
-      expect(h.client.assignShift.mock.calls[0]?.[2]).toMatchObject({ version: 4, staffId: 'p2' });
+      expect(h.client.unassignShift.mock.calls[0]?.[2]).toEqual({ version: 4 });
+      expect(h.client.assignShift.mock.calls[0]?.[2]).toMatchObject({ version: 5, staffId: 'p2' });
+    });
+
+    it('person to another person, same time (Sugeridos "Asignar"): unassigns, then assigns with that version', async () => {
+      const current = shift();
+      const open = shift({ staffId: null, staffName: null, version: 4 });
+      const reassigned = shift({ staffId: 'p2', staffName: 'Luis', version: 5 });
+      h.client.getShift.mockResolvedValue(current);
+      h.client.unassignShift.mockResolvedValue(open);
+      h.client.assignShift.mockResolvedValue(reassigned);
+
+      const result = await moveShift({
+        restaurantId: RESTAURANT,
+        id: 's1',
+        version: 3,
+        resourceId: 'p2',
+        start: current.startAt,
+        end: current.endAt,
+      });
+
+      expect(result).toEqual({ ok: true, data: reassigned });
+      expect(h.client.unassignShift.mock.calls[0]?.[2]).toEqual({ version: 3 });
+      expect(h.client.assignShift.mock.calls[0]?.[2]).toEqual({ version: 4, staffId: 'p2' });
+      expect(h.client.unassignShift.mock.invocationCallOrder[0]).toBeLessThan(
+        h.client.assignShift.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('an open shift onto a person assigns directly, with no unassign', async () => {
+      const open = shift({ staffId: null, staffName: null });
+      const assigned = shift({ staffId: 'p2', staffName: 'Luis', version: 4 });
+      h.client.getShift.mockResolvedValue(open);
+      h.client.assignShift.mockResolvedValue(assigned);
+
+      const result = await moveShift({
+        restaurantId: RESTAURANT,
+        id: 's1',
+        version: 3,
+        resourceId: 'p2',
+        start: open.startAt,
+        end: open.endAt,
+      });
+
+      expect(result).toEqual({ ok: true, data: assigned });
+      expect(h.client.unassignShift).not.toHaveBeenCalled();
+      expect(h.client.assignShift.mock.calls[0]?.[2]).toEqual({ version: 3, staffId: 'p2' });
     });
 
     it('returns the re-fetched shift when the reassign-and-move follow-up fails', async () => {
@@ -267,6 +314,7 @@ describe('schedule server actions', () => {
       const latest = shift({ ...moved, version: 4, staffId: 'p1' });
       h.client.getShift.mockResolvedValueOnce(current).mockResolvedValueOnce(latest);
       h.client.updateShift.mockResolvedValue(moved);
+      h.client.unassignShift.mockResolvedValue(shift({ ...moved, staffId: null, version: 5 }));
       h.client.assignShift.mockRejectedValue(new ServiceError('workforce', 409, 'CONFLICT'));
 
       const result = await moveShift({

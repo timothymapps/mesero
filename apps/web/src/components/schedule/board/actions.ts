@@ -215,14 +215,30 @@ export async function moveShift(input: MoveShiftInput): Promise<ActionResult<Shi
       const patched = await workforce().updateShift(ctx, shiftId, plan.steps[0].body, crypto.randomUUID());
       const follow = moveFollowUp(plan, patched.version);
       return follow.kind === 'assign'
-        ? workforce().assignShift(ctx, shiftId, AssignShiftBody.parse(follow.body), crypto.randomUUID())
+        ? assignTo(ctx, shiftId, patched, follow.body)
         : workforce().unassignShift(ctx, shiftId, follow.body, crypto.randomUUID());
     }
-    if (plan.kind === 'assign') {
-      return workforce().assignShift(ctx, shiftId, AssignShiftBody.parse(plan.body), crypto.randomUUID());
-    }
+    if (plan.kind === 'assign') return assignTo(ctx, shiftId, base, plan.body);
     return workforce().unassignShift(ctx, shiftId, plan.body, crypto.randomUUID());
   });
+}
+
+/**
+ * Workforce assigns only a shift with nobody on it ("unassign first"). Moving a shift from one person to another
+ * (Sugeridos "Asignar", the editor's Empleado, a drag between rows) unassigns first, then assigns with the version
+ * the unassign returned. If the assign then fails, the shift stays open and the caller shows the re-read shift.
+ */
+async function assignTo(
+  ctx: Scope['ctx'],
+  shiftId: string,
+  current: ShiftDto,
+  body: { version: number; staffId: string },
+): Promise<ShiftDto> {
+  let version = body.version;
+  if (current.staffId !== null) {
+    version = (await workforce().unassignShift(ctx, shiftId, { version }, crypto.randomUUID())).version;
+  }
+  return workforce().assignShift(ctx, shiftId, AssignShiftBody.parse({ ...body, version }), crypto.randomUUID());
 }
 
 export async function resizeShift(input: ResizeShiftInput): Promise<ActionResult<ShiftDto>> {
