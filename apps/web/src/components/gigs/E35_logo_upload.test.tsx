@@ -5,13 +5,16 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { PostingDto } from '@mesero/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { memoryBlobStore } from '../../server/uploads/blob';
 import { memoryImageRepo } from '../../server/uploads/repo';
 import { serveImage, uploadImage, type AccessDeps } from '../../server/uploads/service';
 import { fileOf, pngBytes } from '../../server/uploads/test-images';
 import { visibleImageUrl, visibleImageUrls } from '../../server/uploads/urls';
 import { GigCard } from './GigCard';
+
+// The signed-in card renders the apply button (T1816); its server action is not under test here.
+vi.mock('components/offers/worker-actions', () => ({ applyToPostingAction: vi.fn(), respondToOfferAction: vi.fn() }));
 
 const ORIGIN = 'https://app.mesero.test';
 const RESTAURANT = 'r-fonda';

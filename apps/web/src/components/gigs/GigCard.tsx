@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import { POSITION_LABELS, townName, type PostingDto } from '@mesero/contracts';
 import { esPR } from '@mesero/ui/i18n';
 import { Avatar } from 'components/common/Avatar';
 import { CuisineChips } from 'components/common/CuisineChips';
 import { ViewDetailsButton } from 'components/common/DetailsBrowser';
+import { ApplyButton } from 'components/offers/ApplyButton';
 import { buttonVariants } from 'components/ui/button';
 import { interactiveCardClasses } from 'components/ui/card';
 import { cn } from 'lib/utils';
@@ -17,9 +17,11 @@ export function applyHref(gigId: string, signedIn: boolean): string {
   return signedIn ? `/gigs/${gigId}` : `/login?next=/gigs/${gigId}`;
 }
 
-/** One gig on the board. Shows public fields only: never a street address or a phone number. */
-/** `applySlot` replaces the Aplicar link (the detail page passes the real apply button for signed-in visitors). */
-export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedIn: boolean; applySlot?: ReactNode }) {
+/**
+ * One gig on the board. Shows public fields only: never a street address or a phone number. Signed in, Aplicar is the
+ * same ApplyButton as on /gigs/[id] (T1816); `busy` is the worker's overlap check for this gig.
+ */
+export function GigCard({ gig, signedIn, busy = false }: { gig: PostingDto; signedIn: boolean; busy?: boolean }) {
   const copy = esPR.gigs;
   const town = townName(gig.restaurant.townCode) ?? gig.restaurant.townCode;
   return (
@@ -57,11 +59,10 @@ export function GigCard({ gig, signedIn, applySlot }: { gig: PostingDto; signedI
         </p>
       ) : null}
       <div className="flex flex-wrap items-start gap-2">
-        {applySlot ?? (
-          <Link
-            href={applyHref(gig.id, signedIn)}
-            className={buttonVariants()}
-          >
+        {signedIn ? (
+          <ApplyButton postingId={gig.id} busy={busy} />
+        ) : (
+          <Link href={applyHref(gig.id, false)} className={buttonVariants()}>
             {copy.apply}
           </Link>
         )}
