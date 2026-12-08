@@ -41,4 +41,9 @@ describe('GapsView', () => {
     expect(screen.getByRole('link', { name: 'Semana anterior' })).toHaveAttribute('href', '/schedule/r1/gaps?week=2026-11-30');
     expect(screen.getByRole('link', { name: 'Semana siguiente' })).toHaveAttribute('href', '/schedule/r1/gaps?week=2026-12-14');
   });
+
+  it('links to Cubrir turnos (the suggestions page) for the restaurant', () => {
+    render(<GapsView restaurantId="r1" weekStart="2026-12-07" currentWeekStart="2026-12-07" days={days} />);
+    expect(screen.getByRole('link', { name: 'Cubrir turnos' })).toHaveAttribute('href', '/fill-gaps/r1');
+  });
 });

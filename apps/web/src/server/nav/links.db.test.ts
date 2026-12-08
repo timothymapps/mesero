@@ -85,7 +85,7 @@ run('nav_link (real Postgres, T1206)', () => {
       '/me/notifications',
       `/schedule/${placita}`,
       `/team/${placita}`,
-      `/schedule/${placita}/gaps`,
+      `/fill-gaps/${placita}`,
       `/find-staff/${placita}`,
       `/payments/${placita}`,
       `/restaurants/${placita}/settings`,
