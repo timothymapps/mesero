@@ -1285,6 +1285,62 @@ tokens only (no new colours); read `apps/web/node_modules/next/dist/docs/` befor
 - **Steps:** screenshot set for owner review (home, gigs + sheet, Equipo + sheet, /me, Horario at 390/768/1280, light only), a reduced-motion pass, keyboard-only pass through the sheet, and a short "motion and ornaments" section in the design doc with do/don't examples.
 - **Verify:** owner reviews the screenshots; a11y spec green.
 
+### M18 · DEMO3 fixes (found while recording DEMO3, 2026-12-08)
+
+The feature freeze applies: these are fixes, except T1822 (marked). Only problems that affect the app for real users
+are here; demo-only problems (seed data, demo scripts, local logs, `localhost` calendar feeds, the OTP rate limit
+hitting one machine with many test accounts) are not cards. Already fixed during the recording: §2 B4, moving a shift
+from one person to another (Sugeridos "Asignar", the editor's Empleado) failed with 409 because workforce assigns only
+an empty shift; `moveShift` now unassigns first (commit 811fc8f). T1800–T1806 still wait for the DEMO3 recording.
+
+### T1815 · OPUS · Horario: dragging a shift to another row does nothing
+- **Depends on:** —
+- **Files:** `packages/scheduler-ui/**`, `apps/web/src/components/schedule/board/**`, `apps/web/src/components/schedule/adapter.ts` (`moveToPatch`), Playwright scheduler suite
+- **Steps:** owner report (DEMO3 §2 B, E4): neither the owner (mouse) nor the agent could drag a shift onto another person's row, in Semana or Vista por horas; nothing happens and no request is sent. Moving within a row and stretching the end do work. (1) Reproduce by hand and in the e2e suite (desktop mouse, tablet touch). (2) Check the drag activation (distance/delay), the row drop targets and whether the M18 scheduler motion (T1813, "nothing animates during a drag") or the T1811 view transitions broke hit-testing. (3) A drop onto a person runs the reassign path in `moveShift` (unassign then assign, commit 811fc8f); onto Sin asignar, an unassign; onto a gig row, the "Las personas de gigs solo trabajan el turno que aceptaron…" message.
+- **Verify:** e2e: drag open → person, person → person, person → Sin asignar, anything → gig row (message), in both views, mouse and touch; `pnpm --filter @mesero/web test:e2e` green.
+
+### T1816 · HAIKU · Gigs board: Aplicar applies from the card and the sheet, and shows "busy"
+- **Depends on:** —
+- **Files:** `apps/web/src/app/(public)/gigs/page.tsx`, `apps/web/src/components/gigs/GigCard.tsx`, `apps/web/src/components/gigs/details.tsx`, `apps/web/src/components/offers/ApplyButton.tsx`, tests
+- **Steps:** (1) DEMO3 §3 C2: "Aplicar" on a board card is a link to `/gigs/<id>`, where the worker has to press Aplicar again. Make it the same apply action as on the gig page (signed out: it still goes to sign-in and back). (2) DEMO3 §2 H5: "Ya tienes un turno a esa hora." and the disabled Aplicar show only on `/gigs/<id>`; the card and the "Ver detalles" sheet (`?detalle=`) still offer Aplicar (the server rejects it). Compute `busy` once per board load for the signed-in worker (same source as `/gigs/[id]`) and pass it to the apply button on the card and in the sheet. The message names no restaurant or place.
+- **Verify:** component tests (card Aplicar submits and shows "Solicitud enviada."; busy → disabled + message on card and sheet; signed out → sign-in); page test for the board with an overlapping gig.
+
+### T1817 · HAIKU · Publicar como gig: rate prefilled, success message after publishing
+- **Depends on:** —
+- **Files:** `apps/web/src/app/(dashboard)/offers/[restaurantId]/page.tsx` and its publish-shift form/action, tests
+- **Steps:** DEMO3 §2 H3: (1) the Tarifa por hora field is empty ("15.00" is only a placeholder), so the first click fails with the browser's English "Please fill out this field": prefill the position's suggested rate when there is one, otherwise show a Spanish required message. (2) After a successful publish the page reloads with `?shift=` still set and shows "Este turno ya no está abierto… ya está publicado." Redirect without `shift` and show "Publicado como gig. Las solicitudes y la cancelación están en Ofertas."
+- **Verify:** action/page tests: prefilled value; Spanish validation; after publish, no `shift` param and the success message, never the "ya no está abierto" warning.
+
+### T1818 · HAIKU · Copy fixes from DEMO3
+- **Depends on:** —
+- **Files:** `packages/ui/src/i18n/es-PR.ts`, `apps/web/src/components/schedule/gaps/GapsView.tsx`, the Solicitudes del personal page (`/schedule/<id>/requests`), `/applications` page, `/offers/<id>` Solicitudes list, tests
+- **Steps:** (1) Solicitudes del personal: Aprobar/Rechazar show "Aprobada." / "Rechazada." (status message), not just a disappearing row (§2 H1). (2) Turnos abiertos shows the raw role code: "Ayudante de mesa (BUSSER)" → "Ayudante de mesa" (§2 H2). (3) Day headings: "Sábado, 12 De Diciembre" → "Sábado, 12 de diciembre" (§2 H2). (4) Mis solicitudes: an accepted request still shows "Vence jueves, 10 de diciembre"; show the expiry only while the request is pending (§2 H9). (5) When the owner accepts one applicant, the other applications to the same gig show "Vencida" (§3 C5); show "No seleccionada" (owner and worker side) for applications closed because someone else was chosen, and keep "Vencida" for real expiry.
+- **Verify:** component tests for each string; a test that a closed-by-acceptance application renders "No seleccionada".
+
+### T1819 · HAIKU · Confirmar horas without a card on file
+- **Depends on:** —
+- **Files:** `apps/web/src/app/(dashboard)/payments/[restaurantId]/page.tsx` and its confirm action, tests
+- **Steps:** DEMO3 §2 I2: with no card saved, Confirmar horas charges, fails, and shows "El cargo falló… No podrás publicar turnos hasta resolverlo." (adding a card retried it and it showed Pagado). Before confirming, if there is no card, say so next to the button and link to Método de pago (confirming stays allowed; the charge retries when a card is added).
+- **Verify:** page test (no card → warning + link; card → no warning).
+
+### T1820 · HAIKU · Sidebar "Cubrir turnos" opens the suggestions page
+- **Depends on:** —
+- **Files:** `apps/web/src/components/Layout/nav-groups.ts` (and wherever the owner nav builds the `fillGaps` link), `apps/web/src/components/schedule/gaps/GapsView.tsx`, tests
+- **Steps:** DEMO3 §2 H4, §3 F3: the sidebar's "Cubrir turnos" opens the schedule's Turnos abiertos (`/schedule/<id>/gaps`), a plain list with no way to find someone; the page that suggests people and publishes gigs is `/fill-gaps/<id>`, which no menu reaches. Point "Cubrir turnos" at `/fill-gaps/<id>`; on Turnos abiertos add a link per open shift (or one for the page) to Cubrir turnos. Keep the current-link rule (longest matching href) correct for both pages.
+- **Verify:** nav test (href is `/fill-gaps/<id>`, marked current there); GapsView test for the new link.
+
+### T1821 · HAIKU · Offers say what the job is (card and SMS)
+- **Depends on:** —
+- **Files:** `packages/contracts/src/events.ts` (`Offer` payload, additive optional fields), `apps/marketplace` offer creation (enqueue), `apps/notifications/src/domain/templates.ts`, `apps/web/src/components/offers/OfferCards.tsx` and the `/applications` page, tests
+- **Steps:** DEMO3 (Héctor, 2026-12-08): the worker's "Ofertas para ti" card shows only "Oferta de turno", the rate, tips and the expiry; the SMS (stored in `notifications.delivery`) says "Un restaurante te ofrece un turno a $18.00/h. Responde antes de que venza." Neither names the restaurant, the position or the shift's day and time, so the worker must accept blind. (1) Card: restaurant name (link to `/r/<slug>`), position label (`POSITION_LABELS`), date and time in Puerto Rico time, estimated pay, then Aceptar/Rechazar. (2) Event: add optional `restaurantName`, `positionCode`, `startAt`, `endAt` to the `Offer` payload (backward compatible; old events still render the generic text). (3) SMS/push: "La Placita te ofrece un turno de Cocinero/a el sáb 12 dic, 6–10 p. m., a $18.00/h. Responde antes de que venza." No phone, no address.
+- **Verify:** contracts test (old payload still parses); template tests (full and fallback text, length); OfferCards test; marketplace test that the outbox payload carries the new fields.
+
+### T1822 · OPUS · In-app notifications list (feature: waits for the freeze to lift)
+- **Depends on:** —
+- **Files:** `apps/notifications` (new `GET /api/v1/deliveries/me`, keyset-paginated, own rows only), `packages/contracts`, `apps/web/src/app/(dashboard)/me/notifications/page.tsx` (or a bell in the shell), tests
+- **Steps:** DEMO3: "Notificaciones" holds only settings; a worker or owner cannot see a past alert again (the offer text, "Tienes un turno nuevo", a schedule conflict). The rendered title, body and url are already stored per delivery (`notifications.delivery`). Show the user's recent notifications (one entry per event, not per channel), newest first, each linking to its `url`, with unread marking. Never show phones; `body` already has none.
+- **Verify:** route tests (only own rows, tenant-free user scope, pagination); page test; no phone digits in the DTO.
+
 ## A — Contract conventions
 IDs `uuid` (third-party ids `string`); money integer cents; rates integer cents/hour; time ISO-8601 UTC; phone `E164` appears **only** in `ContactRevealDto` and the sign-in flow; every response schema is parsed with `parseOut` (strict); error shape and codes in `docs/plan/api.md`.
 

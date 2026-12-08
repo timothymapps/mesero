@@ -92,6 +92,14 @@ Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: htt
 | T1812 | done | merged | HAIKU | Button press, interactive Card lift (gig, for-you, recommended, find-staff cards), nav current indicator (sidebar + MeTabs), role=status/alert fade/slide, Skeleton + LoadingRegion and loading.tsx for gigs, for-you, Horario, Solicitudes, Equipo, /me. Skeleton CLS to be measured in T1814. |
 | T1813 | done | merged | HAIKU | scheduler-ui: week slide by direction, FLIP glide for moved shifts, fade-in for new cards and availability/conflict cues; none during drag; reduced motion in JS and CSS. Playwright scheduler + layout specs 17 passed (E2E_PORT=3000 while the demo dev server runs). |
 | T1814 | done | merged | HAIKU | screenshots.spec (owner set to apps/web/e2e-artifacts/m18), polish-qa.spec (reduced motion, keyboard sheet pass, CLS 0.0000 on /gigs and the week change), design.md do and do-not section. Signed-in captures (Carmen) by the orchestrator in e2e-artifacts/m18/signed-in. Run with E2E_PORT=3000 while the demo runs. |
+| T1815 | todo | - | OPUS | DEMO3: Horario drag onto another row does nothing (mouse and agent). Blocks re-recording the drag steps. |
+| T1816 | todo | - | HAIKU | DEMO3: gigs board Aplicar only opens the gig page; busy hint missing on card and sheet. |
+| T1817 | todo | - | HAIKU | DEMO3: Publicar como gig rate empty (English browser error); no success message after publishing. |
+| T1818 | todo | - | HAIKU | DEMO3 copy: Aprobada/Rechazada status, (BUSSER), "12 De Diciembre", Vence on accepted requests, Vencida → No seleccionada. |
+| T1819 | todo | - | HAIKU | DEMO3: Confirmar horas with no card fails the charge; warn and link to Método de pago first. |
+| T1820 | todo | - | HAIKU | DEMO3: sidebar Cubrir turnos opens /schedule/<id>/gaps, not /fill-gaps/<id> (suggestions). |
+| T1821 | todo | - | HAIKU | DEMO3: offer card and offer SMS name no restaurant, position or time. Additive Offer event fields. |
+| T1822 | todo (after freeze) | - | OPUS | Feature: in-app notifications list from notifications.delivery. Waits for the feature freeze to lift. |
 | T1504 | done | merged | HAIKU | All five real: (1) optional previousUserId on shift events → "Ya no estás asignado…" to the person removed; (2) optional status/previousStatus → no notification for drafts (assign/change/cancel/unassign), one at publish, Mis turnos hides drafts; (3) copy week skips past PR days (skippedPast); (4) POSITION_LABELS is the only label source (BUSSER "Ayudante de mesa"); (5) weekday comments fixed (0 = lunes), data unchanged. T1603: DEMO3 still says "Ayudante de mesero". |
 | T1505 | done | merged | OPUS | Open shift → gig, option (a): Marketplace POST /postings/from-shift → Workforce POST/DELETE /shifts/{id}/gig (marketplace caller only) flips SCHEDULE ↔ GIG, so booking/charge/E17 are unchanged; marketplace migration 20261215000000 (from_schedule, partial unique posting_one_live_per_shift created before the old unique is dropped). Web: editor "Publicar como gig", /offers/<id>?shift=<id>, postShiftAsGig action, Cubrir turnos "Turnos abiertos del horario". Time off + swaps: /me/time-off and /schedule/<id>/requests on Workforce APIs (+ cancel routes); no notifications (no events yet). Mis turnos shows CONFIRMED gigs with "Cómo llegar". E43. DEMO.md D2/D3 updated. |
 | T1001 | done | merged | HAIKU + OPUS review | Positions screen /restaurants/[id]/positions (OWNER/MANAGER, others 404): list, create (name follows the code), "Agregar puestos comunes" (idempotent, archived count as present), inline rename, archive/restore; "Puestos" link on Mis restaurantes. Review: no changes. web 629 + 113 DB-skipped, ui 2. |
@@ -286,3 +294,10 @@ On migration/main after the T305 merge: lint+test+typecheck 30/30 (`--force`). O
 - Next: M15 (T1501, T1503, T1500, T1502), then M16 (T1600–T1603). If DEMO3 should show the assistant, do M16 before T1502.
 - Nothing running: demo apps, Stripe listener and agents are stopped; agent worktrees removed.
 - Run one agent at a time when the demo apps are up (memory ran out with two agents plus the apps).
+
+## Handoff 2026-12-08 (DEMO3 recorded)
+- DEMO3 Parts 1 and 2 recorded on the local demo; the moveShift 409 found in §2 B4 is fixed (811fc8f).
+- App issues found during the recording are cards T1815–T1822 (plan section "M18 · DEMO3 fixes"); demo-only issues (seed data, scripts, local logs, localhost calendar feeds, OTP rate limit across many test accounts) were left out on purpose.
+- SMS and push text is stored per delivery in notifications.delivery (template, title, body, status, sent_at); inspect there, not in local logs.
+- Next: T1815 first (blocks the drag steps), then T1816–T1821 in any order; T1800–T1806 were waiting for the DEMO3 recording: confirm with the user before starting them; T1822 after the freeze.
+- Demo apps and stripe listen may still be running locally.
