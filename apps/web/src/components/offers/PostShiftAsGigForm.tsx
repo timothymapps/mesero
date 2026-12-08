@@ -9,7 +9,7 @@ import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
 import { postShiftAsGigAction, type ShiftGigResult } from './shift-gig-actions';
-import { isPaymentHold, postingErrorMessage } from './messages';
+import { isPaymentHold, postingErrorMessage, rateRequiredInvalid, clearRateInvalid } from './messages';
 
 const T = esPR.gigFromShift;
 const F = esPR.offers.owner.fields;
@@ -43,7 +43,6 @@ export function PostShiftAsGigForm({ restaurantId, shiftId, positionLabel, windo
     startTransition(() => dispatch(formData));
   }
 
-  const done = state?.ok === true;
   const paymentHold = state !== null && !state.ok && isPaymentHold({ ok: false, scope: 'posting', code: state.code });
 
   return (
@@ -58,55 +57,48 @@ export function PostShiftAsGigForm({ restaurantId, shiftId, positionLabel, windo
         <dt className="font-semibold text-foreground">{T.shiftLabel}</dt>
         <dd>{windowLabel}</dd>
       </dl>
-      {done ? (
-        <p role="status" className="text-sm text-foreground">
-          {T.posted}{' '}
-          <Link href={`/fill-gaps/${restaurantId}?posting=${state.postingId}`} className="font-medium underline underline-offset-2">
-            {T.rankLink}
-          </Link>
-        </p>
-      ) : (
-        <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
-          <input type="hidden" name="restaurantId" value={restaurantId} />
-          <input type="hidden" name="shiftId" value={shiftId} />
-          <label className={labelClass}>
-            {T.rateLabel}
-            <input
-              type="text"
-              inputMode="decimal"
-              name="rate"
-              required
-              defaultValue={defaultRate}
-              placeholder="15.00"
-              aria-describedby="shift-gig-rate-hint"
-              className={controlClasses}
-            />
-            <span id="shift-gig-rate-hint" className="text-xs font-normal text-muted-foreground">
-              {rateHint}
-            </span>
-          </label>
-          <label className={labelClass}>
-            {F.tipPolicy}
-            <select name="tipPolicy" className={controlClasses} defaultValue="">
-              <option value="">{F.tipDefault}</option>
-              {TipPolicy.options.map((policy) => (
-                <option key={policy} value={policy}>
-                  {esPR.gigs.tipPolicy[policy]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={`${labelClass} sm:col-span-2`}>
-            {F.note}
-            <input type="text" name="note" maxLength={500} className={controlClasses} />
-          </label>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={pending}>
-              {pending ? T.pending : T.submit}
-            </Button>
-          </div>
-        </form>
-      )}
+      <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
+        <input type="hidden" name="restaurantId" value={restaurantId} />
+        <input type="hidden" name="shiftId" value={shiftId} />
+        <label className={labelClass}>
+          {T.rateLabel}
+          <input
+            type="text"
+            inputMode="decimal"
+            name="rate"
+            required
+            defaultValue={defaultRate}
+            placeholder="15.00"
+            aria-describedby="shift-gig-rate-hint"
+            className={controlClasses}
+            onInvalid={rateRequiredInvalid}
+            onInput={clearRateInvalid}
+          />
+          <span id="shift-gig-rate-hint" className="text-xs font-normal text-muted-foreground">
+            {rateHint}
+          </span>
+        </label>
+        <label className={labelClass}>
+          {F.tipPolicy}
+          <select name="tipPolicy" className={controlClasses} defaultValue="">
+            <option value="">{F.tipDefault}</option>
+            {TipPolicy.options.map((policy) => (
+              <option key={policy} value={policy}>
+                {esPR.gigs.tipPolicy[policy]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={`${labelClass} sm:col-span-2`}>
+          {F.note}
+          <input type="text" name="note" maxLength={500} className={controlClasses} />
+        </label>
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? T.pending : T.submit}
+          </Button>
+        </div>
+      </form>
       {state !== null && !state.ok ? (
         <p role="alert" className="text-sm font-medium text-destructive">
           {shiftGigErrorMessage(state.code)}

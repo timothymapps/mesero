@@ -3,6 +3,7 @@
 // is resolved again in every exported action; Marketplace checks the token's tenant and Workforce refuses a shift of
 // another restaurant (404), so a shift id from the form is never trusted on its own. Results carry codes only.
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { TipPolicy } from '@mesero/contracts';
 import { AuthzError, requireMembership } from 'server/authz';
 import { marketplace, restaurantContext, ServiceError, ServiceUnavailableError, type CallContext } from 'server/clients';
@@ -70,16 +71,22 @@ function text(fd: FormData, name: string): string | undefined {
   return t === '' ? undefined : t;
 }
 
-/** The confirmation form at /offers/<restaurantId>?shift=<id>. */
+/**
+ * The confirmation form at /offers/<restaurantId>?shift=<id>. On success it redirects to Ofertas without `shift`, so the
+ * page no longer looks for the shift (which is posted now) and shows the "Publicado como gig" notice instead.
+ */
 export async function postShiftAsGigAction(_prev: ShiftGigResult, formData: FormData): Promise<ShiftGigResult> {
   const cents = dollarsToCents(text(formData, 'rate') ?? '');
   const tip = text(formData, 'tipPolicy');
   if (cents === null) return { ok: false, code: 'VALIDATION' };
-  return postShiftAsGig({
-    restaurantId: text(formData, 'restaurantId') ?? '',
+  const restaurantId = text(formData, 'restaurantId') ?? '';
+  const result = await postShiftAsGig({
+    restaurantId,
     shiftId: text(formData, 'shiftId') ?? '',
     hourlyRateCents: cents,
     ...(tip ? { tipPolicyOverride: tip as TipPolicy } : {}),
     ...(text(formData, 'note') ? { note: text(formData, 'note') } : {}),
   });
+  if (!result.ok) return result;
+  redirect(`/offers/${encodeURIComponent(restaurantId)}?posted=1`);
 }
