@@ -1,4 +1,4 @@
-# MIGRATION_STATE.md
+| T1822 | done | merged | OPUS | GET /api/v1/deliveries/me (one entry per event, keyset) + POST seen; inbox_seen table (migration 20261209000000); list on /me/notifications and an unread dot in the sidebar. || T1821 | done | merged | HAIKU | Offer event + OfferDto.job carry restaurant, position, window; worker card shows them with Pago estimado; SMS names the job (generic fallback for old events). || T1820 | done | merged | HAIKU | Data migration 20261215000000_nav_fill_gaps_href points owner-fill-gaps at /fill-gaps/{restaurantId}; Turnos abiertos links to Cubrir turnos. || T1819 | done | merged | HAIKU | Warning + link to Método de pago next to Confirmar horas when no card is saved (per pending shift). || T1818 | done | merged | HAIKU | Aprobada./Rechazada. status; no role code; day headings sentence case (shared formatDayLabel); Vence only while pending; No seleccionada via OfferDto.filledElsewhere (posting FILLED + offer EXPIRED). || T1817 | done | merged | HAIKU | Spanish required message on the rate (both forms); success redirects to ?posted=1 with the notice. Prefill already came from earlier postings; empty only when the restaurant has none. || T1816 | done | merged | HAIKU | Board card Aplicar submits in place (signed out → sign-in); busy computed once per board load (one applyCheck per gig) for card and sheet; shared busyForGig. || T1815 | done | merged | OPUS | Drop read from the pointer release (capture listener, row rects at release) instead of dnd-kit state that lags a render; Vista por horas only (Semana has no drag by design, T1203). Unit + e2e (mouse, one-move, burst, touch); board specs stub the save so they pass with or without services. |# MIGRATION_STATE.md
 
 Resume file for the orchestrator. Plan: `MIGRATION_PLAN.md`. GitHub Project: https://github.com/users/timothymapps/projects/1
 
@@ -301,3 +301,8 @@ On migration/main after the T305 merge: lint+test+typecheck 30/30 (`--force`). O
 - SMS and push text is stored per delivery in notifications.delivery (template, title, body, status, sent_at); inspect there, not in local logs.
 - Next: T1815 first (blocks the drag steps), then T1816–T1821 in any order; T1800–T1806 were waiting for the DEMO3 recording: confirm with the user before starting them; T1822 after the freeze.
 - Demo apps and stripe listen stopped at the end of the session; local Postgres (54329) left running.
+
+## Handoff 2026-12-08 evening (DEMO3 fixes merged)
+- T1815–T1822 merged into migration/main; full lint/test/typecheck green with every *_TEST_DATABASE_URL set (local events_test), Playwright 124 passed against the demo server.
+- Demo DB migrated with setup.mjs (no reset). For DEMO3 §3 D–F: La Placita now has a description, and an open Cocinero/a gig on Sun 13 Dec 4–8 PM (Ana and José free and available) shows the cuisine reasons.
+- Recording of DEMO3 Part 2 from step D is still to do.
