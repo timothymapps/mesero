@@ -33,7 +33,7 @@ const DEFAULT_LINKS: LinkRow[] = [
   link({ id: 'owner-billing', audience: 'OWNER', labelKey: 'nav.links.billing', href: '/billing', icon: 'Receipt', sortOrder: 20, featureFlag: 'SUBSCRIPTION_REQUIRED', ownerOnly: true }),
   link({ id: 'owner-schedule', audience: 'OWNER', labelKey: 'nav.links.schedule', href: '/schedule/{restaurantId}', icon: 'CalendarDays', sortOrder: 100 }),
   link({ id: 'owner-team', audience: 'OWNER', labelKey: 'nav.links.team', href: '/team/{restaurantId}', icon: 'Users', sortOrder: 110, ownerOnly: true }),
-  link({ id: 'owner-fill-gaps', audience: 'OWNER', labelKey: 'nav.links.fillGaps', href: '/schedule/{restaurantId}/gaps', icon: 'CalendarPlus', sortOrder: 120 }),
+  link({ id: 'owner-fill-gaps', audience: 'OWNER', labelKey: 'nav.links.fillGaps', href: '/fill-gaps/{restaurantId}', icon: 'CalendarPlus', sortOrder: 120 }),
   link({ id: 'employee-shifts', audience: 'EMPLOYEE', labelKey: 'nav.links.myShifts', href: '/me/shifts', icon: 'CalendarCheck', sortOrder: 200 }),
   link({ id: 'employee-hours', audience: 'EMPLOYEE', labelKey: 'nav.links.hours', href: '/me/hours', icon: 'Clock', sortOrder: 250 }),
   link({ id: 'worker-shifts', audience: 'WORKER', labelKey: 'nav.links.myShifts', href: '/me/shifts', icon: 'CalendarCheck', sortOrder: 200 }),
@@ -89,7 +89,7 @@ describe('navFor (T1206)', () => {
     memberships = [{ userId: 'o', restaurantId: 'r1', role: 'OWNER', status: 'ACTIVE' }];
     expect(summary(await nav('o'))).toEqual([
       [null, ['/restaurants']],
-      ['Mi restaurante: La Placita', ['/schedule/r1', '/team/r1', '/schedule/r1/gaps']],
+      ['Mi restaurante: La Placita', ['/schedule/r1', '/team/r1', '/fill-gaps/r1']],
     ]);
   });
 
@@ -141,7 +141,7 @@ describe('navFor (T1206)', () => {
     const groups = await nav('m', { flags: { SUBSCRIPTION_REQUIRED: true } });
     expect(summary(groups)).toEqual([
       [null, ['/restaurants']],
-      ['Mi restaurante: La Placita', ['/schedule/r1', '/schedule/r1/gaps']],
+      ['Mi restaurante: La Placita', ['/schedule/r1', '/fill-gaps/r1']],
     ]);
   });
 
@@ -170,11 +170,7 @@ describe('navFor (T1206)', () => {
       { userId: 'other', restaurantId: 'r3', role: 'OWNER', status: 'ACTIVE' },
     ];
     const groups = await nav('o', { current: 'r3' });
-    expect(allHrefs(groups).filter((h) => h.startsWith('/schedule') || h.startsWith('/team'))).toEqual([
-      '/schedule/r1',
-      '/team/r1',
-      '/schedule/r1/gaps',
-    ]);
+    expect(allHrefs(groups).filter((h) => h.includes('r1'))).toEqual(['/schedule/r1', '/team/r1', '/fill-gaps/r1']);
     expect(allHrefs(groups).join(' ')).not.toContain('r3');
   });
 

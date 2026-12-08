@@ -27,7 +27,7 @@ const restaurantGroup = (id: string, name: string): NavGroup => ({
   restaurantId: id,
   items: [
     { href: `/schedule/${id}`, label: 'Horario', icon: 'CalendarDays' },
-    { href: `/schedule/${id}/gaps`, label: 'Cubrir turnos', icon: 'CalendarPlus' },
+    { href: `/fill-gaps/${id}`, label: 'Cubrir turnos', icon: 'CalendarPlus' },
   ],
 });
 const work: NavGroup = {
@@ -77,7 +77,7 @@ describe('DashboardLayout navigation (T1206)', () => {
     const placita = within(nav).getByRole('region', { name: 'Mi restaurante: La Placita' });
     expect(linkPairs(placita)).toEqual([
       ['Horario', '/schedule/r1'],
-      ['Cubrir turnos', '/schedule/r1/gaps'],
+      ['Cubrir turnos', '/fill-gaps/r1'],
     ]);
   });
 
@@ -100,12 +100,17 @@ describe('DashboardLayout navigation (T1206)', () => {
 
   it('marks only the longest matching link as current', async () => {
     state.groups = [general, restaurantGroup('r1', 'La Placita'), work];
-    state.pathname = '/schedule/r1/gaps';
+    state.pathname = '/fill-gaps/r1';
     await renderLayout();
     const nav = sidebar();
     expect(within(nav).getByRole('link', { name: 'Cubrir turnos' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Horario' })).not.toHaveAttribute('aria-current');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    cleanup();
+    state.pathname = '/schedule/r1/gaps'; // Turnos abiertos is part of Horario
+    await renderLayout();
+    expect(within(sidebar()).getByRole('link', { name: 'Horario' })).toHaveAttribute('aria-current', 'page');
+    expect(within(sidebar()).getByRole('link', { name: 'Cubrir turnos' })).not.toHaveAttribute('aria-current');
     cleanup();
     state.pathname = '/me/shifts';
     await renderLayout();

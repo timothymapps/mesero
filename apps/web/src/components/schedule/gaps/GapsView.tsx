@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { esPR } from '@mesero/ui/i18n';
 import { formatDayLabel, formatTime } from './zone';
 import type { GapDay } from './group';
@@ -19,6 +20,9 @@ export function GapsView({ restaurantId, weekStart, currentWeekStart, days }: Ga
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold text-gray-900">{copy.gapsTitle}</h1>
         <p className="text-sm text-gray-600">{copy.gapsSubtitle}</p>
+        <Link href={`/fill-gaps/${restaurantId}`} className="text-sm text-ink underline">
+          {esPR.nav.links.fillGaps}
+        </Link>
       </header>
       <WeekNav
         basePath={`/schedule/${restaurantId}/gaps`}
