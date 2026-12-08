@@ -74,6 +74,16 @@ model Delivery {
   @@map("delivery")
 }
 
+/// T1822: the in-app list's read mark, one row per user. Entries created after `seenAt` are unread; no row means all
+/// are unread. Only moves forward (POST /api/v1/deliveries/me/seen).
+model InboxSeen {
+  userId    String   @id @map("user_id") // ref: core.user
+  seenAt    DateTime @map("seen_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("inbox_seen")
+}
+
 /// Who runs each restaurant (T1106, T1605), from core.membership.activated/ended with role OWNER or MANAGER. Owner
 /// messages go to the active OWNER rows; staff requests go to the active OWNER and MANAGER rows. No call to Core at
 /// send time.

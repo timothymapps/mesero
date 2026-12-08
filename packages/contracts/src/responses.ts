@@ -65,6 +65,8 @@ export const RESPONSE_SCHEMAS: Readonly<Record<string, z.ZodTypeAny>> = {
   QuoteDto: payments.QuoteDto,
   PaymentDto: payments.PaymentDto,
   NotificationPreferencesDto: notifications.NotificationPreferencesDto,
+  NotificationItemDto: notifications.NotificationItemDto,
+  NotificationInboxDto: notifications.NotificationInboxDto,
 };
 
 /** The only response schema allowed to contain a phone number. */

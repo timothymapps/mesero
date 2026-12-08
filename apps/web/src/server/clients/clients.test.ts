@@ -601,6 +601,28 @@ describe('notifications client (M7)', () => {
       ['DELETE', '/api/v1/push-subscriptions'],
     ]);
   });
+
+  it('inbox (T1822): GET /deliveries/me with limit and cursor, POST /deliveries/me/seen; user-level, no tenant', async () => {
+    const INBOX = {
+      items: [
+        { id: 'd1', eventId: 'e1', template: 'shift.assigned', title: 'Tienes un turno nuevo', body: 'Lunes 9:00 a.m.', url: '/me/shifts', createdAt: '2026-12-01T12:00:00.000Z', unread: true },
+      ],
+      nextCursor: null,
+      unreadCount: 1,
+    };
+    const s = fakeServer((req) => (req.method === 'GET' ? Response.json(INBOX) : new Response(null, { status: 204 })));
+    const n = notificationsClient({ baseUrl: 'https://nt.test', privateKeyPem: priv, fetch: s.fetchImpl });
+    expect(await n.myInbox(workerContext(U), { limit: 20, cursor: 'abc' })).toEqual(INBOX);
+    expect(await n.markInboxSeen(workerContext(U), '2026-12-01T12:00:00.000Z')).toBeUndefined();
+    const get = new URL(s.seen[0]!.url);
+    expect(get.pathname).toBe('/api/v1/deliveries/me');
+    expect(Object.fromEntries(get.searchParams)).toEqual({ limit: '20', cursor: 'abc' });
+    expect([s.seen[1]!.method, new URL(s.seen[1]!.url).pathname]).toEqual(['POST', '/api/v1/deliveries/me/seen']);
+    expect(await s.seen[1]!.json()).toEqual({ upTo: '2026-12-01T12:00:00.000Z' });
+    const t = await claims(s.seen[0]!, 'notifications');
+    expect(t.tenantId ?? null).toBeNull();
+    expect(t.scopes).toContain('notify:send');
+  });
 });
 
 describe('payments client (M8)', () => {
