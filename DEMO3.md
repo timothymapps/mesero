@@ -349,6 +349,26 @@ Sofía empieza con dos tipos de cocina y su foto principal, sin fotos adicionale
   marketplace.
 - `.demo/blobs/`: los placeholders, y las fotos subidas en las secciones A y B (carpeta de la demo, no el Blob store).
 
+### H. Momentos nuevos (opcional; arreglos T1815–T1822)
+Antes de la toma: La Placita tiene descripción (Configuración) y hay un gig abierto de Cocinero/a el **domingo 13 de
+diciembre, 4:00–8:00 p. m.**, cuando Ana y José están libres y disponibles (el de §3 F1 y F3).
+1. ⬜ **Aplicar desde la tarjeta** (T1816): Sofía, con sesión, en `/gigs` toca **Aplicar** en la tarjeta del gig del
+   domingo → "Solicitud enviada." sin salir del tablero. En un gig que choca con su turno (Ana, miércoles o sábado), la
+   tarjeta y la hoja "Ver detalles" dicen "Ya tienes un turno a esa hora." y Aplicar queda desactivado.
+2. ⬜ **La oferta dice qué es el trabajo** (T1821): Carmen le ofrece un turno a Héctor; Héctor, en **Mis solicitudes**
+   → "Ofertas para ti": La Placita (enlace a su página), el puesto, el día y la hora, y "Pago estimado", antes de
+   Aceptar/Rechazar. *Qué mirar:* el SMS guardado dice "La Placita te ofrece un turno de … el …, a $…/h." Solo las
+   ofertas nuevas llevan estos datos; la de la mañana del 8 de diciembre muestra el texto genérico.
+3. ⬜ **Avisos recientes** (T1822): Héctor abre **Notificaciones**: el punto del menú lateral marca avisos sin leer;
+   la lista "Avisos recientes" (uno por aviso, el más nuevo primero, "Nuevo" en los no leídos) enlaza a cada página.
+   Al abrirla, el punto se apaga. Las preferencias siguen debajo.
+4. ⬜ **Cubrir turnos desde el menú** (T1820): Carmen toca **Cubrir turnos** en el menú lateral y llega a las
+   sugerencias (`/fill-gaps/<id>`); Turnos abiertos (en Horario) también enlaza ahí.
+5. ⬜ **"No seleccionada"** (T1818): tras aceptar a una persona en un gig, las otras solicitudes dicen "No
+   seleccionada" (antes "Vencida"), para Carmen y para quien aplicó. *Ojo:* en la toma de la sección C salió "Vencida".
+6. ⬜ **Arrastrar a otra fila** (T1815): en la **Vista por horas**, arrastra un turno de una persona a otra, a "Sin
+   asignar" y a la fila Gigs (sale el aviso de gigs). La vista Semana no arrastra: se edita con un clic.
+
 ## 4. Estado de los candidatos (T1500–T1505 y M16)
 
 Lo resuelto va tachado con la tarjeta que lo cerró; lo que sigue abierto está marcado.
