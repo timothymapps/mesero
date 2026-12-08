@@ -12,7 +12,7 @@ import { TipBadge } from 'components/gigs/TipBadge';
 import { formatMoney, formatWindow } from 'components/gigs/format';
 import type { PostingFacts } from './OfferCards';
 import { OfferResponseButtons } from './OfferResponseButtons';
-import { assignFailureMessage } from './messages';
+import { assignFailureMessage, offerStatusLabel } from './messages';
 
 const T = esPR.offers;
 
@@ -25,7 +25,7 @@ function OfferFacts({ offer, posting }: { offer: OfferDto; posting?: PostingFact
       <div>
         <TipBadge policy={offer.tipPolicy} />
       </div>
-      <p>{assignFailureMessage(offer.match, 'owner') ?? T.offerStatus[offer.status]}</p>
+      <p>{assignFailureMessage(offer.match, 'owner') ?? offerStatusLabel(offer)}</p>
     </section>
   );
 }

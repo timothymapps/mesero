@@ -66,7 +66,12 @@ type MatchWithOffer = Match & { offer: Offer & { posting: Posting } };
  * `worker` is for the restaurant side only; leave it null for the worker's own view. `match` is the match the offer
  * produced, if any (T1301): a FAILED one tells both sides the shift could not be assigned.
  */
-export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null, match: Match | null = null): OfferDto {
+export function toOfferDto(
+  o: Offer,
+  worker: WorkerSummaryDto | null = null,
+  match: Match | null = null,
+  filledElsewhere = false,
+): OfferDto {
   return {
     id: o.id,
     postingId: o.postingId,
@@ -80,6 +85,7 @@ export function toOfferDto(o: Offer, worker: WorkerSummaryDto | null = null, mat
     expiresAt: o.expiresAt.toISOString(),
     worker,
     match: match ? { status: match.status, failureReason: match.failureReason ?? null } : null,
+    filledElsewhere: o.status === 'EXPIRED' && filledElsewhere,
   };
 }
 
@@ -499,14 +505,15 @@ async function summariesFor(
 export async function listOffers(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<OfferDto[]> {
   const q = parseInput(ListOffersQuery, input);
   // The match is one-to-one with the offer (offerId is unique), so one include loads each offer's match (T1301).
+  // The posting's status tells an expired offer closed by someone else's acceptance from a real expiry (T1818).
   const rows = await prisma.offer.findMany({
     where: { ...sideFilter(actor, q.role), ...(q.status ? { status: q.status } : {}) },
-    include: { match: true },
+    include: { match: true, posting: { select: { status: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: 200,
   });
   const workers = await summariesFor(prisma, q.role, rows, images);
-  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null, o.match));
+  return rows.map((o) => toOfferDto(o, workers.get(o.workerUserId) ?? null, o.match, o.posting.status === 'FILLED'));
 }
 
 export async function listMatches(prisma: PrismaClient, actor: OfferActor, input: unknown, images: ImageUrlPolicy): Promise<MatchDto[]> {

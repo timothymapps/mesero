@@ -64,6 +64,16 @@ describe('RestaurantOfferCard', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('an applicant closed because the owner chose someone else reads "No seleccionada" (T1818)', () => {
+    const { rerender } = render(<RestaurantOfferCard offer={offer({ status: 'EXPIRED', filledElsewhere: true })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('No seleccionada')).toBeInTheDocument();
+    expect(screen.queryByText('Vencida')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<RestaurantOfferCard offer={offer({ status: 'EXPIRED' })} posting={posting} restaurantId="r1" />);
+    expect(screen.getByText('Vencida')).toBeInTheDocument();
+    expect(screen.queryByText('No seleccionada')).toBeNull();
+  });
+
   it('renders no contact data', () => {
     const { container } = render(<RestaurantOfferCard offer={offer({ message: 'Llámame' })} posting={posting} restaurantId="r1" />);
     const text = container.textContent ?? '';
@@ -101,6 +111,23 @@ describe('WorkerOfferCard', () => {
     expect(container.innerHTML).not.toMatch(/@|\d{10}/);
     expect(container.textContent ?? '').not.toMatch(/dirección|teléfono/i);
     expect(container.innerHTML).not.toContain(WORKER_ID);
+  });
+
+  it('shows the expiry only while the application is pending (T1818)', () => {
+    const { rerender } = render(<WorkerOfferCard offer={offer({ kind: 'APPLICATION', status: 'APPLIED' })} />);
+    expect(screen.getByText(/^Vence /)).toBeInTheDocument();
+    rerender(<WorkerOfferCard offer={offer({ kind: 'APPLICATION', status: 'ACCEPTED_BY_RESTAURANT' })} />);
+    expect(screen.queryByText(/Vence/)).toBeNull();
+    expect(screen.getByText('Aceptada')).toBeInTheDocument();
+  });
+
+  it('an application closed because another applicant was chosen reads "No seleccionada", not "Vencida" (T1818)', () => {
+    const { rerender } = render(<WorkerOfferCard offer={offer({ kind: 'APPLICATION', status: 'EXPIRED', filledElsewhere: true })} />);
+    expect(screen.getByText('No seleccionada')).toBeInTheDocument();
+    expect(screen.queryByText('Vencida')).toBeNull();
+    expect(screen.queryByText(/Vence/)).toBeNull();
+    rerender(<WorkerOfferCard offer={offer({ kind: 'APPLICATION', status: 'EXPIRED' })} />);
+    expect(screen.getByText('Vencida')).toBeInTheDocument();
   });
 });
 

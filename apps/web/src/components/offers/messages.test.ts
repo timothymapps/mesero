@@ -4,6 +4,7 @@ import {
   cancelErrorMessage,
   matchMessage,
   offerErrorMessage,
+  offerStatusLabel,
   ownerResponseErrorMessage,
   postingErrorMessage,
   resultMessage,
@@ -70,5 +71,21 @@ describe('match messages', () => {
   });
   it('is empty before any submit', () => {
     expect(resultMessage(null)).toBeNull();
+  });
+});
+
+describe('offerStatusLabel (T1818)', () => {
+  it("an EXPIRED offer closed by someone else's acceptance is \"No seleccionada\"", () => {
+    expect(offerStatusLabel({ status: 'EXPIRED', filledElsewhere: true })).toBe('No seleccionada');
+  });
+
+  it('a real expiry keeps "Vencida", and so does a producer that omits the field', () => {
+    expect(offerStatusLabel({ status: 'EXPIRED', filledElsewhere: false })).toBe('Vencida');
+    expect(offerStatusLabel({ status: 'EXPIRED' })).toBe('Vencida');
+  });
+
+  it('other statuses ignore the flag', () => {
+    expect(offerStatusLabel({ status: 'APPLIED', filledElsewhere: true })).toBe('Solicitud pendiente');
+    expect(offerStatusLabel({ status: 'DECLINED' })).toBe('Rechazada');
   });
 });

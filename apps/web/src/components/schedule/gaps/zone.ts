@@ -111,10 +111,12 @@ function noonUtc(key: string): Date {
   return new Date(Date.UTC(y, m - 1, d, 12));
 }
 
+/** "Sábado, 12 de diciembre": Spanish sentence case, only the first letter capitalized (T1818). */
 export function formatDayLabel(key: string, locale = 'es-PR'): string {
-  return new Intl.DateTimeFormat(locale, { timeZone: RESTAURANT_TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(
+  const label = new Intl.DateTimeFormat(locale, { timeZone: RESTAURANT_TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(
     noonUtc(key),
   );
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
 }
 
 export function formatLongDate(key: string, locale = 'es-PR'): string {

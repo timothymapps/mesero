@@ -2,7 +2,7 @@
 
 // Forms for time off and swaps (T1505). Each posts to a Server Action that re-checks the membership; the result line is
 // a status (success) or an alert (failure), never service text.
-import { startTransition, useActionState, useId, type FormEvent } from 'react';
+import { createContext, startTransition, useActionState, useCallback, useContext, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { esPR } from '@mesero/ui/i18n';
 import { Button } from 'components/ui/button';
 import { controlClasses } from 'components/ui/input';
@@ -129,6 +129,24 @@ const ACTIONS = {
   decideSwap: decideSwapAction,
 } as const;
 
+const DecisionContext = createContext<((message: string) => void) | null>(null);
+
+/**
+ * The owner's list of pending requests (T1818). A decided row leaves the list when the page refreshes, which would take
+ * its message with it, so the result of Aprobar / Rechazar is shown here, in a status line that stays on the page.
+ */
+export function DecisionNotice({ children }: { children: ReactNode }) {
+  const [message, setMessage] = useState('');
+  return (
+    <DecisionContext.Provider value={setMessage}>
+      <p role="status" className="text-sm text-foreground">
+        {message}
+      </p>
+      {children}
+    </DecisionContext.Provider>
+  );
+}
+
 /** One small form per button: Retirar (requester) or Aprobar / Rechazar (owner, manager). */
 export function RequestButton({
   kind,
@@ -148,7 +166,17 @@ export function RequestButton({
   accessibleLabel?: string;
   variant?: 'outline' | 'default' | 'destructive';
 }) {
-  const { state, pending, onSubmit } = useRequestAction(ACTIONS[kind]);
+  const report = useContext(DecisionContext);
+  // Inside a DecisionNotice the success line goes there (the row is about to leave), so the row only shows failures.
+  const run = useCallback(
+    async (prev: RequestResult, formData: FormData): Promise<RequestResult> => {
+      const result = await ACTIONS[kind](prev, formData);
+      if (report && result !== null && result.ok) report(requestResultMessage(result) ?? '');
+      return result;
+    },
+    [kind, report],
+  );
+  const { state, pending, onSubmit } = useRequestAction(run);
   return (
     <form onSubmit={onSubmit} className="inline-flex flex-col gap-1">
       <input type="hidden" name="restaurantId" value={restaurantId} />
@@ -157,7 +185,7 @@ export function RequestButton({
       <Button type="submit" size="sm" variant={variant} disabled={pending || state?.ok === true} aria-label={accessibleLabel}>
         {pending ? esPR.requests.owner.pending : label}
       </Button>
-      <ResultLine state={state} />
+      {report && state?.ok ? null : <ResultLine state={state} />}
     </form>
   );
 }
